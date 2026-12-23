@@ -1,6 +1,7 @@
 // The native side of the app (app/java/nl/sasrt/GameActivity.java): the window, coming and going, fingers, keys and pads.
 #include "guest.h"
 #include "run.h"
+#include "tilt.h"
 #include <android/native_window_jni.h>
 #include <atomic>
 #include <condition_variable>
@@ -86,6 +87,8 @@ JAVA(void, surface)(JNIEnv* e, jclass, jobject surface, jint width, jint height,
 	// (the old window is left as it is: DXVK may still hold a surface on it)
 	ANativeWindow* const w = surface ? ANativeWindow_fromSurface(e, surface) : 0; { std::lock_guard<std::mutex> hold(g_lock); g_window = w; if (w) { g_windowWidth = width; g_windowHeight = height; } } g_come.notify_all(); Log("window %p, %dx%d", w, width, height);
 }
+JAVA(void, turned)(JNIEnv*, jclass, jint quarterTurns) { SetPictureTurns(quarterTurns); }
+JAVA(jboolean, tilting)(JNIEnv*, jclass) { return SteersByTilting(); }
 JAVA(void, active)(JNIEnv*, jclass, jboolean on) { { std::lock_guard<std::mutex> hold(g_lock); g_front = on; } g_come.notify_all(); }
 JAVA(void, touch)(JNIEnv* e, jclass, jintArray v, jint n) { int all[40]; if (n > 10) n = 10; e->GetIntArrayRegion(v, 0, n * 4, all); HostTouch(all, n); }
 JAVA(void, key)(JNIEnv*, jclass, jint code, jboolean down) { HostKey(code, down); }

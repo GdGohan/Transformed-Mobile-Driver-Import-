@@ -34,6 +34,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private static native void active(boolean active);
   private static native void touch(int[] idXYFlags, int count);
   private static native void key(int code, boolean down);
+  private static native void turned(int quarter);
+  private static native boolean tilting();
   private static native void pad(int slot, int buttons, float lt, float rt, float lx, float ly, float rx, float ry);
 
   @Override protected void onCreate(Bundle state) {
@@ -51,6 +53,20 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     // newer Android versions no longer send the back button as a key, and would leave the game
     if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (testing()) { stopTest(); return; } key(0x01, true); view.postDelayed(() -> key(0x01, false), 60); });
     hideBars();
+    getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
+      public void onDisplayAdded(int id) { } public void onDisplayRemoved(int id) { }
+      public void onDisplayChanged(int id) { sayTurned(); }
+    }, null);
+    watchTilt();
+  }
+  /** Which way the picture lies on the device, for steering by tilting. */
+  private void sayTurned() { android.view.Display d = getDisplay(); if (d != null) turned(d.getRotation() + (turned ? 1 : 0)); }
+  /** Whoever steers by tilting the device does not want its screen to turn along. */
+  private boolean held;
+  private void watchTilt() {
+    if (isDestroyed()) return;
+    if (tilting() != held) { held = !held; if (held) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED); else Lying.ask(this); }
+    getWindow().getDecorView().postDelayed(this::watchTilt, 1000);
   }
   private Rect window() { return getWindowManager().getCurrentWindowMetrics().getBounds(); }
   private boolean upright() { return Lying.large(this) && window().height() > window().width(); }
@@ -63,6 +79,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     view.setFocusableInTouchMode(true);
     setContentView(view);
     view.requestFocus();
+    sayTurned();
   }
 
   private void hideBars() {
@@ -80,7 +97,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   // ---- the picture
   @Override public void onConfigurationChanged(android.content.res.Configuration c) {
     super.onConfigurationChanged(c);
-    Lying.ask(this);
+    if (!held) Lying.ask(this);
     if (view != null && turned != upright()) makeView();
   }
   @Override public void surfaceCreated(SurfaceHolder h) { }

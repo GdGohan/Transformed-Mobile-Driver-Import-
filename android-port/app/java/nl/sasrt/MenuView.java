@@ -92,15 +92,15 @@ final class MenuView extends View {
 
   // ---- pages
   int page() { return page; }
-  void show(int p) { if (plain) p = FILES; if (p != page) Sound.make(p == HOME ? Sound.PAGE_OFF : Sound.PAGE); page = p; host.turnMusic(); helpKept = null; focus = p == SETTINGS ? options.chosen : 0; languages = false; scroll = p == CREDITS ? ABOVE : 0; still = 0; pace = 1; fling.abortAnimation(); awake(p == CREDITS); since = System.nanoTime(); invalidate(); }
+  void show(int p) { if (plain) p = FILES; if (p != page) Sound.make(p == HOME ? Sound.PAGE_OFF : Sound.PAGE); page = p; host.turnMusic(); helpKept = null; focus = p == SETTINGS ? options.chosen : 0; general = false; scroll = p == CREDITS ? ABOVE : 0; still = 0; pace = 1; fling.abortAnimation(); awake(p == CREDITS); since = System.nanoTime(); invalidate(); }
   Object ask(String title, String text, String[] buttons, Runnable... does) { Sound.make(Sound.ASK); asked = new Asked(); asked.title = title; asked.text = text; asked.buttons = buttons; asked.does = does; focus = 0; since = System.nanoTime(); invalidate(); return asked; }
   /** Whether this question is still there. */
   boolean asks(Object question) { return asked == question; }
-  private boolean languages;  // the settings page shows the languages instead of a level
-  private int at() { return languages ? 4 : options.chosen; }
+  private boolean general;  // the settings page shows the settings that go for every level
+  private int at() { return general ? 4 : options.chosen; }
   boolean pad() { return pad; }
   /** Back where the language was changed, now in the new one. */
-  void showLanguages(boolean withPad) { page = SETTINGS; languages = true; pad = withPad; focus = 5; since = 0; invalidate(); }
+  void showLanguages(boolean withPad) { page = SETTINGS; general = true; pad = withPad; focus = 5; since = 0; invalidate(); }
   private long resting;
   /** Takes no presses for a moment: those were still for the slot machine. */
   void rest() { resting = System.nanoTime() + 800_000_000L; pressed = null; }
@@ -251,7 +251,7 @@ final class MenuView extends View {
     fitted(c, bold, name, l + 38, t + 43, 20, cx - 44 - l - 38, 0, Color.WHITE);
   }
 
-  // the levels and the languages on the left, the settings of the chosen one on the right
+  // the levels and the general settings on the left, the settings of the chosen one on the right
   private void graphics(Canvas c) {
     title(c, say("SETTINGS"), say("Choose a level and change it"));
     Options.Test t = options.test();
@@ -260,14 +260,14 @@ final class MenuView extends View {
     framed.setEmpty();
     for (int i = 0; i < 5; i++) {
       final int l = i; float y = 122 + i * (h + 5.5f), m = y + h / 2; boolean on = at() == i;
-      Item it = item(left, y, left + w, y + h, i < 4 ? about(i) : say("The language of this start screen and of the game"), () -> { languages = l == 4; if (l < 4) options.choose(l); scroll = 0; invalidate(); }); it.sound = Sound.NAVIGATE;
+      Item it = item(left, y, left + w, y + h, i < 4 ? about(i) : say("Language and touch controls"), () -> { general = l == 4; if (l < 4) options.choose(l); scroll = 0; invalidate(); }); it.sound = Sound.NAVIGATE;
       bar(c, it.r, on, down(i));
       if (pad ? aimed(i) : on) framed.set(it.r);
       if (i == 4) {
-        round(c, left + 58, m, 33, on); image(c, globe, left + 58, m, 46, 255); parts.shine(c, left + 58, m, 33);
-        fitted(c, bold, say("LANGUAGE"), left + 116, y + 46, 19, w - 130, 0, Color.WHITE);
-        fitted(c, din, say("Launcher") + ": " + Words.name(Words.of(options.launcherCode())), left + 117, y + 66, 13.5f, w - 130, 0, SOFT);
-        fitted(c, din, say("Game") + ": " + Options.gameLanguageName(options.gameLanguage()), left + 117, y + 83, 13.5f, w - 130, 0, SOFT);
+        round(c, left + 58, m, 33, on); image(c, gear, left + 58, m, 46, 255); parts.shine(c, left + 58, m, 33);
+        fitted(c, bold, say("GENERAL"), left + 116, y + 46, 19, w - 130, 0, Color.WHITE);
+        fitted(c, din, say("Language") + ": " + options.languageLabel(false), left + 117, y + 66, 13.5f, w - 130, 0, SOFT);
+        fitted(c, din, say("Touch controls") + ": " + options.controlsLabel(), left + 117, y + 83, 13.5f, w - 130, 0, SOFT);
         continue;
       }
       image(c, medals[i], left + 58, m, 82, 255); float high = y + (t == null ? 54 : 46);  // (below the gloss)
@@ -280,30 +280,53 @@ final class MenuView extends View {
     }
     if (!framed.isEmpty()) edge(c, framed);
     framed.setEmpty();
-    float pl = left + w + 22, rh = 48; int l = options.chosen, n = languages ? 2 : options.rows.length;
-    boolean changed = !languages && options.changed(l), tuned = !languages && t != null && options.optimized(t, l);
-    panel(c, pl, 122, right, 624, languages ? say("LANGUAGE") : changed ? say(tuned ? "%s  OPTIMIZED" : "%s  CHANGED", Options.name(l)) : Options.name(l));
+    float pl = left + w + 22, rh = 48; int l = options.chosen, n = general ? GENERAL_ROWS : options.rows.length;
+    boolean changed = !general && options.changed(l), tuned = !general && t != null && options.optimized(t, l);
+    panel(c, pl, 122, right, 624, general ? say("GENERAL") : changed ? say(tuned ? "%s  OPTIMIZED" : "%s  CHANGED", Options.name(l)) : Options.name(l));
     // back to the level as it comes, or as it suits this phone; lit when that is how it stands
-    if (!languages) {
+    if (!general) {
       float half = (right - pl - 36 - 12) / 2; boolean plain = !changed;
       reset(c, pl + 18, pl + 18 + half, say("RESET TO DEFAULT"), plain, say("Puts everything in this level back to how it came"), () -> { options.restore(l); invalidate(); });
       reset(c, right - 18 - half, right - 18, say("RESET TO OPTIMIZED"), tuned, say(t == null ? "This needs the device test first" : "Resets this level, with a resolution that stays smooth on your device, even when it is hot"), () -> { if (t == null) host.test(); else options.optimize(t, l); invalidate(); });
     }
-    list.set(pl + 4, languages ? 174 : 236, right - 4, 620);
-    most = Math.max(0, n * (rh + 8) + 12 - list.height()); scroll = clamp(scroll); float y = list.top + (languages ? 10 : 4) - scroll, r = right - (most > 0 ? 40 : 18);
+    list.set(pl + 4, general ? 174 : 236, right - 4, 620);
+    most = Math.max(0, n * (rh + 8) + 12 - list.height()); scroll = clamp(scroll); float y = list.top + (general ? 10 : 4) - scroll, r = right - (most > 0 ? 40 : 18);
     c.save(); c.clipRect(list);
     for (int i = 0; i < n; i++, y += rh + 8) {
       final int k = i;
-      if (languages) {
-        final boolean game = i == 1;
-        String help = !game ? say(Options.followsPhone(false) ? "The language of this start screen. Device follows your device." : "The language of this start screen. It does not have your device's language, so Automatic is English.") : files.speech(options.gameLanguage()) ? say(Options.followsPhone(true) ? "Texts and speech in the game. Device follows your device." : "Texts and speech in the game. It does not have your device's language, so Automatic is English.") : say("The speech in this language is not on the device yet and stays English. You can get it at Files.");
-        row(c, pl + 18, y, r, y + rh, say(game ? "Game language" : "Launcher language"), help, options.languageLabel(game), options.languageAt(game), Options.languages(game).length, false, by -> { boolean did = options.stepLanguage(game, by); if (did && !game) post(host::languageChanged); return did; });
-      } else row(c, pl + 18, y, r, y + rh, options.rows[i].name, options.rows[i].help, options.label(l, i), options.rows[i].at(options.get(l, i)), options.rows[i].values.length, options.changed(l, i), by -> options.step(k, by));
+      if (general) generalRow(c, i, pl + 18, y, r, y + rh);
+      else row(c, pl + 18, y, r, y + rh, options.rows[i].name, options.rows[i].help, options.label(l, i), options.rows[i].at(options.get(l, i)), options.rows[i].values.length, options.changed(l, i), by -> options.step(k, by));
     }
     if (!framed.isEmpty()) edge(c, framed);
     c.restore();
     if (most > 0) parts.scroll(c, right - 36, list.top + 2, (list.height() - 8) / 451, scroll / most);
     button(c, right - 250, 46, right, 98, say("DEVICE TEST"), false, say("Let your device drive a short race to find the best level"), () -> show(TEST));  // (last: the levels are found by their number)
+  }
+  /** The settings that are the same at every level. */
+  private static final int GENERAL_ROWS = 3;
+  private void generalRow(Canvas c, int i, float l, float t, float r, float b) {
+    if (i == 2) {
+      String help = say("The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.");
+      row(c, l, t, r, b, say("Touch controls"), help, options.controlsLabel(), options.windowsControls() ? 1 : 0, 2, false, by -> {
+        boolean windows = by > 0;
+        if (windows == options.windowsControls()) return false;
+        options.setWindowsControls(windows);
+        return true;
+      });
+      return;
+    }
+    final boolean game = i == 1;
+    row(c, l, t, r, b, say(game ? "Game language" : "Launcher language"), languageHelp(game), options.languageLabel(game), options.languageAt(game), Options.languages(game).length, false, by -> {
+      boolean changed = options.stepLanguage(game, by);
+      if (changed && !game) post(host::languageChanged);
+      return changed;
+    });
+  }
+  private String languageHelp(boolean game) {
+    boolean follows = Options.followsPhone(game);
+    if (!game) return say(follows ? "The language of this start screen. Device follows your device." : "The language of this start screen. It does not have your device's language, so Automatic is English.");
+    if (!files.speech(options.gameLanguage())) return say("The speech in this language is not on the device yet and stays English. You can get it at Files.");
+    return say(follows ? "Texts and speech in the game. Device follows your device." : "Texts and speech in the game. It does not have your device's language, so Automatic is English.");
   }
   private final RectF framed = new RectF();  // (the glowing edge goes over what is next to it)
   /** The round place of a picture, as on the tabs. */

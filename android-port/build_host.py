@@ -4,7 +4,7 @@ from build_guest import PORT, NDK
 import art_names, gen_d3d9
 art_names.main()
 OUT = PORT/'build/host'; OUT.mkdir(parents=True, exist_ok=True); DX = PORT/'third_party/dxvk/include/native'
-FILES = ['main', 'app', 'run', 'loader', 'lowmem', 'kernel', 'user', 'crt', 'd3d9', 'sound', 'art', 'archive']; APP = {'app', 'art', 'archive'}; CC = [str(NDK/'bin/clang++.exe'), '--target=aarch64-linux-android30']
+FILES = ['main', 'app', 'run', 'loader', 'lowmem', 'kernel', 'user', 'crt', 'd3d9', 'sound', 'art', 'archive', 'tilt']; APP = {'app', 'tilt', 'art', 'archive'}; CC = [str(NDK/'bin/clang++.exe'), '--target=aarch64-linux-android30']
 JXR = PORT/'host/jxr'; ARC = PORT/'host/archive'; LZ = ARC/'liblzma'
 MORE = {'art': ['-ffp-contract=off', '-D__ANSI__', '-DDISABLE_PERF_MEASUREMENT', '-I', str(JXR/'image/sys'), '-I', str(JXR/'common/include'), '-I', str(PORT/'build/gen')], 'archive': ['-I', str(ARC/'libarchive')]}
 # the libraries that read the player's files: JPEG XR pictures (jxrlib) and .rar, .7z and .tar (libarchive, liblzma); only their reading parts

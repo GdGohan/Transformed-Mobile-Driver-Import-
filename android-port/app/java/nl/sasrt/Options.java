@@ -93,6 +93,12 @@ final class Options {
     int i = languageAt(game);
     return i > 0 ? Words.name(Words.of(languages(game)[i])) : say(followsPhone(game) ? "Device (%s)" : "Automatic (%s)", game ? gameLanguageName(gameLanguage()) : Words.name(Words.phone()));
   }
+  // ---- the touch controls: with the buttons, race screen and pause menu of the mobile (iOS) version, or of the Windows version
+  private static final String CONTROLS = "touchcontrols";
+  boolean windowsControls() { return store.getBoolean(CONTROLS, false); }
+  void setWindowsControls(boolean windows) { store.edit().putBoolean(CONTROLS, windows).apply(); }
+  String controlsLabel() { return windowsControls() ? "Windows" : "Android/iOS"; }
+
   /** Milliseconds more than at the High level, as shares of the frame they were measured with. */
   private static double[] ms(double... v) { for (int i = 0; i < v.length; i++) v[i] /= FRAME; return v; }
   private static final double FRAME = 19.16;
@@ -132,6 +138,7 @@ final class Options {
   String environment(int level, boolean asItComes) {
     StringBuilder s = new StringBuilder();
     for (int i = 0; i < rows.length; i++) s.append(rows[i].variable).append('=').append(asItComes ? this.level[level][i] : get(level, i)).append(' ');
+    s.append("SART_TOUCHMODE=").append(windowsControls() ? "windows" : "mobile").append(' ');
     return s.append("SART_LANGUAGE=").append(gameLanguage()).toString();
   }
 

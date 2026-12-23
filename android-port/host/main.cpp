@@ -3,6 +3,7 @@
 #include "guest.h"
 #include "run.h"
 #include <atomic>
+#include <math.h>
 #include <media/NdkImageReader.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -14,7 +15,23 @@
 static AImageReader* g_reader; static std::atomic<int> g_frames;
 void HostFrameShown() { ++g_frames; } bool HostInFront() { return true; }
 static int h_CameBack() { return 0; } static void h_Racing() {}
-static const Export alone[] = { { "_h_CameBack", (void*)&h_CameBack }, { "_h_Racing", (void*)&h_Racing } };
+// SASRT_TILT: a tilt for a test, "degrees to the right,degrees back"
+static int h_HasTilt() { return getenv("SASRT_TILT") != 0; }
+static void h_WantTilt() {}
+static int h_Tilt(float* down)
+{
+	const char* const tilt = getenv("SASRT_TILT");
+	float right = 0, back = 0;
+	if (!tilt) return 0;
+	sscanf(tilt, "%f,%f", &right, &back);
+	right *= float(M_PI) / 180;
+	back *= float(M_PI) / 180;
+	down[0] = sinf(right);
+	down[1] = -cosf(right) * cosf(back);
+	down[2] = -cosf(right) * sinf(back);
+	return 1;
+}
+static const Export alone[] = { { "_h_CameBack", (void*)&h_CameBack }, { "_h_Racing", (void*)&h_Racing }, { "_h_HasTilt", (void*)&h_HasTilt }, { "_h_WantTilt", (void*)&h_WantTilt }, { "_h_Tilt", (void*)&h_Tilt } };
 EXPORTS(alone);
 void HostFrameWait() {}
 static void* Pictures(void*)
