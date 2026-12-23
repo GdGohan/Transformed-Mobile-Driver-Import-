@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{E724A36B-31EF-52F5-8E6F-7F0D95C52EA2}</ProjectGuid>
+    <RootNamespace>SlPhysics</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+    <SartRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\..\..'))\</SartRoot>
+    <SartToolchains Condition="'$(SartToolchains)'=='' and '$(SART_TOOLCHAINS)'!=''">$(SART_TOOLCHAINS)\</SartToolchains>
+    <SartToolchains Condition="'$(SartToolchains)'==''">$(SartRoot)toolchains\</SartToolchains>
+    <SartRecon>$(SartRoot)recon\</SartRecon>
+    <SartSdk>$(SartToolchains)sdk\</SartSdk>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+    <UseOfMfc>false</UseOfMfc>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <WholeProgramOptimization Condition="'$(Configuration)'=='Release'">true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(SartRecon)Sart.Cpp.props" />
+    <Import Project="$(SartRecon)ATG\SumoEngine\Sdk\SeCore\PcDx9\PropertySheets\SeCore_PcDx9.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <OutDir>$(SartRoot)build\PcDx9\$(Configuration)\lib\</OutDir>
+    <IntDir>$(SartRoot)build\PcDx9\$(Configuration)\obj\SlPhysics\</IntDir>
+    <TargetName>SlPhysics</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <Optimization>MaxSpeed</Optimization>
+      <OmitFramePointers></OmitFramePointers>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <OmitDefaultLibName></OmitDefaultLibName>
+      <RuntimeTypeInfo>false</RuntimeTypeInfo>
+      <WarningLevel>Level3</WarningLevel>
+      <DisableSpecificWarnings>4996;4291;4355;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <PreprocessorDefinitions>NO_GZIP</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(SartRoot)recon;$(SartSdk)steamworks_sdk_123a\public\steam;$(SartSdk)zlib-1.3.1;$(SartSdk)wwise_v2012.2_4419\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/GA %(AdditionalOptions)</AdditionalOptions>
+      <DebugInformationFormat></DebugInformationFormat>
+      <MinimalRebuild>false</MinimalRebuild>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionSweepAndPrune.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionGlobals.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarPhysics.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreMarksPool.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Aeroplane\SlAeroplaneDrift.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Aeroplane\SlAeroplaneSetup.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatBuoyancy.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatControls.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatInAir.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatNitro.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatOutboardMotor.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatSetup.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatSetupSaveLoad.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatWaterTest.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraAeroplaneSubject.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraBase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraBoatSubject.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraCarSubject.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraChase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraComponentBoost.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraComponentTargetSlide.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraPerlinNoise.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraSaveLoad.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarAerodynamics.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarControls.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarDifferential.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarDriveDifferential.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarDriveLine.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarEngine.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarGearbox.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarInAir.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarNitro.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarPowerslide.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarSetup.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarSetupSaveLoad.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarSuspension.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreCurveBase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreCurveSimple.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreFrictionArcade.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreFrictionBase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreFrictionBrush.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreFrictionSemiEmperical.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreMarks.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarTyreModel.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarWeightTransfer.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarWheel.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlAeroplane.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlArcadeDriftBase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBarrelRoll.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBoatDrift.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBoatPhysics.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBulletCollision.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraBlender.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentAccel.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentCollision.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentEulers.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentFOV.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentImpacts.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentRubberNeck.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentShake.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraTrackSide.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarArcadeDrift.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarDamage.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarRollingRoad.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollShapeConvex.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollShapeMesh.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollShapePlane.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionAlgorithmBoxBox.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionAlgorithmConvexConvex.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionAlgorithmSphereSphere.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionAlgorithmSphereTriangle.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionAlgorithmTriangleBox.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionGJKEpa.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionObject.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionPoint.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionRay.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionRayGroup.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionResult.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlConstraintBallSocket.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsBody.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsSolverContactConstraint.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlRcListener.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlSlowDown.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShape.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeBox.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeCylinder.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeGroup.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeOptimisedConcave.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeSphere.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeTriangle.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionAlgorithmConvexConcave.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionAlgorithmGroup.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionAlgorithmRayTriangle.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionAlgorithmTable.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionObjectBase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionPairManager.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionPhantom.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionRayBase.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionSimplex.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionWorld.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCoreDataCurve.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysics.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysicsRigidBody.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysicsSolver.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysicsSolverConstraint.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlXml.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Aeroplane\SlAeroplaneDrift.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Aeroplane\SlAeroplaneSetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\BoatBuoyancySetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\BoatControlsSetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\BoatDrag.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\BoatSetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatBuoyancy.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatControls.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatInAir.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatNitro.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatOutboardMotor.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatSetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatSetupSaveLoad.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Boat\SlBoatWaterTest.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraAeroplaneSubject.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraBase.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraBoatSubject.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraBoostClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraCarSubject.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraChase.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraComponentBoostInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraComponentTargetSlideInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraInfoClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraPerlinNoise.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraSaveLoad.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCameraSubject.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlCarDriveLineComponent.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Camera\SlSharedFloats.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarAerodynamics.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarControlsUpdateParams.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarDifferential.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarDriveDifferential.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarDriveLine.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarDriveLineComponents.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarEngine.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarGearbox.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarSuspensionSetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarTyreFriction.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarTyreMarks.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarTyreMarksPool.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarTyreMarkStrip.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\CarTyreModel.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarControls.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarInAir.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarNitro.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarSetup.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarSetupSaveLoad.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarSuspension.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\SlCarWheel.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Car\WheelSurface.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\BoatDrift.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\BoatPhysicsParts.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\CarArcadeDrift.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\CarDamageWheel.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\CarPhysics.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\CarPowerslide.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\CarWeightTransfer.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\ePlatformControlType.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\eSlSAPAxis.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlAeroplane.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlAeroplaneUpAxisListener.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlAeroplaneUserCollisionListener.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlArcadeDriftBase.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlArcadeDriftBaseClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBarrelRoll.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBarrelRollRamp.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBoatPhysics.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBodyTimeStepClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlBulletCollision.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraBlenderClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentAccel.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentAccelInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentCollision.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentCollisionInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentCollisionListener.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentCommonClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentEulerInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentFovInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentImpactInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentRubberNeckInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraComponentShakeInstance.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraLagSpring.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCameraTrackSide.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarDamage.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarPhysics.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCarRollingRoad.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionGjkEpa.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionGlobalsClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionWorldClasses.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsArray.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsBody.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsManager.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsSolverClasses.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysTransformRateClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlRcListener.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlResourceMesh.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlSlowDown.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlStuntDirection.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlBaseClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlBodyClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionListener.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionObjectClasses.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionPhantomClasses.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionRayBase.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionSimplex.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollisionWorld.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCollShapeClasses.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlCoreDataCurve.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysics.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysicsManagerClass.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysicsRigidBody.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlPhysicsSolverConstraint.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlResourceCollision.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlXML.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlXMLAttribute.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlXMLFileLoader.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\SlXMLFileSaver.h" />
+    <None Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlCollisionPoint.inl" />
+    <None Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlPhysics\Common\Shared\SlPhysicsManager.inl" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+</Project>

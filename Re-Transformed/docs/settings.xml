@@ -1,0 +1,32 @@
+<config>
+    <version>1.0</version>
+    <settings>
+        <language>0</language>
+        <skipintro>0</skipintro>
+        <physicsrate>4</physicsrate>
+    </settings>
+    <screenmode>
+        <width>1920</width>
+        <height>1080</height>
+        <bpp>32</bpp>
+        <refresh>0</refresh>
+        <fullscreen>2</fullscreen>
+        <maxfps>0</maxfps>
+        <vsync>1</vsync>
+        <vulkan>1</vulkan>
+        <resizablebar>0</resizablebar>
+    </screenmode>
+    <graphics>
+        <waterlevel>3</waterlevel>
+        <texturelevel>2</texturelevel>
+        <modellevel>2</modellevel>
+        <shadowlevel>3</shadowlevel>
+        <shadowquality>3</shadowquality>
+        <texturefilter>4</texturefilter>
+        <ambientocclusion>3</ambientocclusion>
+        <reflections>1</reflections>
+        <antialias>4</antialias>
+        <motionblur>0</motionblur>
+        <screensplash>1</screensplash>
+    </graphics>
+</config>

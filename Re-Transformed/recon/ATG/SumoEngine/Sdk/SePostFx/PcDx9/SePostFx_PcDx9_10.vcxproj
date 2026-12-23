@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{2A0A0D0B-D978-5111-B4B0-17633424BBAE}</ProjectGuid>
+    <RootNamespace>SePostFx</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+    <SartRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\..\..'))\</SartRoot>
+    <SartToolchains Condition="'$(SartToolchains)'=='' and '$(SART_TOOLCHAINS)'!=''">$(SART_TOOLCHAINS)\</SartToolchains>
+    <SartToolchains Condition="'$(SartToolchains)'==''">$(SartRoot)toolchains\</SartToolchains>
+    <SartRecon>$(SartRoot)recon\</SartRecon>
+    <SartSdk>$(SartToolchains)sdk\</SartSdk>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+    <UseOfMfc>false</UseOfMfc>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(SartRecon)Sart.Cpp.props" />
+    <Import Project="$(SartRecon)ATG\SumoEngine\Sdk\SeCore\PcDx9\PropertySheets\SeCore_PcDx9.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <OutDir>$(SartRoot)build\PcDx9\$(Configuration)\lib\</OutDir>
+    <IntDir>$(SartRoot)build\PcDx9\$(Configuration)\obj\SePostFx\</IntDir>
+    <TargetName>SePostFx</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <Optimization>MaxSpeed</Optimization>
+      <OmitFramePointers></OmitFramePointers>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <OmitDefaultLibName></OmitDefaultLibName>
+      <RuntimeTypeInfo>false</RuntimeTypeInfo>
+      <WarningLevel>Level3</WarningLevel>
+      <DisableSpecificWarnings>4996;4291;4355;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <PreprocessorDefinitions>NO_GZIP</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(SartRoot)recon;$(SartSdk)steamworks_sdk_123a\public\steam;$(SartSdk)zlib-1.3.1;$(SartSdk)wwise_v2012.2_4419\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/GA %(AdditionalOptions)</AdditionalOptions>
+      <DebugInformationFormat></DebugInformationFormat>
+      <MinimalRebuild>false</MinimalRebuild>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeColourGradingNode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeColourGradingNode_Attributes.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeDOFNode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeFSAANode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeFogNode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeLensFlareNode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SePostFxDataParameters.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SePostFxManager.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SePostFx_Attributes.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingNode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingNode_Attributes.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingRefNode.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingRefNode_Attributes.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeColourGradingNode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeColourGradingNode_Attributes.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeDOFNode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeDOFParameters.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeFogInstanceParams.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeFogNode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeFSAANode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeFSAAParams.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeLensFlareNode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SePostFxDataParameters.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SePostFxManager.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingNode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingNode_Attributes.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingRefNode.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingRefNode_Attributes.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SeToneMappingRefParams.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SlLensFlareClasses.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoEngine\Sdk\SePostFx\Common\SlLensFlareState.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+</Project>

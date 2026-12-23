@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{60A90F15-0829-50D0-AA9D-7CAF66689336}</ProjectGuid>
+    <RootNamespace>SeSumoTool</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+    <SartRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..'))\</SartRoot>
+    <SartToolchains Condition="'$(SartToolchains)'=='' and '$(SART_TOOLCHAINS)'!=''">$(SART_TOOLCHAINS)\</SartToolchains>
+    <SartToolchains Condition="'$(SartToolchains)'==''">$(SartRoot)toolchains\</SartToolchains>
+    <SartRecon>$(SartRoot)recon\</SartRecon>
+    <SartSdk>$(SartToolchains)sdk\</SartSdk>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>NotSet</CharacterSet>
+    <UseOfMfc>false</UseOfMfc>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <WholeProgramOptimization Condition="'$(Configuration)'=='Release'">true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(SartRecon)Sart.Cpp.props" />
+    <Import Project="$(SartRecon)ATG\SumoEngine\Sdk\SeCore\PcDx9\PropertySheets\SeCore_PcDx9.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <OutDir>$(SartRoot)build\PcDx9\$(Configuration)\lib\</OutDir>
+    <IntDir>$(SartRoot)build\PcDx9\$(Configuration)\obj\SeSumoTool\</IntDir>
+    <TargetName>SeSumoTool</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <Optimization>MaxSpeed</Optimization>
+      <OmitFramePointers></OmitFramePointers>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <OmitDefaultLibName></OmitDefaultLibName>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <WarningLevel>Level3</WarningLevel>
+      <DisableSpecificWarnings>4996;4291;4355;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <PreprocessorDefinitions>NO_GZIP</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(SartRoot)recon;$(SartSdk)steamworks_sdk_123a\public\steam;$(SartSdk)zlib-1.3.1;$(SartSdk)wwise_v2012.2_4419\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/GA %(AdditionalOptions)</AdditionalOptions>
+      <DebugInformationFormat></DebugInformationFormat>
+      <MinimalRebuild>false</MinimalRebuild>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmSumoToolManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\FontManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\QuickLookupManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmRenderer.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmSumoToolNode.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmTextureManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_SiffLoader.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Hash.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CallbackObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\GouraudObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\GroupObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\KeyFrameEntry.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\KeyFrameManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\MarkerObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\MessageBox.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectDefManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectEntry.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\PointerAreaObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SceneEntry.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SceneManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ScissorObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Font.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_KeyFrame.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Object.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_QuickLookup.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Scene.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Text.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffRenderQueue.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextManager.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextObject.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextureObject.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Hash.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CallbackObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CMarkerObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CMessageBox.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CPointerAreaObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CScissorObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CStringGenerator.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\CToolTreeNode.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\FontLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\FontManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\GouraudObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\GroupObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\KeyFrameLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\KeyFrameManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectDefManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectEntry.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ObjectManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\OverrideType.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\PLAYBACKTYPE.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\QUEUE_ID.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\QuickLookupLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\QuickLookupManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SceneEntry.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SceneLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SceneManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffChunkHandler.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffFont.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffKeyFrame.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoadSetFile.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffObjectTransform.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffQuickLookup.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffRenderList.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffStringTable.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffTransform.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SumoAVLTree.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SumoList.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SumoSortList.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SumoToolPosData.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\TextureObject.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\eFaderOptions.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\EmSumoToolNode.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\SiffRenderer.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\SiffRendererEmMaterialData.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_CustomTextureLoader.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmRenderer.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmRuntimeTextureManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmSumoToolManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmTexture.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\ST_EmTextureManager.h" />
+    <ClInclude Include="$(SartRecon)Libraries\SeSumoTool\SumoToolEm\SumoToolFile.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+</Project>
