@@ -8,6 +8,9 @@
 #include "World.h"
 #include "GenHashTable_HUDHashes.h"
 #include "HUDObject_MiniMap.h"
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#endif
 #include "MiniMapManager.h"
 #include "SlMaths/Common/SlSimd.h"
 #include "ToolSceneManager.h"
@@ -295,6 +298,11 @@ namespace HUD
 			CalcClipPos(clip, item.m_position);
 			CalcScreenPos(screen, clip, m_viewport, setup->m_miniMap.m_iconOffsetX,
 				setup->m_miniMap.m_iconOffsetY);
+#ifdef __ANDROID__
+			// (in their group, which hangs from the screen's corner)
+			screen.X() -= HudOverlay::EdgeShift(-1, SiffScreenFit::Current().m_x);
+			screen.Y() -= HudOverlay::EdgeShift(1, SiffScreenFit::Current().m_y);
+#endif
 			const float distanceSq = LengthSq3(SlVec(clip)).X();
 			const float range = setup->m_miniMap.m_iconClipRadius;
 			item.UpdateOpacityMul(clipRadiusScale * range * range < distanceSq, dt);

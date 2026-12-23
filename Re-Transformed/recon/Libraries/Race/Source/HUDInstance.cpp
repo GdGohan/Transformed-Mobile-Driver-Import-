@@ -1827,6 +1827,9 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 				{
 					state->m_x = x;
 					state->m_y = position.x;
+#ifdef __ANDROID__
+					state->m_y -= HudOverlay::EdgeShift(-1, SiffScreenFit::Current().m_x);  // (its group hangs from the screen's left edge)
+#endif
 				}
 			}
 		}

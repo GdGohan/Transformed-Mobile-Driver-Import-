@@ -20,6 +20,7 @@
 #include "HUDObjectNames.h"
 #ifdef __ANDROID__
 #include "TouchLayout.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
 #include "Inventory.h"
 #include "ServiceList.h"
 #include "GenHashTable_ServiceHashes.h"
@@ -384,8 +385,14 @@ namespace HUD
 		{
 			::User* const user = racer->m_pUser;
 			if (user != 0 && GameDatabase::m_HUDSetup->m_tablet.GetPosition(m_eObjectID, user->m_controlOptions.m_buttonPosition, &x, &y) != 0 &&
+#ifdef __ANDROID__
+				(x += HudOverlay::EdgeShift(x > 0.5f ? 1 : -1, SiffScreenFit::Current().m_x), y += HudOverlay::EdgeShift(y > 0.5f ? 1 : -1, SiffScreenFit::Current().m_y), true) &&
+#endif
 				(x != m_x || y != m_y))
 			{
+#ifdef __ANDROID__
+				SumoTool_ShowBesideArea(g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn]);  // off the screen's corners
+#endif
 				SetOverride2(x, y);
 				m_x = x;
 				m_y = y;
@@ -410,7 +417,11 @@ namespace HUD
 			CObjectEntry* const map = ToolSceneManager()->GetSumoObject(mapHash);
 			if (map != 0 && map->GetKeyFrameState() != 0)
 			{
-				if (GameDatabase::m_HUDSetup->m_tablet.GetMapOffset(map->GetKeyFrameState()->m_y, &x, &y) != 0)
+				float steeringY = map->GetKeyFrameState()->m_y;
+#ifdef __ANDROID__
+				steeringY -= HudOverlay::EdgeShift(steeringY > 0.5f ? 1 : -1, SiffScreenFit::Current().m_y);
+#endif
+				if (GameDatabase::m_HUDSetup->m_tablet.GetMapOffset(steeringY, &x, &y) != 0)
 				{
 					const MsgParam offset[2] = { MsgParam(x), MsgParam(y) };
 					RaceHandler::m_pWorld->m_pHUDManager->m_instances[m_viewColumn]->HandleMessage(HUD::HUD_MSG_MINIMAP_SET_MARKER_POSITION, offset, 2);
@@ -571,6 +582,10 @@ namespace HUD
 		}
 		float corners[8];
 		area->GetCornerVerts(corners);
+#ifdef __ANDROID__
+		x -= HudOverlay::EdgeShift(-1, SiffScreenFit::Current().m_x);  // from the screen's corner
+		y -= HudOverlay::EdgeShift(1, SiffScreenFit::Current().m_y);
+#endif
 		return x >= corners[0] && x <= corners[2] && corners[1] <= y && y <= corners[5];
 	}
 

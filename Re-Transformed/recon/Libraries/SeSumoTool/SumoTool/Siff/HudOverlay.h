@@ -58,6 +58,114 @@ namespace HudOverlay
 		bool m_fontsIn;
 	};
 
+	// The parts of the race HUD (HUD_1PLAYER_P1) and the screen's edges that each hangs from: left -1, right 1, neither 0; top
+	// -1, bottom 1. On a screen of another shape than 16:9 they go to those edges, and slide out over them.
+	struct Edge
+	{
+		unsigned int m_id;
+		int m_across;
+		int m_down;
+	};
+
+	const Edge kEdges[] =
+	{
+		{ 0x03D3FD72, -1, -1 },  // BATTLE_RACE
+		{ 0x1162C9AE, -1, -1 },  // POS_GROUP
+		{ 0xFB685D53, -1, -1 },  // POS_GROUP_RING
+		{ 0x93AA63F9, -1, -1 },  // LAP_GROUP
+		{ 0x48B1DA0B, -1, -1 },
+		{ 0x5618A2FB, -1, -1 },  // PLAYER_LIFE_BAR
+		{ 0x98190336, -1, -1 },  // SHINOBI_DRC
+		{ 0x9AF3724E, -1, -1 },  // ARENA_DROPLET
+		{ 0xA8B90A40, -1, -1 },  // CAPTURE_THE_CHAO
+		{ 0x2FE8C99A, -1, -1 },  // FLARE_01
+		{ 0x4B0EF48A, -1, -1 },  // TIME_ATTACK_WT
+		{ 0x30B707EB, -1, 1 },  // MAP_STATIC_GROUP
+		{ 0xA088B96D, -1, 1 },  // VERSUS_GAUGE
+		{ 0x37A3BD57, 1, -1 },  // WEAPON_V2
+		{ 0xCF0027FA, 1, -1 },  // MOD_GROUP
+		{ 0xD2C7A6E6, 1, -1 },  // POWERUP_TOP_GROUP_SWITCH
+		{ 0xE76811EB, 1, -1 },
+		{ 0xF42930CB, 1, -1 },
+		{ 0xFCBB01D4, 1, -1 },  // STARBAR_V2
+		{ 0x2B7F60E8, 1, 0 },
+		{ 0x9D4A3A93, 1, 0 },  // SCORING_GROUP_MAIN
+		{ 0xDE5273C3, 1, 0 },  // MISSION_POP_UP_BOX
+		{ 0x227FA704, 0, -1 },  // LAP_FINAL
+		{ 0x3B826EE4, 0, -1 },  // WRONG_WAY
+		{ 0x3E391DCE, 0, -1 },  // TIMER_CENTRAL_GOLDEN_AXE
+		{ 0x769CA870, 0, -1 },  // TIME_ATTACK
+		{ 0x721C3FFF, 0, -1 },  // DRIFT_TIMER
+		{ 0xD0A7BA39, 0, -1 },  // LAPS
+		{ 0xE29422E1, 0, -1 },  // TIMER_CENTRAL
+		{ 0xF6485DC5, 0, -1 },  // VERSES_NUMBERS
+		{ 0x9E78F0D4, 0, -1 },  // ENEMY_HEALTH
+		{ 0xED7734FB, 0, -1 },  // STAR_MAIN_TEXT_GROUP
+		{ 0x28C072EA, 0, 1 },  // NEW_WARNING_INDICATOR
+		{ 0x7C5B507E, -1, 1 },  // MINI_MAP_GROUP
+	};
+	const unsigned int kEdgeCount = sizeof(kEdges) / sizeof(kEdges[0]);
+	const unsigned int kVersusGauge = 0xA088B96D;  // (hangs from the top in the iOS version)
+
+	inline const Edge* FindEdge(unsigned int id)
+	{
+		for (unsigned int i = 0; i < kEdgeCount; ++i)
+		{
+			if (kEdges[i].m_id == id)
+			{
+				return &kEdges[i];
+			}
+		}
+		return 0;
+	}
+
+	inline float EdgeShift(int side, const SiffScreenFit::Axis& axis)
+	{
+		return side < 0 ? SiffScreenFit::First(axis) : (side > 0 ? SiffScreenFit::Last(axis) - 1.0f : 0.0f);
+	}
+
+	inline const Siff::Object::TableEntry* FindEntry(const Siff::Object::Header* library, unsigned int id)
+	{
+		if (library->m_count == 0)
+		{
+			return 0;
+		}
+		const Siff::Object::TableEntry* const entry = &library->m_pEntries[(library->m_pDisplacements[id % library->m_count] ^ id) % library->m_count];
+		return entry->m_id == id ? entry : 0;
+	}
+
+	inline void Shift(CKeyFrameEntry& frames, float across, float down)
+	{
+		for (unsigned int i = 0; i < frames.m_count; ++i)
+		{
+			frames.m_pFrames[i].m_x += across;
+			frames.m_pFrames[i].m_y += down;
+		}
+	}
+
+	// the Windows version's own parts, as its library comes in (the key frames are the file's, read anew with it; should they
+	// still be the ones that were moved, they stay)
+	inline void MoveToEdges(const Siff::Object::Header* library, SiffLoadSet* loadSet)
+	{
+		static CKeyFrameEntry* s_moved[kEdgeCount];
+		static float s_first[kEdgeCount][2];
+		const SiffScreenFit::Fit fit = SiffScreenFit::Current();
+		for (unsigned int i = 0; i < kEdgeCount && !fit.None(); ++i)
+		{
+			const Siff::Object::TableEntry* const entry = FindEntry(library, kEdges[i].m_id);
+			CKeyFrameEntry* const frames = entry != 0 ? loadSet->m_keyFrames.GetKeyFrameEntry(*static_cast<const unsigned int*>(entry->m_pData)) : 0;
+			if (frames == 0 || frames->m_count == 0 ||
+				(s_moved[i] == frames && s_first[i][0] == frames->m_pFrames[0].m_x && s_first[i][1] == frames->m_pFrames[0].m_y))
+			{
+				continue;
+			}
+			Shift(*frames, EdgeShift(kEdges[i].m_across, fit.m_x), EdgeShift(kEdges[i].m_down, fit.m_y));
+			s_moved[i] = frames;
+			s_first[i][0] = frames->m_pFrames[0].m_x;
+			s_first[i][1] = frames->m_pFrames[0].m_y;
+		}
+	}
+
 	enum Screen
 	{
 		kScreen_Race,
@@ -173,12 +281,24 @@ namespace HudOverlay
 				frames.m_pFrames[j].m_x += roots[i].m_side < 0 ? SiffScreenFit::First(fit.m_x) : (roots[i].m_side == 1 ? SiffScreenFit::Last(fit.m_x) - 1.0f : 0.0f);
 			}
 		}
+		// and on a narrower one to its top and bottom
+		const Siff::Object::Header* const own = At<Siff::Object::Header>(state, head.m_library);
+		for (unsigned int i = 0; i < kEdgeCount && screen == kScreen_Race; ++i)
+		{
+			const Siff::Object::TableEntry* const entry = FindEntry(own, kEdges[i].m_id);
+			if (entry != 0)
+			{
+				const unsigned int name = *static_cast<const unsigned int*>(entry->m_pData) - head.m_firstKeyFrame;
+				Shift(At<CKeyFrameEntry>(state, head.m_keyFrames)[name], 0.0f, EdgeShift(kEdges[i].m_id == kVersusGauge ? -1 : kEdges[i].m_down, fit.m_y));
+			}
+		}
 		state.m_pLoadSet = loadSet;
 		loadSet->m_objectDefs.RegisterObjectDefLibrary(At<Siff::Object::Header>(state, head.m_library), loadSet);
 	}
 
 	inline void ObjectsLoaded(const Siff::Object::Header* library, SiffLoadSet* loadSet)
 	{
+		MoveToEdges(library, loadSet);
 		for (int i = 0; i < kScreenCount; ++i)
 		{
 			ObjectsLoaded(library, loadSet, i);
@@ -272,6 +392,10 @@ namespace HudOverlay
 	// whether it is one that hangs from the screen's side (drawn beside the 16:9 area too)
 	inline bool IsAtSide(unsigned int id)
 	{
+		if (FindEdge(id) != 0)
+		{
+			return true;
+		}
 		for (int screen = 0; screen < kScreenCount; ++screen)
 		{
 			const State& state = Get(screen);
