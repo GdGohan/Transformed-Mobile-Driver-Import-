@@ -1,0 +1,3 @@
+# sh sweep.sh "<cup,track>" "<VAR=value ...>" ...: one race for each set of settings, off the screen at 858 MHz; the time of a frame from 40 s on, and whether the light is drawn in one pass
+cd "$(dirname "$0")"; t=$1; shift; ways=; for s in "$@"; do SECS=${SECS:-62} sh pinned.sh "$t" $s > /dev/null 2>&1
+	echo "$t | $(grep -a 'frames:' build/app.log | awk '$1>=39{split($4,a,"("); if(!f){f=$0; n0=$4; t0=$1} n=$4; e=$1} END{if(n>n0) printf "%5.2f ms", 1000*(e-t0)/(n-n0)}') | $s | $(grep -a -c 'not possible' build/app.log) refused: $(grep -a 'not possible' build/app.log | tail -1 | sed 's/.*possible//') | crash $(grep -a -c CRASH build/app.log)"; done

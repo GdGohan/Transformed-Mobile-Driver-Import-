@@ -1,0 +1,3 @@
+#!/bin/sh
+# Frames a second in the same race for each set of settings (off screen).  usage: phone_bench.sh <size> "<VAR=v VAR=v>" "<...>" ...
+cd "$(dirname "$0")"; z=$1; shift; for v in "$@"; do timeout 40 sh phone_run.sh 27 SART_SKIPINTRO=1 SART_AUTORACE=1 SART_AUTOHUD=1 SART_SEED=5 SASRT_SIZE=$z $v -- -noaudio -touch > /dev/null 2>&1; echo "$z  $(grep -a 'frames:' build/run.log | tail -1 | sed 's/.*(\(.*\) a second)/\1/')  $v $(grep -a -c CRASH build/run.log | sed 's/^0$//')"; done

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- this app's own icon: a finish flag that flies by -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:pathData="M22,44h16l-1.4,5h-16z M16,55h18l-1.4,5h-18z M24,66h9l-1.4,5h-9z" android:fillColor="#FFC42E"/>
+  <path android:pathData="M45,30l4.6,0l-13,50l-4.6,0z" android:fillColor="#DDE8F8"/>
+  <path android:pathData="M50,30 C59,25 67,36 88,30 L80.5,58 C60,64 52,53 42.7,58 Z" android:fillColor="#FFFFFF"/>
+  <path android:pathData="M50,30 C53.2,28.2 56.3,28.4 59.6,29.2 L57.1,38.5 C53.8,37.6 50.8,37.5 47.6,39.3 Z M69.2,31.3 C72.2,32 75.3,32.2 78.7,31.9 L76.2,41.3 C72.8,41.6 69.7,41.3 66.7,40.6 Z
+    M57.1,38.5 C60.3,39.3 63.5,39.9 66.7,40.6 L64.2,49.9 C61,49.2 57.8,48.6 54.6,47.8 Z M76.2,41.3 C79.3,41.1 82.3,40.4 85.5,39.3 L83,48.7 C79.8,49.8 76.8,50.4 73.7,50.6 Z
+    M45.2,48.6 C48.4,46.9 51.3,46.9 54.6,47.8 L52.1,57.1 C48.8,56.2 45.9,56.2 42.7,58 Z M64.2,49.9 C67.3,50.6 70.4,50.9 73.7,50.6 L71.2,60 C67.9,60.2 64.8,59.9 61.7,59.2 Z" android:fillColor="#0B1A45"/>
+</vector>

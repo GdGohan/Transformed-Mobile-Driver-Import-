@@ -1,0 +1,25 @@
+# made while building, or fetched
+/build/
+/third_party/
+__pycache__/
+*.o
+*.out
+
+# of this computer and this phone
+/paths.json
+/phone_before.txt
+
+# keys, and anything of the game
+*.jks
+*.key
+password*.txt
+*.apk
+*.ipa
+*.pck
+*.wem
+*.bnk
+*.toc
+*.M0[0-9]
+*.exe
+*.sav
+*_save.bin

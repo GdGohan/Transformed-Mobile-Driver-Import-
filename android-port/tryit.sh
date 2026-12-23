@@ -1,0 +1,4 @@
+# sh tryit.sh <ways> <tracks...>: the light program built, sent, compared on the emulator (unless NOLOOK=1) and measured on the phone in ways
+W=$1; shift; (timeout 60 python build_guest.py 'SlSceneOnePass' -v; timeout 60 python link_guest.py) < /dev/null | grep "failed\|error"; timeout 110 sh refresh_shaders.sh -t < /dev/null 2>&1 | cut -c1-250 | grep -v "'shade'" | tail -4
+[ -n "$NOLOOK" ] || ANDROID_SERIAL= timeout 230 sh light.sh ${LOOK:-2,1 0,1} 2>&1 | tail -30 | cut -c1-120
+python build_apk.py install < /dev/null 2>&1 | tail -1; sh phone.sh on < /dev/null > /dev/null 2>&1; for t in "$@"; do SECS=50 VARS="SASRT_PASSTIMES=1 SART_LIGHTWAYS=$W" sh app_tracks.sh $t; python ways.py build/app.log 0.4 < /dev/null | grep "way\|B10G\|toge" | cut -c1-110; done; sh phone.sh off < /dev/null > /dev/null 2>&1
