@@ -184,6 +184,10 @@ Een pointer naar een lidfunctie is hier 8 bytes en op Windows 4. In vier waterst
 ### Donkere hoekjes uit
 `SART_AMBIENTOCCLUSION=0` gaf een crash bij het opstarten, omdat de lichtstap een plaatje pakte dat er dan niet is. Hersteld.
 
+### Taxi: spiegeling en wissel van camera (23 december)
+- De witte vlakken met harde trapranden op motorkap en kofferbak horen zo: het spel spiegelt een vast plaatje van een stad (`city_ref2_diff`, 128x128, gebouwen als silhouet) in de lak, alleen waar geen schaduw valt. Vergeleken met een opname van de pc-versie op dezelfde baan met dezelfde taxi: zelfde vlakken. Ook de korte flits waarin de motorkap oranje is (kort na "GET READY") zit in de pc-versie.
+- Wel een fout, hersteld: bij de wissel van camera (naar "3") was een beeld lang de oude camera nog te zien, al half opgelicht. `EmSumoToolNode::FadeScreen` begon te tellen vanaf het laatst getoonde beeld in plaats van vanaf zijn eigen tik. Nu begint een overgang op zijn tik (`SumoToolFader_Behind`): gemeten 255 (zwart) in plaats van 195 op dat beeld.
+
 ### Bekend verschil
 Op etalageruiten die precies evenwijdig aan de zon staan (Dream Valley) toont ook het origineel schaduwruis; bij ons heeft die een ander patroon.
 
