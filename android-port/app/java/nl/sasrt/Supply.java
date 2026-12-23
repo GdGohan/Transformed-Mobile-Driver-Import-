@@ -121,7 +121,7 @@ final class Supply implements Closeable {
   private Zone copy(InputStream from, long size) throws IOException {
     File to = File.createTempFile("chosen", null, context.getCacheDir());
     try (InputStream in = from; OutputStream out = new FileOutputStream(to)) {
-      if (size > context.getCacheDir().getUsableSpace() - (200L << 20)) throw new IOException(Words.say("there is not enough free space on the phone."));
+      if (size > context.getCacheDir().getUsableSpace() - (200L << 20)) throw new IOException(Words.say("there is not enough free space on the device."));
       byte[] b = new byte[1 << 20];
       for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
       FileInputStream f = new FileInputStream(to);

@@ -45,7 +45,7 @@ final class Options {
     String[] off = {say("Off"), say("On")};
     rows = new Row[] {
       new Row("scene", "SASRT_SCENE", say("Resolution"), say("How sharp the 3D world is. Buttons and texts always stay at full resolution."), sizes, shown, null),
-      new Row("rate", "SART_FRAMECAP", say("Frames a second"), say("More than 60 is smoother, but takes far more battery and heats the phone up sooner."), rates, texts(rates), null),
+      new Row("rate", "SART_FRAMECAP", say("Frames a second"), say("More than 60 is smoother, but takes far more battery and heats the device up sooner."), rates, texts(rates), null),
       new Row("shadow", "SART_SHADOWLEVEL", say("Shadows"), say("How sharp the shadows are drawn."), new int[] {0, 1, 2, 3}, new String[] {say("Low"), say("Medium"), say("High"), say("Very high")}, ms(-.2, -.15, 0, .7)),
       new Row("edges", "SART_SHADOWQUALITY", say("Shadow edges"), say("How smooth the edges of shadows are."), new int[] {1, 2}, new String[] {say("Normal"), say("Extra soft")}, ms(0, .2)),
       new Row("occlusion", "SART_AMBIENTOCCLUSION", say("Ambient occlusion"), say("Soft shade in corners and under cars. Fine and Finest cost a lot."), new int[] {0, 1, 2, 3}, new String[] {say("Off"), say("Normal"), say("Fine"), say("Finest")}, ms(-1.9, 0, 6.9, 21.6)),
@@ -91,7 +91,7 @@ final class Options {
   static boolean followsPhone(boolean game) { return java.util.Arrays.asList(game ? GAME_LANGUAGES : Words.CODES).contains(java.util.Locale.getDefault().getLanguage()); }
   String languageLabel(boolean game) {
     int i = languageAt(game);
-    return i > 0 ? Words.name(Words.of(languages(game)[i])) : say(followsPhone(game) ? "Phone (%s)" : "Automatic (%s)", game ? gameLanguageName(gameLanguage()) : Words.name(Words.phone()));
+    return i > 0 ? Words.name(Words.of(languages(game)[i])) : say(followsPhone(game) ? "Device (%s)" : "Automatic (%s)", game ? gameLanguageName(gameLanguage()) : Words.name(Words.phone()));
   }
   /** Milliseconds more than at the High level, as shares of the frame they were measured with. */
   private static double[] ms(double... v) { for (int i = 0; i < v.length; i++) v[i] /= FRAME; return v; }

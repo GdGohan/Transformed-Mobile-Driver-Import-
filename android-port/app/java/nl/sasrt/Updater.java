@@ -84,7 +84,7 @@ final class Updater {
           if (d.startsWith("sha256:")) r.sum = d.substring(7);
         }
         if (r.url != null && r.url.startsWith(page.substring(0, page.indexOf(':') + 3)) && r.size > 0 && r.size < 1L << 30 && newer(r.version, now)) found.accept(r); else none.accept("");
-      } catch (IOException | JSONException | RuntimeException e) { android.util.Log.i("sasrt", "updates: " + e); none.accept(Words.say("Could not look for updates. Is your phone connected to the internet?")); }
+      } catch (IOException | JSONException | RuntimeException e) { android.util.Log.i("sasrt", "updates: " + e); none.accept(Words.say("Could not look for updates. Is your device connected to the internet?")); }
     }).start();
   }
 
@@ -93,7 +93,7 @@ final class Updater {
     File apk = new File(c.getCacheDir(), "update.apk"), mine = new File(c.getCacheDir(), "mine.apk");
     try {
       apk.delete();
-      if (c.getCacheDir().getUsableSpace() < r.size * 3) throw new IOException(Words.say("there is not enough free space on the phone."));
+      if (c.getCacheDir().getUsableSpace() < r.size * 3) throw new IOException(Words.say("there is not enough free space on the device."));
       MessageDigest sum = MessageDigest.getInstance("SHA-256");
       HttpURLConnection h = ask(r.url);
       long done = 0;

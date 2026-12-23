@@ -154,7 +154,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private void offerTest() {
     if (options.asked() || options.test() != null) return;
     options.setAsked();
-    menu.ask(say("WHICH LEVEL FITS?"), say("Let your phone drive a race for about a minute. After that you see which level fits it. You can also do this later, at Settings."),
+    menu.ask(say("WHICH LEVEL FITS?"), say("Let your device drive a race for about a minute. After that you see which level fits it. You can also do this later, at Settings."),
       new String[] {say("START TEST"), say("LATER")}, this::startTest);
   }
 
@@ -181,7 +181,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override public void play() { if (!files.ready()) menu.show(MenuView.FILES); else run(options.environment(options.chosen)); }
   @Override public void test() {
     if (!files.ready()) { menu.show(MenuView.FILES); return; }
-    menu.ask(say("PHONE TEST"), say("The phone now drives by itself for about a minute. Leave it alone for a moment. The back button stops the test."), new String[] {say("START"), say("BACK")}, this::startTest);
+    menu.ask(say("DEVICE TEST"), say("The device now drives by itself for about a minute. Leave it alone for a moment. The back button stops the test."), new String[] {say("START"), say("BACK")}, this::startTest);
   }
   private void startTest() {
     testing = true;
@@ -220,7 +220,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     menu.show(MenuView.TEST);
     if (t == null) { menu.ask(say("NO RESULT"), say("The test stopped before it was done."), new String[] {say("AGAIN"), say("LATER")}, this::startTest); return; }
     int best = options.advised(t);
-    if (best != options.chosen) menu.ask(say("TEST DONE"), say("%s fits this phone best. You can still change every level afterwards.", Options.name(best)),
+    if (best != options.chosen) menu.ask(say("TEST DONE"), say("%s fits this device best. You can still change every level afterwards.", Options.name(best)),
       new String[] {say("CHOOSE %s", Options.name(best)), say("SEE RESULT")}, () -> { options.choose(best); menu.invalidate(); });
   }
 
@@ -279,7 +279,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   // ---- the player's progress, as a file (SaveFile)
   private void tell(String title, String text) { if (!isDestroyed()) menu.ask(title, text, new String[] {say("OK")}); }
   @Override public void exportSave() {
-    if (!new SaveFile(this).there()) { tell(say("EXPORT SAVE"), say("There is no progress on this phone yet.")); return; }
+    if (!new SaveFile(this).there()) { tell(say("EXPORT SAVE"), say("There is no progress on this device yet.")); return; }
     choosing = true;
     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, SaveFile.NAME).putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS), 4);
   }
@@ -287,7 +287,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     new Thread(() -> {
       String wrong = null;
       try { new SaveFile(this).export(this, to); } catch (IOException | RuntimeException e) { wrong = say("That did not work: %s", e.getMessage()); }
-      String end = wrong != null ? wrong : say("Your progress is in the file. Load it on another phone with LOAD SAVE.");
+      String end = wrong != null ? wrong : say("Your progress is in the file. Load it on another device with LOAD SAVE.");
       later.post(() -> tell(say("EXPORT SAVE"), end));
     }).start();
   }
@@ -308,7 +308,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
         if (isDestroyed()) return;
         if (end != null) { tell(say("LOAD SAVE"), end); return; }
         if (!new SaveFile(this).there()) { replace(got); return; }
-        menu.ask(say("LOAD SAVE"), say("This takes the place of the progress on this phone. You can get that back later with the same button."), new String[] {say("LOAD"), say("BACK")}, () -> replace(got));
+        menu.ask(say("LOAD SAVE"), say("This takes the place of the progress on this device. You can get that back later with the same button."), new String[] {say("LOAD"), say("BACK")}, () -> replace(got));
       });
     }).start();
   }

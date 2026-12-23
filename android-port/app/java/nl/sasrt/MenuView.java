@@ -215,7 +215,7 @@ final class MenuView extends View {
     int l = options.chosen;
     Bitmap[] icons = {flag, gear, card, globe};
     String[] names = {say("PLAY"), say("SETTINGS"), say("FILES"), say("UPDATES")};
-    String[] helps = {say("Start the game at this level") + ": " + Options.name(l) + ", " + options.label(l, 0) + ", " + say("up to %s frames a second", options.label(l, 1)), say("Picture quality, language and phone test"), say("Your own copies of the game"), say("Looks whether there is a new version of this app")};
+    String[] helps = {say("Start the game at this level") + ": " + Options.name(l) + ", " + options.label(l, 0) + ", " + say("up to %s frames a second", options.label(l, 1)), say("Picture quality, language and device test"), say("Your own copies of the game"), say("Looks whether there is a new version of this app")};
     Runnable[] does = {host::play, () -> show(SETTINGS), () -> show(FILES), host::update};
     float w = (right - left) / 4;
     for (int i = 0; i < 4; i++) tab(c, left + w * i, 520, w - 6, names[i], icons[i], i == 0, helps[i], does[i]);
@@ -284,7 +284,7 @@ final class MenuView extends View {
     if (!languages) {
       float half = (right - pl - 36 - 12) / 2; boolean plain = !changed;
       reset(c, pl + 18, pl + 18 + half, say("RESET TO DEFAULT"), plain, say("Puts everything in this level back to how it came"), () -> { options.restore(l); invalidate(); });
-      reset(c, right - 18 - half, right - 18, say("RESET TO OPTIMIZED"), tuned, say(t == null ? "This needs the phone test first" : "Resets this level, with a resolution that stays smooth on your phone, even when it is hot"), () -> { if (t == null) host.test(); else options.optimize(t, l); invalidate(); });
+      reset(c, right - 18 - half, right - 18, say("RESET TO OPTIMIZED"), tuned, say(t == null ? "This needs the device test first" : "Resets this level, with a resolution that stays smooth on your device, even when it is hot"), () -> { if (t == null) host.test(); else options.optimize(t, l); invalidate(); });
     }
     list.set(pl + 4, languages ? 174 : 236, right - 4, 620);
     most = Math.max(0, n * (rh + 8) + 12 - list.height()); scroll = clamp(scroll); float y = list.top + (languages ? 10 : 4) - scroll, r = right - (most > 0 ? 40 : 18);
@@ -293,14 +293,14 @@ final class MenuView extends View {
       final int k = i;
       if (languages) {
         final boolean game = i == 1;
-        String help = !game ? say(Options.followsPhone(false) ? "The language of this start screen. Phone follows your phone." : "The language of this start screen. It does not have your phone's language, so Automatic is English.") : files.speech(options.gameLanguage()) ? say(Options.followsPhone(true) ? "Texts and speech in the game. Phone follows your phone." : "Texts and speech in the game. It does not have your phone's language, so Automatic is English.") : say("The speech in this language is not on the phone yet and stays English. You can get it at Files.");
+        String help = !game ? say(Options.followsPhone(false) ? "The language of this start screen. Device follows your device." : "The language of this start screen. It does not have your device's language, so Automatic is English.") : files.speech(options.gameLanguage()) ? say(Options.followsPhone(true) ? "Texts and speech in the game. Device follows your device." : "Texts and speech in the game. It does not have your device's language, so Automatic is English.") : say("The speech in this language is not on the device yet and stays English. You can get it at Files.");
         row(c, pl + 18, y, r, y + rh, say(game ? "Game language" : "Launcher language"), help, options.languageLabel(game), options.languageAt(game), Options.languages(game).length, false, by -> { boolean did = options.stepLanguage(game, by); if (did && !game) post(host::languageChanged); return did; });
       } else row(c, pl + 18, y, r, y + rh, options.rows[i].name, options.rows[i].help, options.label(l, i), options.rows[i].at(options.get(l, i)), options.rows[i].values.length, options.changed(l, i), by -> options.step(k, by));
     }
     if (!framed.isEmpty()) edge(c, framed);
     c.restore();
     if (most > 0) parts.scroll(c, right - 36, list.top + 2, (list.height() - 8) / 451, scroll / most);
-    button(c, right - 250, 46, right, 98, say("PHONE TEST"), false, say("Let your phone drive a short race to find the best level"), () -> show(TEST));  // (last: the levels are found by their number)
+    button(c, right - 250, 46, right, 98, say("DEVICE TEST"), false, say("Let your device drive a short race to find the best level"), () -> show(TEST));  // (last: the levels are found by their number)
   }
   private final RectF framed = new RectF();  // (the glowing edge goes over what is next to it)
   /** The round place of a picture, as on the tabs. */
@@ -314,7 +314,7 @@ final class MenuView extends View {
     line.setStrokeWidth(r * .28f); path.reset(); path.moveTo(x - r * .46f, y + r * .04f); path.lineTo(x - r * .12f, y + r * .4f); path.lineTo(x + r * .5f, y - r * .36f); c.drawPath(path, line);
   }
   private String about(int l) {
-    return say(new String[] {"For lighter phones, or to play as long as possible on one charge", "Stays smooth, even when the phone gets hot", "Native resolution, with the PC version's graphics", "Everything at its best. Only for the fastest phones"}[l]);
+    return say(new String[] {"For lighter devices, or to play as long as possible on one charge", "Stays smooth, even when the device gets hot", "Native resolution, with the PC version's graphics", "Everything at its best. Only for the fastest devices"}[l]);
   }
   private void reset(Canvas c, float l, float r, String label, boolean is, String help, Runnable go) {
     int n = items.size(); Item it = item(l, 180, r, 230, help, go);
@@ -338,12 +338,12 @@ final class MenuView extends View {
 
   // the phone's test
   private void test(Canvas c) {
-    title(c, say("PHONE TEST"), say("Which level suits your phone?"));
+    title(c, say("DEVICE TEST"), say("Which level suits your device?"));
     Options.Test t = options.test();
     float pl = left, pr = right, mid = left + 440;
     panel(c, pl, 122, mid, 624, say("HOW IT WORKS"));
     tint(Color.WHITE);
-    float y = din.wrap(c, say("The phone drives part of a race by itself on one of the heaviest tracks and measures how long each frame takes.\n\nTakes about a minute. Your progress in the game stays as it is.\n\nLet it cool down first when it is hot."), pl + 28, 208, 390, 17, 28, 0, text);
+    float y = din.wrap(c, say("The device drives part of a race by itself on one of the heaviest tracks and measures how long each frame takes.\n\nTakes about a minute. Your progress in the game stays as it is.\n\nLet it cool down first when it is hot."), pl + 28, 208, 390, 17, 28, 0, text);
     button(c, pl + 24, 548, mid - 24, 606, t == null ? say("START TEST") : say("TEST AGAIN"), t == null, say("Start the test"), host::test);
     panel(c, mid + 22, 122, pr, 624, say("RESULT"));
     float l = mid + 22;
@@ -413,19 +413,19 @@ final class MenuView extends View {
     tint(problem != null && looking == null ? GOLD : Color.WHITE); din.wrap(c, s, m, can && looking == null ? 526 : 548, half * 2 - 20, 17, 26, 1, text);
     if (can && looking == null) button(c, m - 230, problem == null ? 526 : 572, m + 230, problem == null ? 588 : 628, say("START COPYING"), true, say("Copies what the game needs and gets everything ready"), host::take);
     if (looking == null) {  // (last: the first thing here is choosing the files)
-      button(c, right - 532, 46, right - 272, 98, say("EXPORT SAVE"), false, say("Puts your progress in a file, for another phone or the PC version"), host::exportSave);
+      button(c, right - 532, 46, right - 272, 98, say("EXPORT SAVE"), false, say("Puts your progress in a file, for another device or the PC version"), host::exportSave);
       button(c, right - 260, 46, right, 98, say("LOAD SAVE"), false, say("Takes your progress from such a file, also from the PC version"), host::importSave);
     }
   }
   private void source(Canvas c, float l, float r, String name, String about, boolean chosen, boolean there) {
     panel(c, l, 122, r, 490, name);
     tint(Color.WHITE); din.wrap(c, about, l + 26, 208, r - l - 52, 17, 28, 0, text);
-    String s = chosen ? say("Found") : there ? say("On the phone") : say("Still needed"); boolean good = chosen || there;
+    String s = chosen ? say("Found") : there ? say("On the device") : say("Still needed"); boolean good = chosen || there;
     if (good) tick(c, l + 38, 382, 13);
     din(c, s, l + (good ? 62 : 26), 388, 18, 0, good ? 0xff8dffb0 : GOLD);
     float m = (l + r) / 2; boolean lit = !good && looking == null;
-    button(c, l + 20, 414, m - 7, 470, say("CHOOSE FILE"), lit, say("Choose a file on the phone"), () -> { if (looking == null) host.chooseFile(); });
-    button(c, m + 7, 414, r - 20, 470, say("CHOOSE FOLDER"), lit, say("Choose a folder on the phone"), () -> { if (looking == null) host.chooseFolder(); });
+    button(c, l + 20, 414, m - 7, 470, say("CHOOSE FILE"), lit, say("Choose a file on the device"), () -> { if (looking == null) host.chooseFile(); });
+    button(c, m + 7, 414, r - 20, 470, say("CHOOSE FOLDER"), lit, say("Choose a folder on the device"), () -> { if (looking == null) host.chooseFolder(); });
   }
   /** The first piece of the copying, for which the game's own pictures are not there yet. */
   private void simple(Canvas c) {
@@ -433,7 +433,7 @@ final class MenuView extends View {
     panel(c, l, 200, r, 520, making ? say("YOUR OWN APP") : fetching ? say("UPDATE") : say("COPYING"));
     fitted(c, din, n < 0 ? copying : copying.substring(0, n), m, 312, 20, 540, 1, Color.WHITE); if (n >= 0) fitted(c, din, copying.substring(n + 3), m, 344, 17, 540, 1, SOFT);
     paint.setColor(0xb3050d33); c.drawRoundRect(l + 40, 376, r - 40, 404, 6, 6, paint); paint.setColor(CYAN); c.drawRoundRect(l + 43, 379, l + 43 + 514 * copied, 401, 4, 4, paint); paint.setColor(Color.BLACK);
-    tint(SOFT); din.wrap(c, making ? say("Your phone makes the app with the icon of your iOS version. Android asks whether it may be installed.") : fetching ? say("Downloading. Keep the app open.") : say("Copying. Keep the app open."), m, 448, 540, 17, 26, 1, text);
+    tint(SOFT); din.wrap(c, making ? say("Your device makes the app with the icon of your iOS version. Android asks whether it may be installed.") : fetching ? say("Downloading. Keep the app open.") : say("Copying. Keep the app open."), m, 448, 540, 17, 26, 1, text);
   }
 
   // while the files are copied: the slot machine of the game's loading screen, and how far it is

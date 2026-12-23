@@ -176,7 +176,7 @@ final class GameFiles {
     try {
       to = p; left = new ArrayList<>(); frontCopied = looked = false; sounded = Sounds.there(sound()); all = of = shown = 0;
       if (pc != null) for (String n : pc.keySet()) { File f = new File(folder, n); new File(folder, n + ".part").delete(); if (!f.isFile() || f.length() != pc.get(n).size) { left.add(n); of += pc.get(n).size; } }
-      if (folder.getUsableSpace() < of + (200L << 20)) throw new IOException(Words.say("there is not enough free space on the phone."));
+      if (folder.getUsableSpace() < of + (200L << 20)) throw new IOException(Words.say("there is not enough free space on the device."));
       left.sort(Comparator.comparingInt(n -> pc.get(n).order >= 0 ? pc.get(n).order : FIRST.contains(n) ? FIRST.indexOf(n) - 100 : -1));  // (an archive has its own order)
       boolean together = ios != null && pc != null && !left.isEmpty() && ios.get("common.toc").order >= 0 && pc.get(left.get(0)).order >= 0;  // (both from one archive: one after the other)
       make(!together);
