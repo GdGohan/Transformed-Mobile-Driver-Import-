@@ -11,7 +11,7 @@ namespace
 
 void* CriAllocator::operator new(size_t size, _criheap_struct* heap, CriHeapType type, const char* name, unsigned int line)
 {
-	const unsigned int totalSize = size + sizeof(_criheap_struct*);
+	const unsigned int totalSize = static_cast<unsigned int>(size + sizeof(_criheap_struct*));
 	void* const memory = criHeap_Alloc(heap, totalSize, name, line, type);
 	if (memory != 0)
 	{

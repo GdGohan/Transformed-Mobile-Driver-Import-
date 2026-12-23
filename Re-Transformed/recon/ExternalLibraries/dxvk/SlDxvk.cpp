@@ -8,6 +8,7 @@
 #include <shlobj.h>
 
 #include "SlDxvk.h"
+#include "SlUpscaler.h"
 
 namespace dxvk {
   Logger Logger::s_instance("d3d9.log");
@@ -51,17 +52,29 @@ namespace
 	// - DXVK's profile for this exe keeps dynamic buffers in cached memory (d3d9.cachedWriteOnlyBuffers), for the
 	//   original game on discrete GPUs with Resizable BAR. This game's dynamic buffers are written whole and in order
 	//   (the skinning: about 60 MB a frame), as write-combined memory wants, and on an integrated GPU the GPU's reads
-	//   from cached memory cost about a fifth of the frame rate: DXVK's default (write-combined) unless the
-	//   <resizablebar> setting asks for the profile's
+	//   from cached memory cost about a fifth of the frame rate: DXVK's default (write-combined, in
+	//   the GPU's memory where Resizable BAR lets the CPU write to it) unless the <resizablebar> setting is 0
+	// - DXVK binds its resources with VK_EXT_descriptor_heap on NVIDIA's drivers from 595.84 (dxvk.enableDescriptorHeap).
+	//   DLSS then reports success but its picture is black, so with DLSS chosen DXVK binds them as on other drivers
+	// - DXVK keeps the driver from giving a full screen window the display to itself (dxvk.allowFse). The game's
+	//   exclusive full screen is meant to have it, and G-SYNC set to full screen only, NVIDIA's default, needs it
 	struct SlDxvkConfig
 	{
 		std::string m_user;
 		bool m_hadUser;
 
-		explicit SlDxvkConfig(bool resizableBar) : m_hadUser(false)
+		SlDxvkConfig(bool resizableBar, bool exclusive) : m_hadUser(false)
 		{
 			std::string config = "d3d9.dpiAware = False;d3d9.cachedWriteOnlyBuffers = ";
-			config += resizableBar ? "True" : "False";
+			config += resizableBar ? "False" : "True";
+			if (SlUpscaler_IsWithoutDescriptorHeap())
+			{
+				config += ";dxvk.enableDescriptorHeap = False";
+			}
+			if (exclusive)
+			{
+				config += ";dxvk.allowFse = True";
+			}
 			// (the length asked for first: a user's setting of any length is kept, and given back afterwards)
 			const DWORD size = GetEnvironmentVariableA("DXVK_CONFIG", 0, 0);
 			std::string user(size, '\0');
@@ -83,12 +96,12 @@ namespace
 	};
 }
 
-IDirect3D9* SlDxvk_Direct3DCreate9(bool resizableBar)
+IDirect3D9* SlDxvk_Direct3DCreate9(bool resizableBar, bool exclusive)
 {
 	SlDxvk_SetLogPath();
 	try
 	{
-		const SlDxvkConfig config(resizableBar);
+		const SlDxvkConfig config(resizableBar, exclusive);
 		IDirect3D9Ex* const d3d = dxvk::ref(new dxvk::D3D9InterfaceEx(false, nullptr, 0));
 		if (d3d->GetAdapterCount() == 0)
 		{

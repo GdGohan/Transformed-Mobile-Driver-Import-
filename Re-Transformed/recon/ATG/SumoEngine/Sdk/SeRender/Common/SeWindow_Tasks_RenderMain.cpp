@@ -122,7 +122,7 @@ void SeWindowNode::UpdatePvsVolume(SlRenderContext& context, const SlSimdMath::S
 			}
 		}
 	}
-	context.m_viewport = m_pvsVolume;
+	context.m_pvsVolume = m_pvsVolume;
 }
 
 // The window's colour and depth copies (targets 3 to 9) emptied, then the tasks' targets: the
@@ -143,7 +143,7 @@ void SeWindowNode::ReleaseDeferredTaskTargets(SlRenderContext&)
 	m_copyToColourTask->ReleaseRenderTargetsForResize();
 	m_unlitModelsTask->ReleaseRenderTargetsForResize();
 	m_fogTask->ReleaseRenderTargetsForResize();
-	static_cast<SlSceneUnlitModelsTask*>(m_screenLastTask.Get())->ReleaseRenderTargetsForResize();
+	static_cast<SlSceneForwardRenderTask*>(m_screenLastTask.Get())->ReleaseRenderTargetsForResize();
 	if (m_pssmMaskTask.Get() != 0)
 	{
 		m_pssmMaskTask->ReleaseRenderTargetsForResize();
@@ -175,9 +175,9 @@ void SeWindowNode::SetDeferredTaskTargets(SlRenderContext& context, SlResPtr<SlT
 	{
 		static_cast<SlSceneDOFTask*>(m_dofTask.Get())->SetTargets(context, colour, depth, colour);
 	}
-	SlSceneTask* const last = m_screenLastTask.Get();
-	static_cast<SlSceneForwardRenderTask*>(last)->m_sampler6Texture = copy;
-	static_cast<SlSceneUnlitModelsTask*>(last)->SetTargets(context, colour, depth);
+	SlSceneForwardRenderTask* const last = static_cast<SlSceneForwardRenderTask*>(m_screenLastTask.Get());
+	last->m_sampler6Texture = copy;
+	last->SetTargets(context, colour, depth);
 	if (m_pssmMaskTask.Get() != 0)
 	{
 		m_pssmMaskTask->SetTargets(context, shadowMask, depth, gBuffer3);
@@ -234,11 +234,15 @@ void SeWindowNode::UpdateDeferredRenderTasks(SlRenderContext& context)
 		width = (width + 0x1F) & ~0x1Fu;
 		height = (height + 0x1F) & ~0x1Fu;
 	}
-	const unsigned int sceneScale = GetSceneScale(context, target);  // not in the original
-	width *= sceneScale;
-	height *= sceneScale;
+	const unsigned int viewWidth = width;  // not in the original, to the test
+	const unsigned int viewHeight = height;
+	const SlSceneSize sceneSize = GetSceneSize(context, target, width, height);
+	m_gBufferTask->m_outputWidth = sceneSize == kSlSceneSize_Upscaled ? viewWidth : 0;
+	m_gBufferTask->m_outputHeight = sceneSize == kSlSceneSize_Upscaled ? viewHeight : 0;
 
-	if (m_gBufferTask->m_viewport.m_width != width || m_gBufferTask->m_viewport.m_height != height)
+	if (m_gBufferTask->m_viewport.m_width != width || m_gBufferTask->m_viewport.m_height != height ||
+		m_screenToneMappingTask->m_sceneSize != sceneSize ||
+		m_screenToneMappingTask->m_screenWidth != viewWidth || m_screenToneMappingTask->m_screenHeight != viewHeight)
 	{
 		ReleaseDeferredTaskTargets(context);
 		const SeWindowRenderTextureDesc descs[7] = {
@@ -272,7 +276,10 @@ void SeWindowNode::UpdateDeferredRenderTasks(SlRenderContext& context)
 		const SlResPtr<SlTexture> gBuffer3 = m_targets[9];
 		const SlResPtr<SlTexture> shadowMask = m_targets[8];
 		const SlResPtr<SlTexture> copy = m_targets[4];
-		m_screenToneMappingTask->m_sceneScale = sceneScale;
+		m_screenToneMappingTask->m_sceneSize = sceneSize;
+		m_screenToneMappingTask->m_screenWidth = viewWidth;
+		m_screenToneMappingTask->m_screenHeight = viewHeight;
+		m_screenToneMappingTask->m_solidScene = copy;
 		SetDeferredTaskTargets(context, colour, gBuffer0, gBuffer1, gBuffer2, gBuffer3, shadowMask, copy,
 			SlResPtr<SlTexture>(), depth, target);
 	}

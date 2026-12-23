@@ -75,7 +75,11 @@ public:
 	unsigned int m_shadowQuality; // not in the original: "shadowquality" in <graphics>, 0 to 3 (the default), SlScenePSSMTask::s_quality
 	unsigned int m_ambientOcclusion; // +0x34 0 off, 1 on (the original's); not in the original: 2 full size, blurred
 	//   by depth, 3 (the default) from the horizons over a wider radius (SlSceneSSAOTask::s_quality)
-	unsigned int m_antialias; // +0x38 0 off, 1 FXAA (the original's); not in the original: 2 to 5, SlAntiAliasingMode
+	unsigned int m_antialias; // +0x38 0 off, 1 FXAA (the original's); not in the original: 2 to 4, SlAntiAliasingMode
+	// Not from the original game: "upscaler" in <graphics>, SlUpscaling::s_upscaler (0, the default, none; 1 FSR, 2 DLSS, 3 XeSS,
+	// which take the anti-aliasing's place), and "renderscale", the scene's width and height in percent of the screen's (100)
+	unsigned int m_upscaler;
+	unsigned int m_renderScale;
 	unsigned int m_reflections; // not in the original: "reflections" in <graphics>, WaterReflections::s_level
 	unsigned int m_motionBlur; // +0x3C
 	unsigned int m_screenSplash; // +0x40
@@ -85,8 +89,7 @@ public:
 	// each of the original's 60 Hz updates, 1 to 8 (4, the default: 240 Hz; 1 the original's physics), set as
 	// SeTickRate::g_rate (SART_SIMRATE, in Hz, overrides it: SeApp::RunTickGroupFrame)
 	unsigned int m_physicsRate;
-	unsigned int m_maxFps; // "maxfps" in <screenmode>: the most frames a second (0, the default: no limit but vsync;
-	//   under 60: 60, the original's rate)
+	unsigned int m_maxFps; // "maxfps" in <screenmode>: the most frames a second (0, the default: no limit but vsync)
 	// the frame limit (m_maxFps; SART_FRAMECAP overrides it)
 	unsigned int m_frameCap;
 	// Not from the original game: "texturefilter" in <graphics>, the anisotropic filtering of textures in steps (0, the
@@ -99,10 +102,13 @@ public:
 	// Not from the original game: "vulkan" in <screenmode>, nonzero for Direct3D 9 on Vulkan (DXVK, linked into the
 	// game; g_SlDisplay_Vulkan), the system's Direct3D 9 when Vulkan can't be used; 0, the default, the system's
 	unsigned int m_vulkan;
-	// Not from the original game: "resizablebar" in <screenmode>, nonzero to keep the Vulkan renderer's dynamic
-	// buffers in cached memory, as DXVK's profile for this exe does for discrete GPUs with Resizable BAR
-	// (g_SlDisplay_VulkanResizableBar); 0, the default, write-combined, DXVK's default
+	// Not from the original game: "resizablebar" in <screenmode>, nonzero, the default, to let the Vulkan renderer's
+	// dynamic buffers use Resizable BAR (g_SlDisplay_VulkanResizableBar): write-combined, DXVK's default; 0 keeps them in
+	// cached system memory, as DXVK's profile for this exe does
 	unsigned int m_resizableBar;
+	// Not from the original game: "lowlatency" in <screenmode>, an SlLatencySetting: nonzero to hold each frame until the
+	// GPU is ready for it (g_SlDisplay_LowLatency), by the driver's method by default; 0 builds frames ahead
+	unsigned int m_lowLatency;
 };
 
 GUID* PcGameSettings_ParseGuid(GUID* out, SlStringT<char> text);  // 0x00416B60

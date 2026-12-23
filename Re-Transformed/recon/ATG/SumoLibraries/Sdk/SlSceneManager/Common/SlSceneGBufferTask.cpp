@@ -5,6 +5,8 @@
 #include "SlModelWorkInstance.h"
 #include "SlRender/PcDx9/SlRenderContext.h"
 #include "SlResPtr.h"
+#include "SlMotionVectors.h"
+#include "SlUpscaling.h"
 #include "SlSceneModel.h"
 #include "SlMaths/Common/SlSimd.h"
 #include "SlSceneTask.h"
@@ -136,6 +138,8 @@ void SlSceneGBufferTask::Process(SlRenderContext& context, SlSceneManager* manag
 #endif
 	ClearTargets(context, &clear.m_colour[0], m_clear.m_flags & 0xF);
 	SlRenderStateManager::PushState(context, m_renderState, 1);
+	// not in the original: every pass from here to the tone mapping is drawn with the same jitter
+	SlUpscaling::BeginView(m_viewport.m_width, m_viewport.m_height, m_outputWidth, m_outputHeight);
 	SlSceneCamera* const view = m_sceneCamera.Get();
 	SlModelLibrary::SetViewMatrix(context, view->m_viewMatrix);
 	view->m_pCamera->Set(context);
@@ -145,6 +149,7 @@ void SlSceneGBufferTask::Process(SlRenderContext& context, SlSceneManager* manag
 	SlSceneSortList* const list = m_pSortList;
 	m_pSceneManager->GatherRenderables(context, m_sceneCamera.Get()->m_gatherMask, m_modelMask, m_gatherFlags, list);
 	SlSceneThreading::GetInstance().ProcessTask(context, this, list, 0);
+	SlMotionVectors::SetScene(this);  // not from the original game
 	SlRenderStateManager::PopState(context, 1);
 	SlRenderer::PopViewport(context);
 	SlDisplay::EndScene(context, 0);
@@ -216,6 +221,8 @@ void SlSceneGBufferTask::ThreadProcess(SlRenderContext& context, SlSceneSortList
 SlSceneGBufferTask::SlSceneGBufferTask()
 {
 	m_128 = 0;
+	m_outputWidth = 0;  // not from the original game
+	m_outputHeight = 0;
 	m_name = "GBufferTask";
 	m_gatherFlags = 2;
 	m_name = "GBuffer";
@@ -315,7 +322,7 @@ void SlSceneGBufferTask::Init(SlRenderContext& context, const TexturePtr& first,
 		m_binding->Create(context, shader, m_quad->m_declaration);
 	}
 	material->m_binding = m_binding;
-	void* const memory = g_SlSceneAllocator.m_pAllocLow(32, 16);
+	void* const memory = g_SlSceneAllocator.m_pAllocLow(sizeof(SlSceneSortList), 16);
 	SlSceneSortList* const list = new (memory) SlSceneSortList();
 	m_pSortList = list;
 	list->Init(4096);

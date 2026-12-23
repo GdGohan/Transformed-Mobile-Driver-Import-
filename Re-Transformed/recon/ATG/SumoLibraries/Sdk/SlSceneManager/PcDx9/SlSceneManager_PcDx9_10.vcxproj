@@ -9,6 +9,14 @@
       <Configuration>Debug</Configuration>
       <Platform>Win32</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectGuid>{16A3CC1E-66EF-548E-98BD-B2D2FE4F60B2}</ProjectGuid>
@@ -34,8 +42,8 @@
     <Import Project="$(SartRecon)ATG\SumoEngine\Sdk\SeCore\PcDx9\PropertySheets\SeCore_PcDx9.props" />
   </ImportGroup>
   <PropertyGroup>
-    <OutDir>$(SartRoot)build\PcDx9\$(Configuration)\lib\</OutDir>
-    <IntDir>$(SartRoot)build\PcDx9\$(Configuration)\obj\SlSceneManager\</IntDir>
+    <OutDir>$(SartRoot)build\PcDx9$(SartPlatformSuffix)\$(Configuration)\lib\</OutDir>
+    <IntDir>$(SartRoot)build\PcDx9$(SartPlatformSuffix)\$(Configuration)\obj\SlSceneManager\</IntDir>
     <TargetName>SlSceneManager</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup>
@@ -93,6 +101,9 @@
     <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlScenePostTask.cpp" />
     <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSSAOFogTask.cpp" />
     <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlAntiAliasing.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlMotionProgram.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlMotionVectors.cpp" />
+    <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlUpscaling.cpp" />
     <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSSAOTask.cpp" />
     <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSortList.cpp" />
     <ClCompile Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSphereTree.cpp" />
@@ -142,6 +153,9 @@
     <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSphereTreeCallback.h" />
     <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSSAOFogTask.h" />
     <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlAntiAliasing.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlMotionProgram.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlMotionVectors.h" />
+    <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlUpscaling.h" />
     <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneSSAOTask.h" />
     <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneTask.h" />
     <ClInclude Include="$(SartRecon)ATG\SumoLibraries\Sdk\SlSceneManager\Common\SlSceneTaskList.h" />

@@ -43,6 +43,12 @@ const char* Column::GetString(const char* name, const char* defaultValue)
 	return cell != 0 ? cell->m_string : defaultValue;
 }
 
+unsigned int Column::GetUint(const char* name, unsigned int defaultValue)
+{
+	const ColumnCell* cell = FindColumnCell(this, Hash(name));
+	return cell != 0 ? cell->m_uint : defaultValue;
+}
+
 float Column::GetFloat(const char* name, float defaultValue)
 {
 	const ColumnCell* cell = FindColumnCell(this, Hash(name));
@@ -75,9 +81,10 @@ Column* Worksheet::GetColumnByIndex(unsigned int index)
 	return 0;
 }
 
-// nothing is freed: the data blob belongs to the resource that loaded it
+// the data blob belongs to the resource that loaded it (a 64-bit build's converted copy goes)
 ExcelData::~ExcelData()
 {
+	DataConvert::FreeTable(m_base);
 }
 
 void ExcelData::FixupData()
@@ -92,7 +99,7 @@ void ExcelData::FixupData()
 
 	for (unsigned int s = 0; s < m_worksheetCount; ++s)
 	{
-		m_worksheets[s] = reinterpret_cast<Worksheet*>(reinterpret_cast<unsigned int>(m_worksheets[s]) + reinterpret_cast<unsigned int>(m_base));
+		m_worksheets[s] = reinterpret_cast<Worksheet*>(reinterpret_cast<size_t>(m_worksheets[s]) + reinterpret_cast<size_t>(m_base));
 		FixupWorksheet(m_base, m_worksheets[s]);
 	}
 }
@@ -130,7 +137,7 @@ void ExcelData::FixupWorksheet(ExcelDataHeader* base, Worksheet* sheet)
 	const unsigned int columnCount = sheet->m_columnCount;
 	for (unsigned int c = 0; c < columnCount; ++c)
 	{
-		sheet->m_columns[c] = reinterpret_cast<Column*>(reinterpret_cast<unsigned int>(sheet->m_columns[c]) + reinterpret_cast<unsigned int>(base));
+		sheet->m_columns[c] = reinterpret_cast<Column*>(reinterpret_cast<size_t>(sheet->m_columns[c]) + reinterpret_cast<size_t>(base));
 		Column* const column = sheet->m_columns[c];
 		const unsigned int cellCount = column->m_cellCount;
 		for (unsigned int i = 0; i < cellCount; ++i)
@@ -138,7 +145,7 @@ void ExcelData::FixupWorksheet(ExcelDataHeader* base, Worksheet* sheet)
 			const int type = static_cast<int>(column->m_cells[i].m_type);
 			if (type != Hash_Float && type != Hash_Int && type != Hash_Uint && type == Hash_String)
 			{
-				column->m_cells[i].m_uint += reinterpret_cast<unsigned int>(base);
+				column->m_cells[i].m_string = reinterpret_cast<const char*>(base) + column->m_cells[i].m_uint;
 			}
 		}
 	}

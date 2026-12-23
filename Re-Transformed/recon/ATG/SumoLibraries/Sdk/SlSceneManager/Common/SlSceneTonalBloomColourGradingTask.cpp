@@ -6,6 +6,8 @@
 #include "SlRender/PcDx9/SlRenderContext.h"
 #include "SlSceneTonalBloomColourGradingTask.h"
 #include "SlAntiAliasing.h"
+#include "SlMotionVectors.h"
+#include "SlUpscaling.h"
 #include "SlScenePSSMTask.h"
 #include "SlSceneManager/PcDx9/SlSceneTaskHelper_Platform.h"
 #include "SlRender/Common/SlTexture.h"
@@ -905,6 +907,8 @@ void SlSceneTonalBloomColourGradingTaskDeviceListener::OnDeviceLost(SlRenderCont
 	{
 		m_pOwner->ReleaseReadbackSurfaces(context);
 		SlAntiAliasing::ReleaseTargets();  // not from the original game
+		SlMotionVectors::ReleaseTargets();
+		SlUpscaling::OnDeviceLost();
 	}
 }
 
@@ -923,7 +927,11 @@ void SlSceneTonalBloomColourGradingTask::ReleaseRenderTargetsForResize()
 {
 	SlToneMapping_Release();  // not from the original game
 	SlAntiAliasing::ReleaseTargets();  // not from the original game
+	SlMotionVectors::ReleaseTargets();
+	SlUpscaling::ReleaseTargets();
 	m_screenScene.Reset();
+	m_solidScene.Reset();
+	m_picture.Reset();
 	m_brightBlur.Reset();
 	m_composite[0] = m_brightBlur;
 	m_history[1] = m_composite[0];
@@ -955,14 +963,19 @@ void SlSceneTonalBloomColourGradingTask::SetTargets(SlRenderContext& context, co
 	m_scene = scene;
 	m_target1B8 = second;
 	m_target1BC = fourth;
-	// not in the original: the luminance and the bloom from the scene at the screen's size, as without supersampling
+	// not in the original: the luminance and the bloom of a larger scene from it at the screen's size, so that they stay the same
 	m_screenScene.Reset();
-	if (m_sceneScale > 1)
+	if (m_sceneSize != kSlSceneSize_Screen)
 	{
-		m_screenScene = SlSceneTaskHelper_Platform::CreateRenderTarget(context, m_scene.Get()->m_width / m_sceneScale,
-			m_scene.Get()->m_height / m_sceneScale, SlTextureFormat_A16B16G16R16F, 1, 0);
+		m_screenScene = SlSceneTaskHelper_Platform::CreateRenderTarget(context, m_screenWidth, m_screenHeight,
+			SlTextureFormat_A16B16G16R16F, 1, 0);
 	}
-	const TexturePtr measured = m_sceneScale > 1 ? m_screenScene : m_scene;
+	m_picture.Reset();
+	if (m_sceneSize != kSlSceneSize_Upscaled && m_screenWidth != 0 && (m_scene.Get()->m_width != m_screenWidth || m_scene.Get()->m_height != m_screenHeight))
+	{
+		m_picture = SlSceneTaskHelper_Platform::CreateRenderTarget(context, m_scene.Get()->m_width, m_scene.Get()->m_height, SlTextureFormat_A8R8G8B8, 1, 0);
+	}
+	const TexturePtr measured = m_sceneSize != kSlSceneSize_Screen ? m_screenScene : m_scene;
 	unsigned int width = measured.Get()->m_width;
 	width -= width & 7;
 	m_width = width;
@@ -989,7 +1002,7 @@ void SlSceneTonalBloomColourGradingTask::SetTargets(SlRenderContext& context, co
 	creation[1].m_height = creation[0].m_height;
 	creation[1].m_format = 13;
 	SlSceneTaskHelper_Platform::CreateRenderTargets(context, 2, creation, m_bloom, 0);
-	const SlTexture* const source = m_scene.Get();
+	const SlTexture* const source = (m_sceneSize == kSlSceneSize_Upscaled ? m_screenScene : m_scene).Get();  // (upscaled: from here on the screen's size)
 	for (unsigned int i = 0; i < 3; ++i)
 	{
 		creation[i].m_width = source->m_width;
@@ -1186,7 +1199,7 @@ void SlSceneTonalBloomColourGradingTask::Downsample4x4TextureFilter(SlRenderCont
 	SlRenderer::PushViewport(context, viewport);
 	float coords[4];
 	const float* rectangle = 0;
-	if (source.Get() == (m_sceneScale > 1 ? m_screenScene : m_scene).Get())
+	if (source.Get() == (m_sceneSize != kSlSceneSize_Screen ? m_screenScene : m_scene).Get())
 	{
 		unsigned int sourceRectangle[4];
 		sourceRectangle[0] = (source.Get()->m_width - m_width) >> 1;
@@ -1900,11 +1913,20 @@ void SlSceneTonalBloomColourGradingTask::Process(SlRenderContext& context, SlSce
 	}
 	SetInverseToneMappingValue(context);
 	SlDisplay::BeginScene(context, 0);
+	// not from the original game
+	SlMotionPicture motion;
+	const bool moved = SlMotionVectors::Draw(context, m_target1B8, m_scene, m_solidScene, motion);
 	SlToneMapping_Measure(context, this, m_adapted[m_adaptIndex].Get());  // not from the original game
 	{
-		const TexturePtr scene = m_scene;
-		// not in the original: supersampled, the scene averaged to the screen's size first
-		if (m_sceneScale > 1)
+		const TexturePtr scene = m_sceneSize == kSlSceneSize_Upscaled ? m_screenScene : m_scene;
+		// not in the original: upscaled, the scene made the screen's size first
+		if (m_sceneSize == kSlSceneSize_Upscaled)
+		{
+			SlUpscaling::Upscale(context, m_scene, moved ? &motion : 0, m_screenScene);
+		}
+		SlUpscaling::EndView();
+		// not in the original: a larger scene averaged to the screen's size first
+		if (m_sceneSize == kSlSceneSize_Larger)
 		{
 			IDirect3DSurface9* const from = scene.Get()->m_platform.GetSurfaceLevel(context, 0, 0);
 			IDirect3DSurface9* const to = m_screenScene.Get()->m_platform.GetSurfaceLevel(context, 0, 0);
@@ -1912,7 +1934,7 @@ void SlSceneTonalBloomColourGradingTask::Process(SlRenderContext& context, SlSce
 			from->Release();
 			to->Release();
 		}
-		Downsample4x4TextureFilter(context, m_sceneScale > 1 ? m_screenScene : scene, m_quarter);
+		Downsample4x4TextureFilter(context, m_sceneSize != kSlSceneSize_Screen ? m_screenScene : scene, m_quarter);
 		SampleLuminanceInitial(context, m_quarter, m_lum64);
 		Downsample4x4Texture(context, m_lum64, m_lum16);
 		Downsample4x4Texture(context, m_lum16, m_lum4);
@@ -1969,9 +1991,27 @@ void SlSceneTonalBloomColourGradingTask::Process(SlRenderContext& context, SlSce
 				m_key);
 		}
 	}
-	// not in the original: the antialias setting's other modes; one that can't be drawn leaves the original's FXAA
-	if (m_sceneScale > 1 && SlAntiAliasing::Downsample(context, m_composite[0], m_output, m_viewport))
+	// not in the original: without an upscaler a scene of another size is made the screen's last, after the anti-aliasing
+	const SlViewport screen = m_viewport;
+	const TexturePtr output = m_output;
+	if (m_picture.Get() != 0)
 	{
+		m_output = m_picture;
+		m_viewport.m_x = 0;
+		m_viewport.m_y = 0;
+		m_viewport.m_width = static_cast<unsigned short>(m_picture.Get()->m_width);
+		m_viewport.m_height = static_cast<unsigned short>(m_picture.Get()->m_height);
+		m_viewport.m_scissorX = 0;
+		m_viewport.m_scissorY = 0;
+		m_viewport.m_scissorWidth = m_viewport.m_width;
+		m_viewport.m_scissorHeight = m_viewport.m_height;
+	}
+	// not in the original: the antialias setting's other modes; one that can't be drawn leaves the original's FXAA
+	if (m_sceneSize == kSlSceneSize_Upscaled)
+	{
+		// (upscaling smooths the edges itself)
+		ResolveToTarget(context, m_composite[0], m_output);
+		SlAntiAliasing::SetUsed(m_composite[0], kSlAntiAliasing_Off);
 	}
 	else if (m_fxaaOn != 0 && SlAntiAliasing::Apply(context, m_composite[0], m_target1B8, m_target1BC, m_output, m_viewport))
 	{
@@ -1986,6 +2026,12 @@ void SlSceneTonalBloomColourGradingTask::Process(SlRenderContext& context, SlSce
 	{
 		ResolveToTarget(context, m_composite[0], m_output);
 		SlAntiAliasing::SetUsed(m_composite[0], kSlAntiAliasing_Off);
+	}
+	m_viewport = screen;
+	m_output = output;
+	if (m_picture.Get() != 0 && !SlAntiAliasing::Copy(context, m_picture, m_output, m_viewport))
+	{
+		ResolveToTarget(context, m_picture, m_output);
 	}
 	SlDisplay::EndScene(context, 0);
 	m_frameParity ^= 1;
@@ -2089,7 +2135,9 @@ SlSceneTonalBloomColourGradingTask::SlSceneTonalBloomColourGradingTask()
 	m_fxaaVersion = 0;
 	m_fxaaSharpness = 0;
 	m_pSelf = this;
-	m_sceneScale = 1;  // not from the original game
+	m_sceneSize = kSlSceneSize_Screen;  // not from the original game
+	m_screenWidth = 0;
+	m_screenHeight = 0;
 	SlRenderDevice_AddListener<SlSceneTonalBloomColourGradingTaskDeviceListener>(this, this);
 	m_name = "FxaaBloomColrGrading";
 	for (unsigned int i = 0; i < kNumSurfaces; ++i)

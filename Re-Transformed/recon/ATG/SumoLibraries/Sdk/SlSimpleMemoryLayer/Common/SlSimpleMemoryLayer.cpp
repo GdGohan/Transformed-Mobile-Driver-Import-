@@ -53,22 +53,22 @@ void Sl_SML::ResetAllocationCount()
 	malloc_count = 0;
 }
 
-void Sl_SML::SetSlGlobalMalloc(void* function)
+void Sl_SML::SetSlGlobalMalloc(SlGlobalMallocFn function)
 {
 	if (Sl_SML::ms_bCreated.Get() == 0)
 	{
 		Sl_SML::DoInitialise();
 	}
-	SlGlobalMalloc = reinterpret_cast<Sl_SML::SlGlobalMallocFn>(function);
+	SlGlobalMalloc = function;
 }
 
-void Sl_SML::SetSlGlobalFree(void* function)
+void Sl_SML::SetSlGlobalFree(SlGlobalFreeFn function)
 {
 	if (Sl_SML::ms_bCreated.Get() == 0)
 	{
 		Sl_SML::DoInitialise();
 	}
-	SlGlobalFree = reinterpret_cast<Sl_SML::SlGlobalFreeFn>(function);
+	SlGlobalFree = function;
 }
 
 // the hook's block if it gives one, else the global allocator's
@@ -113,7 +113,7 @@ void SlGlobalFree(void* memory, int flags)
 }
 
 // a block with the layer's header in front, aligned (to at least 1)
-void* Sl_malloc(unsigned int size, unsigned int alignment, unsigned int flags, int fromHigh)
+void* Sl_malloc(unsigned int size, unsigned int alignment, int flags, int fromHigh)
 {
 	if (Sl_SML::ms_bCreated.Get() == 0)
 	{
@@ -131,7 +131,7 @@ void* Sl_malloc(unsigned int size, unsigned int alignment, unsigned int flags, i
 	if (raw != 0)
 	{
 		const unsigned int align = alignment != 0 ? alignment : 1;
-		block = reinterpret_cast<char*>((reinterpret_cast<unsigned int>(raw) + align + 0xF) & ~(align - 1));
+		block = reinterpret_cast<char*>((reinterpret_cast<size_t>(raw) + align + 0xF) & ~static_cast<size_t>(align - 1));
 		Sl_SML_Header* const header = reinterpret_cast<Sl_SML_Header*>(block) - 1;
 		header->size = total - alignment - sizeof(Sl_SML_Header);
 		header->alignment = (alignment & 0xFFFF) * 2 | (flags & 1);

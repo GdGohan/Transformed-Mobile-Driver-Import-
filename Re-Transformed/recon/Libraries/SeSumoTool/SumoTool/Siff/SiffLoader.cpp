@@ -56,7 +56,7 @@ namespace
 			char m_data[1]; // +0x10
 			struct
 			{
-				unsigned int m_relocationCount; // +0x10
+				unsigned int m_dataId; // +0x10 the id of the data chunk the relocations belong to
 				char m_relocations[1]; // +0x14 Siff::Relocation::Entry array
 			};
 		};
@@ -70,8 +70,8 @@ void KSiffChunkHandler::Relocate(char* base, const Siff::Relocation::Entry* entr
 {
 	for (; entries->m_type != 0; entries++)
 	{
-		int* const target = reinterpret_cast<int*>(base + entries->m_offset);
-		*target = *target + reinterpret_cast<int>(base);
+		size_t* const target = reinterpret_cast<size_t*>(base + entries->m_offset);
+		*target = *target + reinterpret_cast<size_t>(base);
 	}
 }
 
@@ -115,8 +115,8 @@ void SiffChunkHandler::Relocate(char* base, const Siff::Relocation::Entry* entri
 {
 	for (; entries->m_type != 0; entries++)
 	{
-		int* const target = reinterpret_cast<int*>(base + entries->m_offset);
-		*target = *target + reinterpret_cast<int>(base);
+		size_t* const target = reinterpret_cast<size_t*>(base + entries->m_offset);
+		*target = *target + reinterpret_cast<size_t>(base);
 	}
 }
 

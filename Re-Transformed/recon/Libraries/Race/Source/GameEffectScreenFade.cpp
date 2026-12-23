@@ -109,8 +109,8 @@ SeManagerBase* ASNDefinitionScreenFadeNode::GetManager() const
 // queued by OnRender: the fade only draws in its own viewport, with a visible alpha
 void ASNInstanceScreenFadeNode::SetTasksEnabled(SlRenderContext&, void* enable)
 {
-	m_fadeTask->m_enabled = reinterpret_cast<int>(enable);
-	m_copyTask->m_enabled = reinterpret_cast<int>(enable);
+	m_fadeTask->m_enabled = static_cast<int>(reinterpret_cast<size_t>(enable));
+	m_copyTask->m_enabled = static_cast<int>(reinterpret_cast<size_t>(enable));
 }
 
 void ScreenFadeRenderTask::Draw(SlRenderContext& context, ASNInstanceScreenFadeNode* node)
@@ -125,9 +125,7 @@ void ScreenFadeRenderTask::Draw(SlRenderContext& context, ASNInstanceScreenFadeN
 	}
 	ScreenSplashManager* const manager = ScreenSplashManager::ms_pSE_RTTI_SINGLETON;
 	float* const colour = manager->m_fadeMaterial.Get()->LockConstants(context, 0);
-	SlSimdMath::SlVector4 value;
-	SlSimdMath::SlVec(1.0f, 0.0f, 1.0f, m_alpha).Store(value);
-	*reinterpret_cast<SlSimdMath::SlVector4*>(colour) = value;
+	SlSimdMath::SlVec(1.0f, 0.0f, 1.0f, m_alpha).Store(colour);
 	manager->m_fadeMaterial.Get()->UnlockConstants(0);
 	manager->m_fadeMaterial.Get()->Set(context, 0, 0);
 	m_quad->Draw(context);
@@ -321,7 +319,7 @@ void ASNInstanceScreenFadeNode::AddFadeTask(SlRenderContext& context, void*)
 	m_fadeTask->m_modelMask = 4;
 	m_fadeTask->m_renderTarget.m_colour[0].m_texture = SlResPtr<SlTexture>(window->m_targets[3]);
 	m_fadeTask->m_renderTarget.m_depth = window->GetDepthTexture(context);
-	// not in the original: the scene's own depth when the scene is larger than the screen (supersampled)
+	// not in the original: the scene's own depth when the scene is larger than the screen
 	if (window->m_targets[1].Get() != 0 && m_fadeTask->m_renderTarget.m_depth->m_width < window->m_targets[3]->m_width)
 	{
 		m_fadeTask->m_renderTarget.m_depth = window->m_targets[1];

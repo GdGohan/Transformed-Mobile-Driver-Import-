@@ -16,6 +16,8 @@
 #include "SeCore/Common/SeGlobalNodeStateDirtyFlags_v2.h"
 #include "SlRender/PcDx9/SlDisplay_Platform.h"
 #include "SlSceneManager/Common/SlAntiAliasing.h"
+#include "ExternalLibraries/dxvk/SlLatency.h"
+#include "SlSceneManager/Common/SlUpscaling.h"
 #include "SlSceneManager/Common/SlSceneSSAOTask.h"
 #include "SlSceneManager/Common/SlScenePSSMTask.h"
 #include "SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.h"
@@ -56,6 +58,8 @@ void PcGameSettings::SetDefaults()
 	m_ambientOcclusion = 3;  // not the original's 1: full size, from the horizons
 	m_reflections = 1;
 	m_antialias = kSlAntiAliasing_SMAA;  // (the original's: 1, FXAA)
+	m_upscaler = kSlUpscaler_Off;
+	m_renderScale = SlUpscaling::kFullScale;
 	m_motionBlur = 0;  // not the original's 1
 #ifdef __ANDROID__
 	// a phone: the original's levels, with the smooth shadows
@@ -88,7 +92,8 @@ void PcGameSettings::SetDefaults()
 	m_skipIntro = 0;
 	// not in the original: Direct3D 9 on Vulkan (DXVK) unless <vulkan> says 0
 	m_vulkan = 1;
-	m_resizableBar = 0;
+	m_resizableBar = 1;
+	m_lowLatency = kSlLatency_Driver;
 }
 
 // "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", zeroes where the text has none
@@ -147,11 +152,12 @@ int PcGameSettings::ReadXml(SlXMLAttribute* root)
 		Deserialise(screenMode, "height", &m_height, 0.0f, 10000.0f, 1.0f);
 		Deserialise(screenMode, "bpp", &m_bpp, 0.0f, 10000.0f, 1.0f);
 		Deserialise(screenMode, "refresh", &m_refresh, 0.0f, 10000.0f, 1.0f);
-		Deserialise(screenMode, "maxfps", &m_maxFps, 0.0f, 1000.0f, 1.0f);
+		Deserialise(screenMode, "maxfps", &m_maxFps, 0.0f, 1000000.0f, 1.0f);
 		Deserialise(screenMode, "fullscreen", &m_fullscreen, 0.0f, 10000.0f, 1.0f);
 		// not in the original: Direct3D 9 on Vulkan (DXVK)
 		Deserialise(screenMode, "vulkan", &m_vulkan, 0.0f, 1.0f, 1.0f);
 		Deserialise(screenMode, "resizablebar", &m_resizableBar, 0.0f, 1.0f, 1.0f);
+		Deserialise(screenMode, "lowlatency", &m_lowLatency, 0.0f, static_cast<float>(kSlLatency_Count - 1), 1.0f);
 	}
 
 	// not in the original (which has them in <setup> and <options>): the graphics settings together in <graphics>. The
@@ -176,6 +182,9 @@ int PcGameSettings::ReadXml(SlXMLAttribute* root)
 		// anisotropic filtering of textures
 		Deserialise(graphics, "shadowquality", &m_shadowQuality, 0.0f, static_cast<float>(SlScenePSSMTask::kMostQuality), 1.0f);
 		Deserialise(graphics, "reflections", &m_reflections, 0.0f, 1.0f, 1.0f);
+		// and the scene drawn smaller or larger than the screen
+		Deserialise(graphics, "upscaler", &m_upscaler, 0.0f, static_cast<float>(kSlUpscaler_Count - 1), 1.0f);
+		Deserialise(graphics, "renderscale", &m_renderScale, static_cast<float>(SlUpscaling::kLeastScale), static_cast<float>(SlUpscaling::kMostScale), 1.0f);
 		Deserialise(graphics, "texturefilter", &m_anisotropy, 0.0f, 4.0f, 1.0f);
 	}
 
@@ -216,8 +225,9 @@ namespace
 // SART_VSYNC override what <maxfps>/<vsync> give (SART_SIMRATE, read by SeApp, overrides <physicsrate>);
 // SART_WINDOWED=WIDTHxHEIGHT runs in a window of that size. SART_WATERLEVEL, SART_TEXTURELEVEL, SART_TEXTUREFILTER,
 // SART_MODELLEVEL, SART_SHADOWLEVEL, SART_SHADOWQUALITY, SART_MOTIONBLUR, SART_AMBIENTOCCLUSION, SART_REFLECTIONS,
-// SART_ANTIALIAS, SART_VULKAN and SART_RESIZABLEBAR override the settings of those names. SART_DITHER=0 leaves the
-// final picture as the original's, without dithering (for comparisons; there is no setting).
+// SART_ANTIALIAS, SART_UPSCALER, SART_RENDERSCALE, SART_VULKAN, SART_RESIZABLEBAR and SART_LOWLATENCY override the settings of
+// those names. SART_DITHER=0
+// leaves the final picture as the original's, without dithering (for comparisons; there is no setting).
 void PcGameSettings::ApplyEnvironment()
 {
 	PcGameSettings_EnvUInt("SART_FRAMECAP", m_frameCap);
@@ -236,8 +246,11 @@ void PcGameSettings::ApplyEnvironment()
 	unsigned int dither = 1;
 	PcGameSettings_EnvUInt("SART_DITHER", dither);
 	SlSceneTonalBloomColourGradingTask::s_dither = dither != 0;
+	PcGameSettings_EnvUInt("SART_UPSCALER", m_upscaler);
+	PcGameSettings_EnvUInt("SART_RENDERSCALE", m_renderScale);
 	PcGameSettings_EnvUInt("SART_VULKAN", m_vulkan);
 	PcGameSettings_EnvUInt("SART_RESIZABLEBAR", m_resizableBar);
+	PcGameSettings_EnvUInt("SART_LOWLATENCY", m_lowLatency);
 	char text[32];
 	const DWORD length = GetEnvironmentVariableA("SART_WINDOWED", text, sizeof(text));
 	if (length != 0 && length < sizeof(text))
@@ -345,10 +358,9 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	SeApp::ms_pSingleton->m_settings.m_displaySettingDC = Settings().m_vsync;
 	{
 		// not in the original: frames are not tied to the ticks, so the frames are built at the cap (or as fast as they
-		// can be); a cap under the updates' rate is that rate
+		// can be)
 		const unsigned int cap = Settings().m_frameCap;
-		const unsigned int least = SeTickRate::kBaseRate;
-		g_SlDisplay_MinPresentTime = cap != 0 ? 1.0 / static_cast<double>(cap < least ? least : cap) : 0.0;
+		g_SlDisplay_MinPresentTime = cap != 0 ? 1.0 / static_cast<double>(cap) : 0.0;
 	}
 	// not in the original (always 60 Hz, <screenmode><refresh> read but unused): the full screen refresh asked for, in
 	// every mode (0, the default: the desktop's)
@@ -356,6 +368,9 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	// not in the original: Direct3D 9 on Vulkan (DXVK) when asked for
 	g_SlDisplay_Vulkan = Settings().m_vulkan;
 	g_SlDisplay_VulkanResizableBar = Settings().m_resizableBar;
+	g_SlDisplay_LowLatency = Settings().m_lowLatency < kSlLatency_Count ? Settings().m_lowLatency : static_cast<unsigned int>(kSlLatency_Game);
+	SlLatency_Choose(g_SlDisplay_LowLatency);
+	SlUpscaler_Choose(g_SlDisplay_Vulkan != 0 ? Settings().m_upscaler : static_cast<unsigned int>(kSlUpscaler_Off));
 	// not in the original: the physics rate, the multiplier's ticks to each 60 Hz update (SART_SIMRATE may override it
 	// at the loop's first pass)
 	{
@@ -392,6 +407,8 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	SeApp::ms_pSingleton->m_settings.m_ambientOcclusion = Settings().m_ambientOcclusion != 0 ? 1 : 0;
 	SeApp::ms_pSingleton->m_settings.m_antiAliasing = Settings().m_antialias != 0 ? 1 : 0;
 	SlAntiAliasing::s_mode = Settings().m_antialias < kSlAntiAliasing_Count ? Settings().m_antialias : kSlAntiAliasing_SMAA;
+	SlUpscaling::s_upscaler = Settings().m_upscaler;
+	SlUpscaling::s_scale = Settings().m_renderScale;
 	SeApp::ms_pSingleton->m_settings.m_splitScreen = Settings().m_modelLevel == 0;
 	GameDataLoader::ms_bestModels = Settings().m_modelLevel >= 2;
 	SeApp::ms_pSingleton->m_settings.m_motionBlurEnabled = Settings().m_motionBlur;
@@ -427,7 +444,7 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	renderer.m_listenerCount = 0x20000;
 	renderer.m_pRenderAllocator = &g_SeSceneGraphCacheHeapAllocator;
 	renderer.m_pGpuAllocator = &g_SeSceneGraphCacheHeapAllocator;
-	renderer.m_commandRingSize = 0x600000;
+	renderer.m_commandRingSize = 0x600000 * (sizeof(void*) / 4);  // (the commands hold pointers)
 	renderer.m_scratchSize = 0x400000;
 	renderer.m_stackSize = 0x200000;
 	display.m_window = SeApp::ms_pSingleton->m_platform.GetWindow();

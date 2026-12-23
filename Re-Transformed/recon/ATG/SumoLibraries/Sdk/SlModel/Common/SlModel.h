@@ -98,7 +98,7 @@ struct SlModelCmdRootNode : public SlModelCommand
 	unsigned int m_mask; // +0x08
 	unsigned int m_skip; // +0x0C
 	char m_unknown10[0x4];
-	unsigned int m_lodTableOffset; // +0x14 in the command data, per level of detail (0: not drawn)
+	unsigned int m_volumeTableOffset; // +0x14 in the command data, per visibility volume (0: not drawn)
 };
 
 struct SlModelCmdRootNodeSphere : public SlModelCommand
@@ -109,7 +109,7 @@ struct SlModelCmdRootNodeSphere : public SlModelCommand
 	short m_padA;
 	unsigned int m_mask; // +0x0C
 	unsigned int m_skip; // +0x10
-	unsigned int m_lodTableOffset; // +0x14 in the command data, per level of detail (0: not drawn)
+	unsigned int m_volumeTableOffset; // +0x14 in the command data, per visibility volume (0: not drawn)
 };
 
 // Each instance times each of the command's matrices.
@@ -120,7 +120,7 @@ struct SlModelCmdExpandInstances : public SlModelCommand
 	unsigned int m_mask; // +0x08
 	unsigned int m_matricesOffset; // +0x0C in the command data
 	unsigned int m_skip; // +0x10
-	unsigned int m_visibleBitsOffset; // +0x14 of the root form: count bits per level of detail (0: none)
+	unsigned int m_visibleBitsOffset; // +0x14 of the root form: count bits per visibility volume (0: none)
 };
 
 struct SlModelCmdInstanceNodes : public SlModelCommand
@@ -139,7 +139,7 @@ struct SlModelCmdInstanceNodesSphere : public SlModelCommand
 	unsigned short m_sphere; // +0x04
 	short m_bone; // +0x06 -1: none
 	short m_unknown8;
-	unsigned short m_visibleStride; // +0x0A the bits a level of detail has
+	unsigned short m_visibleStride; // +0x0A the bits a visibility volume has
 	char m_unknownC[0x4];
 	unsigned int m_mask; // +0x10
 	int m_buildFrustum; // +0x14
@@ -246,7 +246,7 @@ struct SlModelDrawState
 	unsigned int m_firstThisFrame; // +0x20 the dynamic vertex buffers moved on this frame
 	SlVertexStream** m_pDynamicBuffers; // +0x24 written this frame (two: positions, frames)
 	SlVertexStream** m_pPreviousDynamicBuffers; // +0x28 written the frame before
-	const unsigned short* m_pLodData; // +0x2C the level of detail's root nodes (0xFFFF ends), from the root node commands
+	const unsigned short* m_pVolumeRoots; // +0x2C the visibility volume's root nodes (0xFFFF ends), from the root node commands
 	unsigned int m_drawnCount; // +0x30 (0 at the start)
 };
 
@@ -263,8 +263,8 @@ struct SlRenderCommandWork
 	const SlModelCommand* m_pCommand; // +0xD0 the command running
 	unsigned int m_next; // +0xD4 the offset of the next one
 	SlModelWorkInstance* m_pInstances; // +0xD8 the work instances
-	int m_lod; // +0xDC the level of detail (the context's viewport), -1: none
-	int m_lastLod; // +0xE0 (-1 at the start)
+	int m_pvsVolume; // +0xDC the visibility volume the camera is in (the context's), -1: none
+	int m_unknownE0; // +0xE0 (-1 at the start)
 	SlModelDrawState m_state; // +0xE4
 };
 
@@ -315,6 +315,18 @@ public:
 	// a new, empty instance (from the render allocator), referenced
 	static SlResPtr<SlModel> Create();  // 0x00537C20
 
+	// The work area's streams and what follows them. The command's offset is for pointers of 4 bytes; larger ones have a room of
+	// their own behind the work area, which is as much larger.
+	char* WorkAreaStreams(const SlModelCmdDynamicVertexBuffers& command) const
+	{
+		return m_pWorkArea + (sizeof(void*) == 4 ? command.m_workAreaOffset : (m_workAreaSize + 7 & ~7) + command.m_workAreaOffset * (sizeof(void*) / 4));
+	}
+	// (a model in a file has its work area with it: DataConvert makes that room too)
+	enum { kWorkAreaScale = sizeof(void*) == 4 ? 1 : 1 + sizeof(void*) / 4 };
+	static unsigned int WorkAreaAllocSize(unsigned int size)
+	{
+		return size * kWorkAreaScale;
+	}
 	void InitWorkArea(SlRenderContext& context);  // 0x00421A80
 	void SetMaterialAnim(SlRenderContext& context, SlResPtr<SlMaterial2> material, unsigned char* anim);  // 0x00424C80
 	void ReleaseWorkArea();  // 0x00421CC0

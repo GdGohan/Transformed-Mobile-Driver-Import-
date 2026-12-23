@@ -86,6 +86,7 @@ $modeTable = @{
     "uncapped144" = @{ SART_FRAMECAP = "144"; SART_VSYNC = "0" }
     "uncapped240" = @{ SART_FRAMECAP = "240"; SART_VSYNC = "0" }
     "uncapped30"  = @{ SART_FRAMECAP = "30"; SART_VSYNC = "0" }
+    "uncapped5"   = @{ SART_FRAMECAP = "5"; SART_VSYNC = "0" }
     # uncapped, the HUD updated with the 60 Hz tick as the original did (SART_HUDFRAME=0), its markers moved along their
     # 60 Hz screen velocity to the frame's time: the draw group's reference
     "hudtick"     = @{ SART_FRAMECAP = "0"; SART_VSYNC = "0"; SART_HUDFRAME = "0" }
@@ -113,8 +114,14 @@ $modeTable = @{
     "vulkan" = @{ SART_VULKAN = "1"; SART_FRAMECAP = "0"; SART_VSYNC = "0" }
     # vulkan with the HUD updated with the 60 Hz tick (SART_HUDFRAME=0): the draw group's cost, against vulkan
     "vulkanhudtick" = @{ SART_VULKAN = "1"; SART_FRAMECAP = "0"; SART_VSYNC = "0"; SART_HUDFRAME = "0" }
-    # the Vulkan renderer with <resizablebar> on: dynamic buffers in cached memory (DXVK's profile for the game)
-    "vulkanrebar" = @{ SART_VULKAN = "1"; SART_RESIZABLEBAR = "1"; SART_FRAMECAP = "0"; SART_VSYNC = "0" }
+    # the Vulkan renderer with <resizablebar> off: dynamic buffers in cached memory (DXVK's profile for the game)
+    "vulkancached" = @{ SART_VULKAN = "1"; SART_RESIZABLEBAR = "0"; SART_FRAMECAP = "0"; SART_VSYNC = "0" }
+    # <lowlatency>: each frame held until the GPU is ready for it, by the game's own method or (vulkanlatencydriver) the
+    # driver's, against vulkan; and with vsync
+    "vulkanlatencydriver" = @{ SART_VULKAN = "1"; SART_LOWLATENCY = "2"; SART_FRAMECAP = "0"; SART_VSYNC = "0" }
+    "vulkanlatency" = @{ SART_VULKAN = "1"; SART_LOWLATENCY = "1"; SART_FRAMECAP = "0"; SART_VSYNC = "0" }
+    "vulkanvsync" = @{ SART_VULKAN = "1"; SART_FRAMECAP = "0"; SART_VSYNC = "1" }
+    "vulkanvsynclatency" = @{ SART_VULKAN = "1"; SART_LOWLATENCY = "1"; SART_FRAMECAP = "0"; SART_VSYNC = "1" }
 }
 
 function Save-Shot($process, $path) {
@@ -180,12 +187,12 @@ foreach ($mode in $Modes.Split(",")) {
     Write-Host "== $mode ($Seconds s)"
 
     # the game's console output to files; the settings through the environment (Start-Process inherits it)
-    $names = @("SART_FRAMECAP", "SART_VSYNC", "SART_WINDOWED", "SART_SELFTEST_LOG", "SART_SELFTEST_SECONDS", "SART_SKIPINTRO", "SART_AUTORACE", "SART_SELFTEST_RACE", "SART_CAPTURE", "SART_CAPTURE_FRAMES", "SART_CAPTURE_DIR", "SART_RESPOT", "SART_FRAMETIME_LOG", "SART_SIMRATE", "SART_AUTOEVENT", "SART_EVENTLIST", "SART_AUTOHUD", "SART_CAR0", "SART_ALLSTAR", "SART_AUTOMENU", "SART_TESTCURSOR", "SART_KEYTAPS", "SART_MACHINEGUN", "SART_MENUKEYS", "SART_MENULOG", "SART_SAVEFILE", "SART_TEXCHECK", "SART_VULKAN", "SART_RESIZABLEBAR", "SART_SEED", "SART_HUDFRAME", "SART_STUNTTEST", "SART_PAUSETEST", "DXVK_LOG_PATH", "SteamAppId")
+    $names = @("SART_FRAMECAP", "SART_VSYNC", "SART_WINDOWED", "SART_SELFTEST_LOG", "SART_SELFTEST_SECONDS", "SART_SKIPINTRO", "SART_AUTORACE", "SART_SELFTEST_RACE", "SART_CAPTURE", "SART_CAPTURE_FRAMES", "SART_CAPTURE_DIR", "SART_RESPOT", "SART_FRAMETIME_LOG", "SART_SIMRATE", "SART_AUTOEVENT", "SART_EVENTLIST", "SART_AUTOHUD", "SART_CAR0", "SART_ALLSTAR", "SART_AUTOMENU", "SART_TESTCURSOR", "SART_KEYTAPS", "SART_MACHINEGUN", "SART_MENUKEYS", "SART_MENULOG", "SART_SAVEFILE", "SART_TEXCHECK", "SART_VULKAN", "SART_RESIZABLEBAR", "SART_LOWLATENCY", "SART_SEED", "SART_HUDFRAME", "SART_STUNTTEST", "SART_PAUSETEST", "DXVK_LOG_PATH", "SteamAppId")
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process"); [Environment]::SetEnvironmentVariable($name, $null, "Process") }
-    # Vulkan is the game's default renderer: a mode that does not ask for it runs on Direct3D 9, so its results stay
+    # Vulkan and <lowlatency> are on by default: a mode that does not ask for them runs without, so its results stay
     # comparable with earlier runs; "default" (the shipped defaults) and "file" (the settings file alone) leave it be
-    if ($mode -ne "default" -and $mode -ne "file") { [Environment]::SetEnvironmentVariable("SART_VULKAN", "0", "Process") }
+    if ($mode -ne "default" -and $mode -ne "file") { [Environment]::SetEnvironmentVariable("SART_VULKAN", "0", "Process"); [Environment]::SetEnvironmentVariable("SART_LOWLATENCY", "0", "Process") }
     foreach ($entry in $modeTable[$mode].GetEnumerator()) { if ($entry.Key -like "SART_*") { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process") } }
     [Environment]::SetEnvironmentVariable("SART_SEED", "$Seed", "Process")
     # a settings file of the mode's own (only the keys the run needs; the player's settings.xml is not touched)
@@ -385,8 +392,9 @@ foreach ($mode in $Modes.Split(",")) {
     } elseif ($cap -eq 0) {
         Result $mode "frame rate" ($fps -gt 66.0) ("{0:F1} fps (no cap), {1:F1} updates/s" -f $fps, $ups)
     } else {
-        # a cap under 60 is 60: each 60 Hz tick has its frame
-        Result $mode "frame rate" ($fps -ge 0.9 * 60 -and $fps -le 60 * 1.03) ("{0:F1} fps (cap {1}, held at 60), {2:F1} updates/s" -f $fps, $cap, $ups)
+        # a cap up to 60: a frame may follow several 60 Hz updates, which still all run
+        Result $mode "frame rate" ($fps -ge 0.9 * $cap -and $fps -le $cap * 1.03) ("{0:F1} fps (cap {1}), {2:F1} updates/s" -f $fps, $cap, $ups)
+        Result $mode "updates at 60 Hz" ([math]::Abs($ups - 60.0) -le 1.5) ("{0:F2} updates/s" -f $ups)
     }
     if ($cap -eq 0 -or $cap -gt 60) {
         Result $mode "render-only frames" ($renderOnly -gt 0) ("{0} ({1:P0} of frames)" -f $renderOnly, ($renderOnly / [math]::Max(1, $frames)))

@@ -1313,10 +1313,10 @@ void GameAudioManager::CreateRumbleDef()
 		}
 		for (int rumble = 0; rumble < 21; ++rumble)
 		{
-			const bool isUnknown = unknown == SlStringT<char>(reinterpret_cast<const char*>(info->m_events[rumble]));
+			const bool isUnknown = unknown == SlStringT<char>(info->m_events[rumble]);
 			if (!isUnknown)
 			{
-				const SlStringT<char> name(reinterpret_cast<const char*>(info->m_events[rumble]));
+				const SlStringT<char> name(info->m_events[rumble]);
 				m_pRumbleDefinition->AddEvent(name, MotionFXRumble::GetEventId(rumble, set));
 			}
 		}
@@ -2085,7 +2085,7 @@ void GameAudioManager::GatherResources()
 				const SlResourceMeshMaterial* const* material = mesh->m_ppMaterials;
 				for (; count != 0; --count, ++material)
 				{
-					const unsigned int type = (*material)->m_values[1];
+					const unsigned int type = (*material)->m_surfaceType;
 					if (type <= kLastSurface)
 					{
 						used[type] = true;

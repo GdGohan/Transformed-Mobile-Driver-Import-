@@ -267,7 +267,7 @@ void RaceNetworkManager::OnRecvNetMessage(const SumoNet::NetMessage* message)
 	case RaceNetMessageFactory::kMessage_EndContinualFiring:
 	{
 		WeaponManager* const weapons = RaceHandler::m_pWorld->m_pWeaponManager;
-		weapons->OnNetMessage_EndContinualFiring(RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId));
+		weapons->OnNetMessage_EndContinualFiring(RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()));
 		return;
 	}
 	case RaceNetMessageFactory::kMessage_RacerEvent:
@@ -337,37 +337,37 @@ void RaceNetworkManager::OnRecvNetMessage(const SumoNet::NetMessage* message)
 		return;
 	}
 	case RaceNetMessageFactory::kMessage_NextWeapon:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_NextWeapon();
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_WeaponEffect:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_WeaponEffect*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_WeaponEffect(static_cast<NetMessage_WeaponEffect*>(const_cast<SumoNet::NetMessage*>(message)));
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_EnableAllStar:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_EnableAllStar();
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_StartAllStar:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_StartAllStar();
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_StopAllStar:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_StopAllStar(0);
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_CancelAllStar:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_StopAllStar(1);
 		}
@@ -379,7 +379,7 @@ void RaceNetworkManager::OnRecvNetMessage(const SumoNet::NetMessage* message)
 		RaceHandler::OnNetMessage_RaceComplete(static_cast<NetMessage_RaceComplete*>(const_cast<SumoNet::NetMessage*>(message)));
 		return;
 	case RaceNetMessageFactory::kMessage_RespotRacer:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_RespotRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_Respot(static_cast<NetMessage_RespotRacer*>(const_cast<SumoNet::NetMessage*>(message)));
 		}
@@ -388,7 +388,7 @@ void RaceNetworkManager::OnRecvNetMessage(const SumoNet::NetMessage* message)
 		RaceHandler::m_pWorld->m_pWeaponManager->OnNetMessage_EvadeWeapon(static_cast<NetMessage_EvadeWeapon*>(const_cast<SumoNet::NetMessage*>(message)));
 		return;
 	case RaceNetMessageFactory::kMessage_RacerChangeNavLine:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_ChangeNavLine*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_ChangeNavLine(static_cast<NetMessage_ChangeNavLine*>(const_cast<SumoNet::NetMessage*>(message)));
 		}
@@ -406,24 +406,24 @@ void RaceNetworkManager::OnRecvNetMessage(const SumoNet::NetMessage* message)
 		m_collisionManager.OnNetMessage_EndWeaponPodAttract(static_cast<NetMessage_GenericCollidable*>(const_cast<SumoNet::NetMessage*>(message)));
 		return;
 	case RaceNetMessageFactory::kMessage_PerformStunt:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_PerformStunt*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
-			racer->OnNetMessage_PerformStunt(static_cast<NetMessage_PerformStunt*>(const_cast<SumoNet::NetMessage*>(message))->GetStunt());
+			racer->OnNetMessage_PerformStunt(static_cast<NetMessage_PerformStunt*>(const_cast<SumoNet::NetMessage*>(message))->GetDirection());
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_DetonateWeapon:
 		RaceHandler::m_pWorld->m_pWeaponManager->OnNetMessage_DetonateWeapon(static_cast<NetMessage_DetonateWeapon*>(const_cast<SumoNet::NetMessage*>(message)));
 		return;
 	case RaceNetMessageFactory::kMessage_CameoHitRacer:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
 			racer->OnNetMessage_CameoHitRacer();
 		}
 		return;
 	case RaceNetMessageFactory::kMessage_StartBoostLevel:
-		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_GenericRacer*>(const_cast<SumoNet::NetMessage*>(message))->m_racerId))
+		if (Racer* const racer = RaceHandler::GetCar(static_cast<NetMessage_StartBoostLevel*>(const_cast<SumoNet::NetMessage*>(message))->GetRacerIndex()))
 		{
-			racer->OnNetMessage_StartBoostLevel(static_cast<NetMessage_StartBoostLevel*>(const_cast<SumoNet::NetMessage*>(message))->m_levelPlusOne - 1);
+			racer->OnNetMessage_StartBoostLevel(static_cast<NetMessage_StartBoostLevel*>(const_cast<SumoNet::NetMessage*>(message))->GetBoostLevel());
 		}
 		return;
 	}
@@ -714,7 +714,7 @@ void RaceNetworkManager::ErrorResultCallBack(void* data, int)
 	RaceNetworkManager* const manager = ms_pSE_RTTI_SINGLETON;
 	if (manager != 0)
 	{
-		const int error = reinterpret_cast<int>(data);
+		const int error = static_cast<int>(reinterpret_cast<size_t>(data));
 		manager->m_errors[error] = kErrorState_Handled;
 		if (error == kError_LostConnection)
 		{
@@ -941,7 +941,7 @@ void RaceNetworkManager::HandleError(int error)
 		user->ClearMatchmakingPlayedFlags();
 		g_ASNProfile->OnSave();
 	}
-	PopUpManager::ms_pSE_RTTI_SINGLETON->PostOpenRequest(text, ErrorResultCallBack, reinterpret_cast<void*>(error), -1, 0, 0, -1, 0);
+	PopUpManager::ms_pSE_RTTI_SINGLETON->PostOpenRequest(text, ErrorResultCallBack, reinterpret_cast<void*>(static_cast<size_t>(error)), -1, 0, 0, -1, 0);
 	m_errors[error] = kErrorState_Shown;
 }
 
@@ -1296,7 +1296,7 @@ int RaceNetworkManager::Init()
 	SumoNet::NetMatch* const match = SumoNet::g_NetManager.GetMatch();
 	if (match != 0)
 	{
-		match->RegisterInitialisedCallback(reinterpret_cast<void*>(&RaceNetworkManager_OnMatchInitialised), this);
+		match->RegisterInitialisedCallback(&RaceNetworkManager_OnMatchInitialised, this);
 	}
 	return 1;
 }

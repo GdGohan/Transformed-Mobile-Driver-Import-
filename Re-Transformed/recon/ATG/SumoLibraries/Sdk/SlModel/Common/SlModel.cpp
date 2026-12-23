@@ -31,6 +31,7 @@
 #include "SlMaths/Common/SlMatrixStack.h"
 #include "SlCore/Common/SlDebug.h"
 #include "SlModelLibrary.h"
+#include "SlSceneManager/Common/SlMotionVectors.h"
 #include "SlRender/PcDx9/SlRenderState_Platform.h"
 #include "SlMaths/Common/SlMathsConstants.h"
 #include "SlMaths/Common/SlMatrix4Helpers.h"
@@ -114,7 +115,7 @@ void SlModel::ReleaseWorkArea()
 		{
 			const SlModelCmdDynamicVertexBuffers* const buffers = static_cast<const SlModelCmdDynamicVertexBuffers*>(command);
 			SlResPtr<SlVertexStream>* const streams =
-				reinterpret_cast<SlResPtr<SlVertexStream>*>(m_pWorkArea + buffers->m_workAreaOffset);
+				reinterpret_cast<SlResPtr<SlVertexStream>*>(WorkAreaStreams(*buffers));
 			// the count read again each pass
 			for (unsigned short i = 0; i < buffers->m_columns * buffers->m_rows; ++i)
 			{
@@ -140,7 +141,7 @@ void SlModel::InitWorkArea(SlRenderContext& context)
 		if (command->m_type == SlModelCommandType_DynamicVertexBuffers)
 		{
 			const SlModelCmdDynamicVertexBuffers* const buffers = static_cast<const SlModelCmdDynamicVertexBuffers*>(command);
-			SlResPtr<SlVertexStream>* streams = reinterpret_cast<SlResPtr<SlVertexStream>*>(m_pWorkArea + buffers->m_workAreaOffset);
+			SlResPtr<SlVertexStream>* streams = reinterpret_cast<SlResPtr<SlVertexStream>*>(WorkAreaStreams(*buffers));
 			const SlModelStreamSize* const sizes = reinterpret_cast<const SlModelStreamSize*>(m_pResource->m_pCommands + buffers->m_sizesOffset);
 			for (unsigned short row = 0; row < buffers->m_rows; ++row)
 			{
@@ -201,7 +202,7 @@ void SlModel::CmdAllocWorkInstances(SlRenderContext&, SlRenderCommandWork& work)
 {
 	const SlModelCmdAllocWorkInstances* const command = static_cast<const SlModelCmdAllocWorkInstances*>(work.m_pCommand);
 	char*& top = g_tlsThreadLocalStorage.m_tops[g_tlsThreadLocalStorage.m_current];
-	char* const instances = reinterpret_cast<char*>((reinterpret_cast<unsigned int>(top) + 0xF) & ~0xFu);
+	char* const instances = reinterpret_cast<char*>((reinterpret_cast<size_t>(top) + 0xF) & ~static_cast<size_t>(0xF));
 	top = instances + ((command->m_count * kWorkInstanceSize + 0xF) & ~0xFu);
 	work.m_pInstances = reinterpret_cast<SlModelWorkInstance*>(instances);
 	work.m_next += work.m_pCommand->m_size;
@@ -233,9 +234,10 @@ void SlModel::CmdCalcBindMatrices(SlRenderContext&, SlRenderCommandWork& work)
 void SlModel::CmdDynamicVertexBuffers(SlRenderContext&, SlRenderCommandWork& work)
 {
 	const SlModelCmdDynamicVertexBuffers* const command = static_cast<const SlModelCmdDynamicVertexBuffers*>(work.m_pCommand);
-	SlVertexStream** const buffers = reinterpret_cast<SlVertexStream**>(m_pWorkArea + command->m_workAreaOffset);
+	SlVertexStream** const buffers = reinterpret_cast<SlVertexStream**>(WorkAreaStreams(*command));
 	unsigned int* const state = reinterpret_cast<unsigned int*>(buffers + command->m_rows * command->m_columns);
 	unsigned int previous;
+	bool stale = false;  // not from the original game
 	if (state[0] == SlDisplay::ms_uDisplayFrameID)
 	{
 		work.m_state.m_firstThisFrame = 0;
@@ -255,6 +257,7 @@ void SlModel::CmdDynamicVertexBuffers(SlRenderContext&, SlRenderCommandWork& wor
 	}
 	else
 	{
+		stale = state[0] + 1 != SlDisplay::ms_uDisplayFrameID;
 		state[0] = SlDisplay::ms_uDisplayFrameID;
 		work.m_state.m_firstThisFrame = 1;
 		previous = state[1];
@@ -266,6 +269,7 @@ void SlModel::CmdDynamicVertexBuffers(SlRenderContext&, SlRenderCommandWork& wor
 	}
 	work.m_state.m_pDynamicBuffers = buffers + command->m_columns * state[1];
 	work.m_state.m_pPreviousDynamicBuffers = buffers + command->m_columns * previous;
+	SlMotionVectors::NoteVertices(work.m_state.m_pDynamicBuffers, !stale);  // not from the original game
 	work.m_next += work.m_pCommand->m_size;
 }
 
@@ -441,16 +445,16 @@ void SlModel::CmdRootNode(SlRenderContext&, SlRenderCommandWork& work)
 	instance.m_visibility = SlModelVisibility_Unknown;
 	if ((command->m_mask & instance.m_mask) != 0)
 	{
-		if (work.m_lod != -1)
+		if (work.m_pvsVolume != -1)
 		{
-			const unsigned int entry = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_lodTableOffset)[work.m_lod];
+			const unsigned int entry = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_volumeTableOffset)[work.m_pvsVolume];
 			if (entry == 0)
 			{
 				instance.m_visibility = SlModelVisibility_Outside;
 			}
 			else
 			{
-				work.m_state.m_pLodData = reinterpret_cast<const unsigned short*>(work.m_pData + entry);
+				work.m_state.m_pVolumeRoots = reinterpret_cast<const unsigned short*>(work.m_pData + entry);
 			}
 		}
 		if (instance.m_visibility == SlModelVisibility_Unknown)
@@ -484,16 +488,16 @@ void SlModel::CmdRootNodeSphere(SlRenderContext&, SlRenderCommandWork& work)
 	instance.m_visibility = SlModelVisibility_Unknown;
 	if ((command->m_mask & instance.m_mask) != 0)
 	{
-		if (work.m_lod != -1)
+		if (work.m_pvsVolume != -1)
 		{
-			const unsigned int entry = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_lodTableOffset)[work.m_lod];
+			const unsigned int entry = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_volumeTableOffset)[work.m_pvsVolume];
 			if (entry == 0)
 			{
 				instance.m_visibility = SlModelVisibility_Outside;
 			}
 			else
 			{
-				work.m_state.m_pLodData = reinterpret_cast<const unsigned short*>(work.m_pData + entry);
+				work.m_state.m_pVolumeRoots = reinterpret_cast<const unsigned short*>(work.m_pData + entry);
 			}
 		}
 		if (instance.m_visibility == SlModelVisibility_Unknown)
@@ -521,7 +525,7 @@ void SlModel::CmdRootNodeSphere(SlRenderContext&, SlRenderCommandWork& work)
 				return;
 			}
 			instance.m_visibility = SlModelVisibility_Outside;
-			work.m_state.m_pLodData = 0;
+			work.m_state.m_pVolumeRoots = 0;
 		}
 	}
 	work.m_next = command->m_skip;
@@ -579,13 +583,13 @@ void SlModel::CmdExpandRoot(SlRenderContext&, SlRenderCommandWork& work)
 	if ((command->m_mask & work.m_pRoots->m_mask) != 0)
 	{
 		SlModelWorkInstance* to = work.m_pInstances;
-		if (command->m_visibleBitsOffset != 0 && work.m_lod != -1)
+		if (command->m_visibleBitsOffset != 0 && work.m_pvsVolume != -1)
 		{
 			// only the instances this level of detail shows
 			const unsigned int* const bits = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_visibleBitsOffset);
 			for (unsigned int i = 0; i < command->m_count; ++i, ++to)
 			{
-				const unsigned int bit = command->m_count * work.m_lod + i;
+				const unsigned int bit = command->m_count * work.m_pvsVolume + i;
 				unsigned short cull = SlModelVisibility_Outside;
 				if ((bits[bit >> 5] & (1 << (bit & 0x1F))) != 0)
 				{
@@ -744,9 +748,9 @@ void SlModel::CmdInstanceNodesSphere(SlRenderContext&, SlRenderCommandWork& work
 		{
 			instance.m_visibility = SlModelVisibility_Outside;
 		}
-		if (command->m_visibleBitsOffset != 0 && work.m_lod != -1)
+		if (command->m_visibleBitsOffset != 0 && work.m_pvsVolume != -1)
 		{
-			const unsigned int bit = command->m_visibleStride * work.m_lod + i;
+			const unsigned int bit = command->m_visibleStride * work.m_pvsVolume + i;
 			const unsigned int* const bits = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_visibleBitsOffset);
 			if ((bits[bit >> 5] & (1 << (bit & 0x1F))) == 0)
 			{
@@ -1319,8 +1323,8 @@ void SlModel::DrawInstances(SlRenderContext& context, unsigned int count, SlMode
 	work.m_pCommand = reinterpret_cast<const SlModelCommand*>(resource->m_pCommands);
 	work.m_next = 0;
 	work.m_pInstances = 0;
-	work.m_lod = context.m_viewport;
-	work.m_lastLod = -1;
+	work.m_pvsVolume = context.m_pvsVolume;
+	work.m_unknownE0 = -1;
 	work.m_state.m_currentCount = count;
 	work.m_state.m_pCurrent = instances;
 	work.m_state.m_pass = pass;
@@ -1330,7 +1334,7 @@ void SlModel::DrawInstances(SlRenderContext& context, unsigned int count, SlMode
 	work.m_state.m_firstThisFrame = 0;
 	work.m_state.m_pDynamicBuffers = 0;
 	work.m_state.m_pPreviousDynamicBuffers = 0;
-	work.m_state.m_pLodData = 0;
+	work.m_state.m_pVolumeRoots = 0;
 	work.m_state.m_drawnCount = 0;
 	for (unsigned int i = 0; i < count; ++i)
 	{
@@ -1587,8 +1591,8 @@ void SlModel::Instance(SlRenderContext& context, SlResPtr<SlModel> source, unsig
 	m_workAreaSize = source->m_workAreaSize;
 	if (m_workAreaSize != 0)
 	{
-		m_pWorkArea = static_cast<char*>(g_SlRenderAllocator.Alloc(m_workAreaSize, 16));
-		memset(m_pWorkArea, 0, m_workAreaSize);
+		m_pWorkArea = static_cast<char*>(g_SlRenderAllocator.Alloc(WorkAreaAllocSize(m_workAreaSize), 16));
+		memset(m_pWorkArea, 0, WorkAreaAllocSize(m_workAreaSize));
 	}
 	unsigned int count = m_materialCount;
 	SlResPtr<SlMaterial2>* const materials =
@@ -1785,6 +1789,13 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 		context.m_pDevice->SetIndices(mesh.m_pIndexStream->m_platform.m_pIndexBuffer);
 	}
 
+	// not in the original: the models drawn again for their motion
+	if (SlMotionVectors::s_drawing && !SlMotionVectors::SetMesh(context, state, mesh))
+	{
+		state.m_pVolumeRoots = 0;
+		return;
+	}
+
 	if (mesh.m_instanced != 0)
 	{
 		if (mesh.m_drawWhole == 1)
@@ -1900,7 +1911,8 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 		{
 			for (unsigned int i = 0; i < state.m_currentCount; ++i)
 			{
-				if (state.m_pCurrent[i].m_visibility > 1)
+				if (state.m_pCurrent[i].m_visibility > 1 &&
+					(!SlMotionVectors::s_drawing || SlMotionVectors::SetInstance(context, i, state.m_pCurrent[i].m_nodeMatrix)))
 				{
 					float* const data = context.m_boundBuffers[SlModelLibrary::kSlot_World]->Lock(context);
 					SlMatrix4_StoreTransposed3x4(data, state.m_pCurrent[i].m_nodeMatrix);
@@ -1916,7 +1928,8 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 		{
 			for (unsigned int i = 0; i < state.m_currentCount; ++i)
 			{
-				if (state.m_pCurrent[i].m_visibility > 1)
+				if (state.m_pCurrent[i].m_visibility > 1 &&
+					(!SlMotionVectors::s_drawing || SlMotionVectors::SetInstance(context, i, state.m_pCurrent[i].m_nodeMatrix)))
 				{
 					float* const data = context.m_boundBuffers[SlModelLibrary::kSlot_World]->Lock(context);
 					SlMatrix4_StoreTransposed3x4(data, state.m_pCurrent[i].m_nodeMatrix);
@@ -1928,9 +1941,9 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 							mesh.m_pNodes[0].m_numVertices, mesh.m_baseIndex + mesh.m_pNodes[0].m_startIndex,
 							mesh.m_pNodes[0].m_indexCount / 3);
 					}
-					else if (state.m_pLodData != 0)
+					else if (state.m_pVolumeRoots != 0)
 					{
-						SlModel_DrawCullTreeList(context, state.m_pLodData, mesh, state.m_pCurrent[i].m_planes);
+						SlModel_DrawCullTreeList(context, state.m_pVolumeRoots, mesh, state.m_pCurrent[i].m_planes);
 					}
 					else
 					{
@@ -1940,7 +1953,7 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 			}
 		}
 	}
-	state.m_pLodData = 0;
+	state.m_pVolumeRoots = 0;
 }
 
 // The level of detail of each instance in view whose selector byte is still unset (0xFF): the
@@ -2120,6 +2133,7 @@ void SlModel::CmdRenderSegment(SlRenderContext& context, SlRenderCommandWork& wo
 	}
 	SlMaterial2* const material = m_pMaterials[command->m_material].Get();
 	work.m_state.m_pNextMaterial = material;
+	SlMotionVectors::s_pCommand = command;  // not from the original game
 	SlModel_DrawMesh(context, work.m_state, mesh);
 	work.m_next += work.m_pCommand->m_size;
 }

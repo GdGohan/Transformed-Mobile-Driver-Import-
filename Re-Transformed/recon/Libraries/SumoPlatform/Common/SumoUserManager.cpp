@@ -66,7 +66,7 @@ void SumoUserManager::TriggerUserCallbacks(SumoUserEvent* event)
 }
 
 #if defined(_MSC_VER)
-template void std::vector<SumoUserManager::UserCallbackFunc>::reserve(unsigned int);
+template void std::vector<SumoUserManager::UserCallbackFunc>::reserve(size_t);
 #endif
 
 // Each user is brought up to date with the platform; the listeners hear when the sign-in status

@@ -15,7 +15,9 @@
 #include "SeCore/PcDx9/SeAppPlatform.h"
 #include "SlRender/Common/SlRenderer.h"
 #include "SlRender/PcDx9/SlDisplayCapture.h"
+#include "SlRender/PcDx9/SlDisplayVrr.h"
 #include "SlRender/PcDx9/SlDisplayWatch.h"
+#include "SlRender/PcDx9/SlFrameLatency.h"
 #include "SlRender/PcDx9/SlFrameProfile.h"
 #include "SlRender/PcDx9/SlDisplay_Platform.h"
 
@@ -56,6 +58,7 @@ extern unsigned int g_SlModel_skinMismatched;
 #include "SeInterpolation.h"
 #include "SlCore/Common/SlPreciseWait.h"
 #include "SlSceneManager/Common/SlAntiAliasing.h"
+#include "SlSceneManager/Common/SlUpscaling.h"
 #include "SlSceneManager/Common/SlScenePSSMTask.h"
 
 #pragma warning(disable : 4355)   // 'this' in a member initializer list (the constructors below)
@@ -781,8 +784,8 @@ void SeApp::AddCallback(SeManagerBase* manager, int kind)
 		{
 			g_pGlobalAllocator = GetGlobalAllocator();
 		}
-		SeManagerBase** const array = static_cast<SeManagerBase**>(g_pGlobalAllocator->Alloc(grown * 4, 16, 1, 0));
-		memcpy(array, data, InterlockedExchangeAdd(count, 0) * 4);
+		SeManagerBase** const array = static_cast<SeManagerBase**>(g_pGlobalAllocator->Alloc(grown * sizeof(SeManagerBase*), 16, 1, 0));
+		memcpy(array, data, InterlockedExchangeAdd(count, 0) * sizeof(SeManagerBase*));
 		if (data != 0)
 		{
 			if (g_pGlobalAllocator == 0)
@@ -1632,15 +1635,23 @@ namespace
 		CONTEXT context = *info->ContextRecord;
 		STACKFRAME64 frame;
 		memset(&frame, 0, sizeof(frame));
+#ifdef _M_X64
+		const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+		frame.AddrPC.Offset = context.Rip;
+		frame.AddrFrame.Offset = context.Rbp;
+		frame.AddrStack.Offset = context.Rsp;
+#else
+		const DWORD machine = IMAGE_FILE_MACHINE_I386;
 		frame.AddrPC.Offset = context.Eip;
-		frame.AddrPC.Mode = AddrModeFlat;
 		frame.AddrFrame.Offset = context.Ebp;
-		frame.AddrFrame.Mode = AddrModeFlat;
 		frame.AddrStack.Offset = context.Esp;
+#endif
+		frame.AddrPC.Mode = AddrModeFlat;
+		frame.AddrFrame.Mode = AddrModeFlat;
 		frame.AddrStack.Mode = AddrModeFlat;
 		for (int depth = 0; depth < 40; ++depth)
 		{
-			if (!stackWalk(IMAGE_FILE_MACHINE_I386, process, GetCurrentThread(), &frame, &context, 0, tableAccess, moduleBase, 0) || frame.AddrPC.Offset == 0)
+			if (!stackWalk(machine, process, GetCurrentThread(), &frame, &context, 0, tableAccess, moduleBase, 0) || frame.AddrPC.Offset == 0)
 			{
 				break;
 			}
@@ -1864,13 +1875,13 @@ namespace
 			SeTickRate::g_statPoseSeconds * 1000.0);
 		if (SlFrameProfile_Active() != 0)
 		{
-			// "# timing <time> <frames> main a/m update a/m build a/m sync a/m render a/m rendercpu a/m idle a/m limit a/m present a/m gpu a/m gpuqueue a/m stall a/m partwait a/m"
+			// "# timing <time> <frames> main a/m update a/m build a/m sync a/m render a/m rendercpu a/m idle a/m limit a/m present a/m gpu a/m gpuqueue a/m stall a/m partwait a/m latency a/m"
 			// (ms, average/maximum over the frames written in the last second; see SlFrameProfile.h)
 			double averages[kSlFrameProfile_Columns];
 			double maxima[kSlFrameProfile_Columns];
 			const unsigned int profiled = SlFrameProfile_TakeSummary(averages, maxima);
 			static const char* const kNames[kSlFrameProfile_Columns] = { "main", "update", "build", "sync", "render", "rendercpu", "idle",
-				"limit", "present", "gpu", "gpuqueue", "stall", "partwait" };
+				"limit", "present", "gpu", "gpuqueue", "stall", "partwait", "latency" };
 			fprintf(test.m_pLog, "# timing %.3f %u", elapsed, profiled);
 			for (int i = 0; i < kSlFrameProfile_Columns; ++i)
 			{
@@ -2007,6 +2018,12 @@ namespace
 		// drawn with and the picture's size
 		fprintf(test.m_pLog, "# antialias %.3f %u %u %u %u\n", elapsed, SlAntiAliasing::s_mode, SlAntiAliasing::s_statUsed,
 			SlAntiAliasing::s_statWidth, SlAntiAliasing::s_statHeight);
+		// "# upscaling <time> <used> <width> <height> <output width> <output height> <phases> <made> <cuts>": the last
+		// upscaled view's size, the size it was made, the frames its jitter takes to repeat, the views the upscaler has made so far
+		// and how many of those from no earlier frame
+		fprintf(test.m_pLog, "# upscaling %.3f %u %u %u %u %u %u %u %u\n", elapsed, SlUpscaling::IsUsed() ? SlUpscaling::s_upscaler : 0u, SlUpscaling::s_statWidth,
+			SlUpscaling::s_statHeight, SlUpscaling::s_statOutputWidth, SlUpscaling::s_statOutputHeight, SlUpscaling::s_statPhases,
+			SlUpscaling::s_statUpscaled, SlUpscaling::s_statCuts);
 		// "# renderer <time> <asked> <vulkan> <dpiaware>": Direct3D 9 on Vulkan (DXVK) asked for, the device made through
 		// it, and whether the process is DPI aware (the exe's manifest: with either renderer)
 		fprintf(test.m_pLog, "# renderer %.3f %u %u %u\n", elapsed, g_SlDisplay_Vulkan, g_SlDisplay_VulkanUsed,
@@ -2302,15 +2319,19 @@ namespace
 		return due;
 	}
 
-	// the frame cap's period in seconds (0: none); a minimized window is held to 60 frames a second, as the original
+	// the frame cap's period in seconds (0: none): the setting's, or with vsync and <lowlatency> the variable refresh rate
+	// display's when that is longer (SlDisplayVrr.h); a minimized window is held to 60 frames a second, as the original
 	// always was (its presents return at once, so with no cap the loop would build frames as fast as it can)
 	double SeApp_FramePeriod()
 	{
-		if (g_SlDisplay_MinPresentTime > 0.0)
-		{
-			return g_SlDisplay_MinPresentTime;
-		}
 		const HWND window = g_SlInput_Platform_window;
+		const bool displays = SeApp::ms_pSingleton->m_settings.m_displaySettingDC != 0 && g_SlDisplay_LowLatency != 0;
+		const double display = displays ? SlDisplayVrr_FramePeriod(window) : 0.0;
+		const double period = display > g_SlDisplay_MinPresentTime ? display : g_SlDisplay_MinPresentTime;
+		if (period > 0.0)
+		{
+			return period;
+		}
 		return window != 0 && window != INVALID_HANDLE_VALUE && IsIconic(window) ? 1.0 / static_cast<double>(SeTickRate::kBaseRate) : 0.0;
 	}
 
@@ -2333,7 +2354,8 @@ namespace
 		SeParticleManager_FrameEnd();
 	}
 
-	// when a frame may be built, the last frame's end run: the frame cap's time, or after the next tick when the build
+	// when a frame may be built, the last frame's end run: the frame cap's time, with <lowlatency> when the
+	// driver says or the GPU is about to finish the last frame, or after the next tick when the build
 	// would hold it up (unless no frame was built for a 60 Hz tick already: long ticks, as when loading, may leave no
 	// room between them, and frames must not stop)
 	__int64 SeApp_TickGroupBuildAt(__int64 now)
@@ -2342,6 +2364,11 @@ namespace
 		if (SeApp_FramePeriod() > 0.0 && g_SeApp_nextBuild > at)
 		{
 			at = g_SeApp_nextBuild;
+		}
+		const __int64 gpuReady = SlFrameLatency_BuildAt(now, g_SeApp_buildEstimate);
+		if (gpuReady > at)
+		{
+			at = gpuReady;
 		}
 		const __int64 tickDue = g_SeApp_Scheduler.NextDeadline();
 		const bool starved = g_SeApp_LastFrameCounter != 0 &&
@@ -2357,6 +2384,7 @@ namespace
 	// more than a period behind)
 	void SeApp_TickGroupFrameBuilt(__int64 now)
 	{
+		SlDisplayVrr_FrameBuilt(now);
 		const double framePeriod = SeApp_FramePeriod();
 		if (framePeriod > 0.0)
 		{
@@ -2503,7 +2531,7 @@ void SeApp::RunTickGroupFrame()
 		{
 			break;
 		}
-		wait.Until(buildAt < tickDue ? buildAt : tickDue, 0);
+		wait.Until(buildAt < tickDue ? buildAt : tickDue, SlFrameLatency_Event());  // (or the GPU finishes a frame)
 		QueryPerformanceCounter(&counter);
 	}
 	const __int64 slotWait = counter.QuadPart - waitStart;
@@ -2519,8 +2547,16 @@ void SeApp::RunTickGroupFrame()
 	const __int64 updateStart = SlFrameProfile_Now();
 	__int64 profileApp = 0;
 	// (then again for the ticks that fell due meanwhile: SeApp_TakeLate)
+	unsigned int ticked = 0;
 	while (pending != 0 || (pending = SeApp_TakeLate(late, restarted)) != 0)
 	{
+		// the ring half full: a frame first (ringFilling below), the ticks left dropped as a stall's are. The ticks of
+		// one slow frame, ten racers' trails in each, filled the ring with the render thread waiting for that frame
+		if (ticked != 0 && SeTickRate::g_slowUpdates != 0 && SlRenderer_RingHalfFull() != 0)
+		{
+			break;
+		}
+		ticked = 1;
 		--pending;
 		ServeRenderWait();
 		LARGE_INTEGER tickStart;
@@ -2641,6 +2677,7 @@ void SeApp::RunTickGroupFrame()
 	SlFrameProfile_AddSyncWait(waited);
 	const __int64 buildStart = updateEnd;
 	SeTickRate::g_alpha = g_SeApp_Scheduler.Alpha(buildStart);
+	SlFrameLatency_BeginFrame(buildStart);
 	SeTickRate::g_renderOnlyFrame = updated == 0 ? 1u : 0u;
 	SeSelfTest_BeforeRender(updated, buildStart);
 	SeLoadSweep_Spin(g_SeApp_LoadSweep.m_build);
@@ -2655,6 +2692,7 @@ void SeApp::RunTickGroupFrame()
 	SlRenderer_SetSplitHandOver(1);
 	RenderManagers();
 	SlRenderer_SetSplitHandOver(0);
+	SlFrameLatency_EndFrame();
 	const __int64 buildEnd = SlFrameProfile_Now();
 	TryTickGroupFrameEnd(buildEnd, 0);
 	SeApp_TickGroupFrameBuilt(buildEnd);

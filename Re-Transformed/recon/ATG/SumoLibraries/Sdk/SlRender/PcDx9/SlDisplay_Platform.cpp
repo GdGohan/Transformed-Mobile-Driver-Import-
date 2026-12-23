@@ -6,6 +6,7 @@
 #include "SlDisplay_Platform.h"
 #include "SlDisplayCapture.h"
 #include "SlDisplayWatch.h"
+#include "SlFrameLatency.h"
 #include "SlFrameProfile.h"
 #include "SlRenderProbe.h"
 #include "SlMemory/Common/SlMemory.h"
@@ -25,6 +26,7 @@
 #include "SlTexture_Platform.h"
 #include "SlCore/Common/SlDebug.h"
 #include "SlMaterialRegistration_Platform.h"
+#include <malloc.h>
 #include <d3d9.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,8 +55,10 @@ unsigned int g_SlDisplay_FullScreenRefresh = 0;
 // whether the device was made that way
 unsigned int g_SlDisplay_Vulkan = 0;
 unsigned int g_SlDisplay_VulkanUsed = 0;
-// the <resizablebar> setting (0 by default)
-unsigned int g_SlDisplay_VulkanResizableBar = 0;
+// the <resizablebar> setting (1 by default)
+unsigned int g_SlDisplay_VulkanResizableBar = 1;
+// the <lowlatency> setting (2 by default)
+unsigned int g_SlDisplay_LowLatency = 0;
 
 IDirect3DDevice9* g_SlDisplay_D3DDevice;  // 0x00E99054
 SlResPtr<SlTexture> g_SlDefaultColourTarget;  // 0x00EBFF88
@@ -105,9 +109,73 @@ void SlDisplay_Platform::IssueEventQuery()
 	}
 }
 
+// Not in the original (SlRenderDevice.h). The smaller blocks are kept: a lock may still be writing to one.
+void* SlRenderDevice_GetLostMemory(unsigned int size)
+{
+	static void* block = 0;
+	static unsigned int blockSize = 0;
+	if (size > blockSize)
+	{
+		blockSize = size > blockSize * 2 ? size : blockSize * 2;
+		block = _aligned_malloc(blockSize, 16);
+	}
+	return block;
+}
+
+// Not in the original: SART_DEVICELOST="from,to,from,to,..." (seconds from the first call) makes the device count as
+// lost from each first time to the second; it is then reset, as a lost one is. Nonzero while it counts as lost.
+unsigned int SlDisplay_Platform_SimulatedLoss()
+{
+	static const char* const times = getenv("SART_DEVICELOST");
+	if (times == 0)
+	{
+		return 0;
+	}
+	static const ULONGLONG start = GetTickCount64();
+	const double now = static_cast<double>(GetTickCount64() - start) / 1000.0;
+	const char* at = times;
+	double from;
+	double to;
+	int used = 0;
+	while (sscanf_s(at, "%lf,%lf%n", &from, &to, &used) == 2)
+	{
+		if (now >= from && now < to)
+		{
+			return 1;
+		}
+		at += used;
+		if (*at == ',')
+		{
+			++at;
+		}
+	}
+	return 0;
+}
+
+namespace
+{
+	unsigned int g_SlDisplay_Platform_simulatedLoss = 0;
+}
+
 void SlDisplay_Platform::ResetLostDevice(SlRenderContext& context)
 {
+	if (SlDisplay_Platform_SimulatedLoss() != 0)
+	{
+		if (g_SlDisplay_Platform_simulatedLoss == 0)
+		{
+			SlDebugPrintf(SlDebugLevel_Info, "SART_DEVICELOST: device lost");
+		}
+		g_SlDisplay_Platform_simulatedLoss = 1;
+		context.m_deviceLost = 1;
+		return;
+	}
 	HRESULT result = g_SlDisplay_D3DDevice->TestCooperativeLevel();
+	if (g_SlDisplay_Platform_simulatedLoss != 0 && result == D3D_OK)
+	{
+		g_SlDisplay_Platform_simulatedLoss = 0;
+		result = D3DERR_DEVICENOTRESET;
+		SlDebugPrintf(SlDebugLevel_Info, "SART_DEVICELOST: device reset");
+	}
 	if (result == D3DERR_DEVICENOTRESET)
 	{
 		ResetDevice(context);
@@ -770,7 +838,7 @@ unsigned int SlDisplay_CaptureBusy()
 void SlDisplay_Platform_Present(SlRenderContext& context, void* data)
 {
 	const SlDisplayPresentParams* const params = static_cast<const SlDisplayPresentParams*>(data);
-	if (context.m_deviceLost != 0)
+	if (context.m_deviceLost != 0 || SlDisplay_Platform_SimulatedLoss() != 0)
 	{
 		SlDisplay_Platform::ResetLostDevice(context);
 	}
@@ -790,6 +858,7 @@ void SlDisplay_Platform_Present(SlRenderContext& context, void* data)
 			SlDisplayWatch_Present(g_SlDisplay_D3DDevice, g_SlDisplay_Platform_counterNow.QuadPart, g_SlDisplayCapture_tag.m_tick,
 				g_SlDisplayCapture_tag.m_alpha, g_SlDisplayCapture_tag.m_renderOnly);
 			const HWND window = params != 0 ? static_cast<HWND>(params->m_hDestWindow) : 0;
+			SlFrameLatency_BeforePresent(g_SlDisplay_D3DDevice);
 			if (g_SlDisplay_D3DDevice->Present(0, 0, window, 0) == D3DERR_DEVICELOST)
 			{
 				SlDisplay_Platform::ResetLostDevice(context);
@@ -812,6 +881,7 @@ void SlDisplay_Platform_Present(SlRenderContext& context, void* data)
 			}
 		}
 	}
+	SlFrameLatency_AfterPresent();
 	IDirect3DSurface9* backBuffer = 0;
 	g_SlDisplay_D3DDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);
 	// only the surface swapped (Present does not call SetSurface): the old one released, the new one referenced
@@ -904,7 +974,7 @@ void SlRenderContext::CreateDevice(const SlDisplayInitParams& display)
 	else
 	{
 		// not in the original game: DXVK's Direct3D 9 on Vulkan when asked for, the system's when Vulkan can't be used
-		g_SlDisplay_D3D = g_SlDisplay_Vulkan != 0 ? SlDxvk_Direct3DCreate9(g_SlDisplay_VulkanResizableBar != 0) : 0;
+		g_SlDisplay_D3D = g_SlDisplay_Vulkan != 0 ? SlDxvk_Direct3DCreate9(g_SlDisplay_VulkanResizableBar != 0, display.m_fullScreen != 0) : 0;
 		g_SlDisplay_VulkanUsed = g_SlDisplay_D3D != 0;
 		if (g_SlDisplay_D3D == 0)
 		{

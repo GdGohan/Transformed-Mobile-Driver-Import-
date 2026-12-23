@@ -63,6 +63,7 @@
 #include "Libraries/Race/Source/AudioGameSyncs.h"
 #include "WeaponSinMovement.h"
 #include "WeaponLaunchProperties.h"
+#include "SmsMsgParam.h"
 #include "Libraries/Race/Source/WeaponHitSetup.h"
 #include "Libraries/Race/Source/WeaponSetup_AllStar.h"
 #include "Libraries/Race/Source/WeaponObjectSetup.h"
@@ -126,8 +127,6 @@ namespace
 		{ 1.0f, 0.0f, 0.0f, 0.0f },{ 0.0f, 1.0f, 0.0f, 0.0f },{ 0.0f, 0.0f, 1.0f, 0.0f },{ 0.0f, 0.0f, 0.0f, 1.0f } };
 
 	const unsigned int kCollisionMask = CollisionTypes_World | CollisionTypes_Unknown4 | CollisionTypes_Racer | CollisionTypes_Weapon | CollisionTypes_Trigger;
-
-	const unsigned int kBodySize = 0x2F0;
 
 	// a weapon hit's coins dropped by the racer
 	// kept: a function of the anonymous namespace
@@ -196,7 +195,10 @@ inline void WeaponEffect_Blast::SetBlastParameters(const BlastParameters& parame
 
 unsigned int WeaponObject::GetMaxWeaponObjectSize()
 {
-	const unsigned int sizes[16] = { 0x760, 0x18, 0x590, 0xA0, 0x1E0, 0x360, 0x380, 0x300, 0x1D0, 0x380, 0x8C0, 0x690, 0xA90, 0x1C, 0x690, 0 };
+	const unsigned int sizes[16] = { sizeof(WeaponObject_Rocket), sizeof(WeaponObject_Boost), sizeof(WeaponObject_MachineGun),
+		sizeof(WeaponObject_Shield), sizeof(WeaponObject_Mine), sizeof(WeaponObject_Blast), sizeof(WeaponObject_AllStarBlast),
+		sizeof(WeaponObject_Firework), sizeof(WeaponObject_AllStarMine), sizeof(WeaponObject_Pursuit), sizeof(WeaponObject_AllStarRocket),
+		sizeof(WeaponObject_UFO), sizeof(WeaponObject_1stPlaceAttack), sizeof(WeaponObject_RCHomingMissile), sizeof(WeaponObject_Explosion), 0 };
 	unsigned int largest = 0;
 	for (int i = 0; sizes[i] != 0; ++i)
 	{
@@ -863,8 +865,8 @@ void WeaponObject::CancelOutWith(WeaponObject* other)
 		other->m_age = -1.0f;
 		if (m_pOwnerRacer != 0)
 		{
-			void* params[2] = { this, other };
-			m_pOwnerRacer->HandleScoringMessage(HASH_Score_WeaponHitWeapon, reinterpret_cast<const SMS::MsgParam*>(params), 2);
+			const SMS::MsgParam params[2] = { SMS::MsgParam(this), SMS::MsgParam(other) };
+			m_pOwnerRacer->HandleScoringMessage(HASH_Score_WeaponHitWeapon, params, 2);
 		}
 	}
 	m_scoreBlock = 0;
@@ -1297,7 +1299,7 @@ WeaponObject::WeaponObject()
 	m_launchDeflector = 0;
 	SePhysicsManager::ms_pSE_RTTI_SINGLETON->m_pPhysicsManager->m_world
 		.Add(&m_ray);
-	void* const memory = SlPhysicsAllocator::ms_pAllocateFunc(kBodySize, 16);
+	void* const memory = SlPhysicsAllocator::ms_pAllocateFunc(sizeof(SlBody), 16);
 	m_pPhysicsBody = new (memory) SlBody();
 	void* const block = m_pLaunchBlock;
 	m_type = static_cast<WeaponType>(-1);
@@ -1734,8 +1736,8 @@ void WeaponObject::OnCollisionNetMessage(Racer* racer)
 	if (hit != 0)
 	{
 		::MessageManager::Send(MSG_WEAPON_HIT, this, 0, 4, 1);
-		void* params[2] = { this, racer };
-		Racer::ForwardScoringMessage(HASH_Score_WeaponHitRacer, reinterpret_cast<const SMS::MsgParam*>(params), 2);
+		const SMS::MsgParam params[2] = { SMS::MsgParam(this), SMS::MsgParam(racer) };
+		Racer::ForwardScoringMessage(HASH_Score_WeaponHitRacer, params, 2);
 		if (shielded == 0)
 		{
 			DriftBoostService* const drift = static_cast<DriftBoostService*>(racer->m_services.GetService(ServiceHash_DRIFTBOOSTSERVICE));
@@ -2400,22 +2402,22 @@ void WeaponObject::RessolveCollisionForObject(const SlCollisionPoint* point, con
 	const SlBody* const body = object->GetAsPhysicsBody();
 	if (body == 0)
 	{
-		WeaponObjectCollision* const other = static_cast<WeaponObjectCollision*>(object->m_pListener);
-		if (other == 0 || other == &m_collision)
+		SlCollisionListener* const listener = object->m_pListener;
+		if (listener == 0 || listener == &m_collision)
 		{
 			return;
 		}
 		const unsigned int flags = object->m_pShape->m_collisionType;
 		if ((flags & 0x80) != 0)
 		{
-			RessolveCollisionWithWeapon(other);
+			RessolveCollisionWithWeapon(static_cast<WeaponObjectCollision*>(listener));
 			return;
 		}
 		if ((flags & 0x1000) == 0)
 		{
 			return;
 		}
-		TriggerPhantomCollisionListener* const trigger = reinterpret_cast<TriggerPhantomCollisionListener*>(other);
+		TriggerPhantomCollisionListener* const trigger = static_cast<TriggerPhantomCollisionListener*>(listener);
 		const int type = m_type;
 		if (type == KWPN_RC_HOMING_MISSILE)
 		{

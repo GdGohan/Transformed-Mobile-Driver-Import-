@@ -70,6 +70,9 @@ extern "C" int h_MovieDue();
 extern "C" int h_MoviePicture(unsigned char* to, int pitch);
 #endif
 
+// Not in the original: the movie's clock at the last update (MoviePlayer2_FollowSound)
+unsigned __int64 g_MoviePlayer2_LastClock;
+
 // the stop task: the render thread stops the movie player, if there is one
 void MoviePlayer2::StopMovie(SlRenderContext&, void*)
 {
@@ -84,7 +87,7 @@ void MoviePlayer2::StopMovie(SlRenderContext&, void*)
 }
 
 // the CRI error callback the render-side initialise registers
-void MoviePlayer2_OnCriError(const char*, unsigned int, unsigned int, void*)
+void MoviePlayer2_OnCriError(const char*, size_t, size_t, void*)
 {
 	if (!g_MoviePlayer2_CriFailed)
 	{
@@ -256,6 +259,7 @@ void MoviePlayer2::Initialise(SlRenderContext& context, void* data)
 	timer->m_heap = heap;
 	timer->m_pTimer = 0;
 	timer->m_pausedTime = 0;
+	g_MoviePlayer2_LastClock = 0;
 	g_MoviePlayer2_Timer = timer;
 	if (sound)
 	{
@@ -284,7 +288,7 @@ void MoviePlayer2::Initialise(SlRenderContext& context, void* data)
 	SlScenePostTask* const task = g_MoviePlayer2_PostTask.Get();
 	task->m_numObjects = 1;
 	unsigned int count = task->m_numObjects;
-	SlSceneRef<SlScenePostObject>* const objects = static_cast<SlSceneRef<SlScenePostObject>*>(g_SlSceneAllocator.m_pAllocLow(count * 4, 16));
+	SlSceneRef<SlScenePostObject>* const objects = static_cast<SlSceneRef<SlScenePostObject>*>(g_SlSceneAllocator.m_pAllocLow(count * sizeof(SlSceneRef<SlScenePostObject>), 16));
 	if (objects != 0)
 	{
 		SlSceneRef<SlScenePostObject>* object = objects;
@@ -411,6 +415,41 @@ void MoviePlayer2_CountFrame(const CriMvPlayerFrameInfo& frame)
 	++SeTickRate::g_statMovieFrames;
 }
 
+// Not in the original: after a stall of the updates (the device reset when the player comes back to the full screen game
+// takes over a second) the movie's clock goes back to where its sound is. The sound plays on only for as long as it has
+// data, and only the updates give it more. The clock is real time, so it would stay ahead by the rest of the stall, and
+// so would the picture; the two come from one stream, so the picture then waited for the sound's data to be used up and
+// came in bursts for the rest of the movie.
+void MoviePlayer2_FollowSound()
+{
+	const unsigned __int64 kStallMs = 100;
+	if (g_MoviePlayer2_Timer == 0)
+	{
+		return;
+	}
+	unsigned __int64 clock;
+	unsigned __int64 unit;
+	g_MoviePlayer2_Timer->GetTime(&clock, &unit);
+	const unsigned __int64 last = g_MoviePlayer2_LastClock;
+	g_MoviePlayer2_LastClock = clock;
+	// (a clock before the last one is a new movie's; once the sound has ended the picture has the stream to itself)
+	if (clock < last + kStallMs || g_MoviePlayer2_Sound == 0 || g_MoviePlayer2_Sound->GetStatus() != 1
+		|| g_MoviePlayer2_Player->GetStatus(CriMv::ErrorContainer) != CriMvEasyPlayer::MVEASY_STATUS_PLAYING
+		|| crimvply_AudioReset0(g_MoviePlayer2_Player->mvply) == 1)
+	{
+		return;
+	}
+	unsigned __int64 sound;
+	g_MoviePlayer2_Sound->GetTime(&sound, &unit);
+	if (sound < clock)
+	{
+		// never to before the last update
+		const unsigned __int64 to = sound > last ? sound : last;
+		g_MoviePlayer2_Timer->Delay(clock - to);
+		g_MoviePlayer2_LastClock = to;
+	}
+}
+
 // one frame: the player moves on; when a frame is due it goes into the frame texture written next
 // and the material shows it, the first time the movie is ready the textures are made at its size
 // and when it has ended the task goes off
@@ -422,6 +461,7 @@ void MoviePlayer2::Update(SlRenderContext& context, void*)
 #endif
 	if (g_MoviePlayer2_Player != 0 && !g_MoviePlayer2_CriFailed && context.m_deviceLost == 0)
 	{
+		MoviePlayer2_FollowSound();
 		g_MoviePlayer2_Player->SyncMasterTimer(CriMv::ErrorContainer);
 		g_MoviePlayer2_Player->executeUpdate(CriMv::ErrorContainer);
 		const int status = g_MoviePlayer2_Player->GetStatus(CriMv::ErrorContainer);

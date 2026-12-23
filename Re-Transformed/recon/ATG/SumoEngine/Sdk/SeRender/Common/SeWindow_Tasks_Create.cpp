@@ -7,7 +7,7 @@
 #include "SlSceneManager/Common/SlScenePassThroughTask.h"
 #include "SlSceneManager/Common/SlSceneTaskList.h"
 #include "SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.h"
-#include "SlSceneManager/Common/SlAntiAliasing.h"
+#include "SlSceneManager/Common/SlUpscaling.h"
 #include "SlRender/Common/SlTexture.h"
 #include "SlSceneManager/Common/SlResPtr.h"
 #include "SlSceneManager/Common/SlSceneRef.h"
@@ -297,11 +297,17 @@ void SeWindowNode::OnDeleteWindowTask(SlRenderContext& context, void*)
 	}
 }
 
-// Not in the original: how many times the screen's size the window's scene is drawn at: more than once only supersampled,
-// for a window on the screen (not one drawn to a texture)
-unsigned int SeWindowNode::GetSceneScale(SlRenderContext& context, const SlResPtr<SlTexture>& target) const
+// Not in the original: the view's size becomes the scene's (the renderscale setting), for a window on the screen (not one
+// drawn to a texture)
+SlSceneSize SeWindowNode::GetSceneSize(SlRenderContext& context, const SlResPtr<SlTexture>& target, unsigned int& width, unsigned int& height) const
 {
-	return target.Get() == g_SlDefaultColourTarget.Get() ? SlAntiAliasing::GetSceneScale(context, target->m_width, target->m_height) : 1;
+	if (target.Get() != g_SlDefaultColourTarget.Get())
+	{
+		return kSlSceneSize_Screen;
+	}
+	const unsigned int viewWidth = width;
+	SlUpscaling::GetSceneSize(context, target->m_width, target->m_height, width, height);
+	return SlUpscaling::IsUsed() ? kSlSceneSize_Upscaled : width > viewWidth ? kSlSceneSize_Larger : kSlSceneSize_Screen;
 }
 
 #ifdef __ANDROID__
@@ -344,10 +350,10 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 		width = (width + 0x1F) & ~0x1Fu;
 		height = (height + 0x1F) & ~0x1Fu;
 	}
-	// not in the original: the screen's windows supersampled (the antialias setting)
-	const unsigned int sceneScale = GetSceneScale(context, target);
-	width *= sceneScale;
-	height *= sceneScale;
+	// not in the original: the scene of the screen's windows in another size than theirs
+	const unsigned int viewWidth = width;
+	const unsigned int viewHeight = height;
+	const SlSceneSize sceneSize = GetSceneSize(context, target, width, height);
 
 	if (m_targets[5].Get() == 0)
 	{
@@ -439,6 +445,8 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 
 	m_gBufferTask = SeWindow_CreateGBufferTask();
 	m_gBufferTask->Init(context, gBuffer0, gBuffer1, gBuffer2, gBuffer3, depth);
+	m_gBufferTask->m_outputWidth = sceneSize == kSlSceneSize_Upscaled ? viewWidth : 0;
+	m_gBufferTask->m_outputHeight = sceneSize == kSlSceneSize_Upscaled ? viewHeight : 0;
 	m_gBufferTask->m_clear.m_flags = clearFlags;
 	const SlColourfRGBA clearColour(static_cast<float>(m_backgroundColour[0] / (m_backgroundColour[0] + 0.5)),
 		static_cast<float>(m_backgroundColour[1] / (m_backgroundColour[1] + 0.5)),
@@ -510,7 +518,10 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 	SlScenePassThroughTask* const flare = static_cast<SlScenePassThroughTask*>(m_screenFlareBeforeTask.Get());
 	flare->Init(context, colour, target);
 	m_screenToneMappingTask = SeWindow_CreateTonalBloomColourGradingTask();
-	m_screenToneMappingTask->m_sceneScale = sceneScale;
+	m_screenToneMappingTask->m_sceneSize = sceneSize;
+	m_screenToneMappingTask->m_screenWidth = viewWidth;
+	m_screenToneMappingTask->m_screenHeight = viewHeight;
+	m_screenToneMappingTask->m_solidScene = copy;
 	m_screenToneMappingTask->Init(context, colour, depth, SlResPtr<SlTexture>(), target, gBuffer2);
 	m_screenToneMappingTask->m_fxaaOn = SeApp::ms_pSingleton->m_settings.m_antiAliasing;
 	m_screenFlareBeforeTask->m_enabled = 0;
@@ -525,7 +536,10 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 	m_texture290->Create(context, params);
 	SlTextureLock lock;
 	m_texture290->m_platform.Lock(context, &lock, 0, 0, 2);
-	*lock.m_pBits = '\xFF';
+	if (lock.m_pBits != 0)  // (not in the original: none while the device is lost)
+	{
+		*lock.m_pBits = '\xFF';
+	}
 	m_texture290->m_platform.Unlock(context, &lock, 0, 0);
 }
 
@@ -698,7 +712,7 @@ void SeWindowNode::AddDOFTask()
 // position and colour, and position, colour and texture coordinate.
 void SeWindowManager::CreateObjects_Task(SlRenderContext& context, void*)
 {
-	SlSimdMath::SlMatrixStack::InitMatrixStack(static_cast<SlSimdMath::SlMatrix4*>(SlGlobalMalloc(1024, 16, 0, 0)), 16);
+	SlSimdMath::SlMatrixStack::InitMatrixStack(static_cast<SlSimdMath::SlMatrix4*>(SlGlobalMalloc(16 * sizeof(SlSimdMath::SlMatrix4), 16, 0, 0)), 16);
 	char modelLibraryData;
 	SlModelLibrary::Init(context, &modelLibraryData);
 	ms_pSE_RTTI_SINGLETON->m_pFrameTarget = g_SlDefaultColourTarget;

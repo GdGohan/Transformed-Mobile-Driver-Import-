@@ -42,7 +42,6 @@ namespace
 {
 	const unsigned short kNetIdPeerMask = 0xFFF8;
 
-	const unsigned int kMatch_LocalsSize = 264;
 	const int kPeerSlotCount = 13;
 
 	const unsigned int kRecentSize = 16;
@@ -235,11 +234,11 @@ namespace SumoNet
 		m_rosterGenerator.SetMaxComs(coms);
 	}
 
-	void NetMatch::RegisterInitialisedCallback(void* callback, void* data)
+	void NetMatch::RegisterInitialisedCallback(InitialisedCallback callback, void* data)
 	{
 		if (m_pfnInitialised == 0)
 		{
-			m_pfnInitialised = reinterpret_cast<InitialisedCallback>(callback);
+			m_pfnInitialised = callback;
 			m_pInitialisedData = data;
 		}
 	}
@@ -364,7 +363,7 @@ namespace SumoNet
 		m_optionsState = options;
 		m_hostAssigned = 1;
 		m_rosterComplete = 0;
-		memcpy(&m_locals, &locals, kMatch_LocalsSize);
+		memcpy(&m_locals, &locals, sizeof(m_locals));
 		m_presence.Host(this, locals, presenceOption);
 	}
 
@@ -391,7 +390,7 @@ namespace SumoNet
 		}
 		const bool presenceOption = (flags & kFlag_PresenceOption) != 0;
 		m_state = StateType_Starting;
-		memcpy(&m_locals, &locals, kMatch_LocalsSize);
+		memcpy(&m_locals, &locals, sizeof(m_locals));
 		if ((flags & kFlag_Invited) != 0)
 		{
 			m_lanInvited = 1;

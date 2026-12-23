@@ -19,84 +19,81 @@ To run the built executable you will need your own copy of *Transformed* for PC 
 
 | Area | MSBuild projects | Source files | Headers | Functions | Code lines |
 |---|--:|--:|--:|--:|--:|
-| Engine (`ATG\SumoEngine`) | 13 | 149 | 197 | 3,156 | 50,394 |
-| Engine libraries (`ATG\SumoLibraries`) | 19 | 271 | 409 | 3,390 | 103,158 |
-| Game libraries (`Libraries\`) | 13 | 697 | 1,126 | 12,268 | 323,364 |
+| Engine (`ATG\SumoEngine`) | 13 | 149 | 196 | 3,155 | 50,386 |
+| Engine libraries (`ATG\SumoLibraries`) | 19 | 271 | 409 | 3,392 | 103,162 |
+| Game libraries (`Libraries\`) | 13 | 697 | 1,124 | 12,277 | 323,370 |
 | Game (`Game\`) | 1 | 138 | 4 | 34 | 1,980 |
 | External libraries (`ExternalLibraries\`) | 3 | 81 | 28 | 950 | 32,876 |
-| Tools (`Tools\`) | 0 | 1 | 5 | 19 | 232 |
-| **Total** | **49** | **1,337** | **1,769** | **19,817** | **512,004** |
+| Tools (`Tools\`) | 0 | 1 | 5 | 20 | 238 |
+| **Total** | **49** | **1,337** | **1,766** | **19,828** | **512,012** |
 
 ## Enhancements over the original
 
-- **Uncapped frame rate.** No more 60 fps lock. Set an optional limit with `maxfps`.
-- **Any refresh rate.** Full screen uses the desktop's refresh rate. `vsync` is now in `<screenmode>`.
-- **Smooth motion.** Everything on screen moves smoothly at any frame rate, including cars, cameras, particles, water, boat wakes and shadows, the mini map, the HUD and menus.
-- **Faster ticks.** The whole game updates 240 times a second by default (`physicsrate`, 60 to 480 Hz), including physics, controls, the AI, weapons, cameras and the race. Input is read at every tick, so handling and controls feel the same at any frame rate. Timings tuned for 60 Hz are converted, and the few parts that need 60 Hz still run at 60 Hz, so races play as before.
-- **Pipelined frames.** The game prepares the next frame while the last one is drawn. In the benchmark race, four-player split screen went from 60 to 85 fps and single player from 117 to 148 fps.
-- **Faster rendering.** Skinning runs on worker threads.
-- **Vulkan renderer.** By default the game runs on Vulkan through the built-in [DXVK](https://github.com/doitsujin/dxvk), falling back to Direct3D 9 if needed. It's tuned for this game: in the benchmark race on integrated AMD graphics it averaged 114 fps, against 98 on Direct3D 9. `resizablebar` uses cached memory for the car meshes.
-- **Better shadows.** Soft shadows are smooth instead of grainy, small things keep their shadows, and shadows reach twice as far in single player (`shadowquality`). Shadow levels 3 to 6 add larger shadow maps, up to the most the graphics card can hold.
-- **Water reflections.** Most water reflects the scenery and racers around it, not just a fixed picture of the sky.
-- **Better ambient occlusion.** Full size, more accurate and with a wider reach. `ambientocclusion` 2 is a simpler full-size mode.
-- **No colour banding.** Skies and glows fade smoothly instead of in visible steps.
-- **Better anti-aliasing.** [SMAA](https://github.com/iryoku/smaa) is the default instead of the original's FXAA. `antialias` also adds a sharper FXAA, CMAA and supersampling.
-- **Detail settings that work.** `waterlevel` and `texturelevel` were ignored by the original and now work. By default the water's mesh is finer than the original's.
-- **New detail settings.** `texturefilter` adds anisotropic filtering up to 16×. `modellevel` 2 uses every car's detailed model and the full track in split screen.
-- **Any screen shape.** The HUD, menus and movies fit 4:3, 16:10, ultrawide and other screens without being cut off or stretched, in split screen too. Wider screens show more of the track at the sides, and narrower ones show more above and below.
-- **Sharp on scaled desktops.** Windows no longer stretches the game. A window's size is now in real pixels, so it can look smaller than before.
-- **Original bugs fixed.** The 60 fps cap running at about 55, stunt inputs getting stuck, lens flares changing with resolution and missing the sun, checkerboard ambient occlusion with motion blur off, and wrong shadows in the split-screen countdown.
-- **Skip the intro.** `skipintro` skips the logo and attract movies.
-- **Up-to-date build.** Builds with Visual Studio 2026 and the Windows SDK alone, without the old DirectX SDK. zlib is updated to 1.3.1. Needs Windows 10 or 11.
+- **Uncapped frame rate.** No more 60 fps lock: cars, cameras, effects, the HUD and menus all move smoothly at any frame rate and refresh rate.
+- **More responsive controls.** Input is read 240 times a second instead of 60, with NVIDIA Reflex, AMD Anti-Lag 2 and a G-SYNC/FreeSync frame limit to cut delay.
+- **Much faster.** In the benchmark race, four-player split screen went from 60 to 85 fps and single player from 117 to 148 fps.
+- **Vulkan renderer.** Built in through [DXVK](https://github.com/doitsujin/dxvk) and tuned for this game: 114 fps against 98 on Direct3D 9 with integrated AMD graphics.
+- **64-bit version.** No 4 GB memory limit, with the same saved games and settings as the 32-bit version.
+- **Better shadows.** Smooth instead of grainy, sharper, and reaching twice as far in single player.
+- **Water reflections.** Water reflects the scenery and racers around it, not just a fixed picture of the sky.
+- **Cleaner picture.** [SMAA](https://github.com/iryoku/smaa) anti-aliasing, choose render scale from 33% up to 200%, 16× texture filtering, more accurate ambient occlusion and no colour banding.
+- **AMD FSR 4 and 3.1, NVIDIA DLSS and Intel XeSS upscaling.** Off by default. Requires the 64-bit version with the Vulkan renderer enabled.
+- **More detail.** Finer water, and the full track and detailed cars in split screen.
+- **Any screen shape.** The HUD, menus and movies fit 4:3, 16:10, ultrawide and other screens without being cut off or stretched, in split screen too.
+- **40 bugs fixed.** Crashes, memory corruption, stunt inputs getting stuck, lens flares missing the sun, detail settings that did nothing, and more.
+- **Skip the intro.** Go straight to the game, without the logos and attract movies.
+
+Needs Windows 10 or 11.
 
 ## Settings
 
 The game reads `Documents\SART\settings.xml`, the same file as the original game.
-[docs/settings.xml](docs/settings.xml) is an example with every setting at its default, except that it uses a desktop-sized window at 1920×1080.
+[docs/settings.xml](docs/settings.xml) is an example with every setting at its default.
 Any setting that is left out keeps its default.
-Settings marked **new** are not in the original game, and **changed** means the setting works differently from the original.
+Settings and values marked **new** are not in the original game.
 
 ### `<settings>`
 
 | Setting | Values | Default |
 |---|---|---|
-| `language` | 0 English, 1 French, 2 German, 3 Italian, 4 Spanish | the system's language |
-| `skipintro` | **new.** 1 starts without the logo and attract movies | 0 |
-| `physicsrate` | **new.** Game ticks for each of the original's 60 Hz updates, 1 to 8. 1 is the original's 60 Hz and 4 is 240 Hz. Each tick runs the whole update: physics, controls, the AI and the race | 4 |
+| `language` | `0` English<br>`1` French<br>`2` German<br>`3` Italian<br>`4` Spanish | the system's language |
+| `skipintro` | **New.**<br>`0` play the logo and attract movies<br>`1` skip them | 0 |
+| `physicsrate` | **New.** How often physics, controls, AI and races update. Each step from 1 to 8 adds 60 Hz.<br>`1` 60 Hz<br>`4` 240 Hz<br>`8` 480 Hz | 4 |
 
 ### `<device>`
 
 | Setting | Values | Default |
 |---|---|---|
-| `guid` | The display adapter's GUID | the default adapter |
+| `guid` | The display adapter's GUID. | the default adapter |
 
 ### `<screenmode>`
 
 | Setting | Values | Default |
 |---|---|---|
-| `width`, `height` | The resolution. **Changed:** 0, or left out, uses the desktop's current resolution in full screen and 1920×1080 in a window (the original's default was 1280×720). A desktop-sized window (`fullscreen` 2) ignores these | 0 |
-| `bpp` | Colour depth | 32 |
-| `refresh` | **changed.** The full-screen refresh rate in Hz. 0 uses the desktop's rate (the original always ran at 60) | 0 |
-| `fullscreen` | 0 windowed, 1 exclusive full screen, 2 desktop-sized window | full screen |
-| `maxfps` | **new.** The most frames a second. 0 means no limit except vsync, and values under 60 count as 60 | 0 |
-| `vsync` | 0 off, 1 on. The original read this from `<options>`, which still works, but `<screenmode>` wins | 1 |
-| `vulkan` | **new.** The renderer: 0 Direct3D 9 (the original's), 1 Vulkan through DXVK, which is built into the game. If Vulkan can't be used, the game falls back to Direct3D 9 | 1 |
-| `resizablebar` | **new.** For the Vulkan renderer: 1 keeps the buffers the game rewrites every frame in cached memory, as DXVK's own profile for this game does for graphics cards with Resizable BAR. 0 uses DXVK's usual write-combined memory, which is much faster on integrated graphics. Untested on discrete cards, so try both there | 0 |
+| `width`, `height` | The resolution. Used when `fullscreen` is 0 or 1.<br>`0,0` **new:** exclusive fullscreen mode will default to the desktop's current resolution. Windowed mode will default to 1920×1080. Has no effect on borderless fullscreen mode. | 0,0 |
+| `bpp` | Colour depth. | 32 |
+| `refresh` | The fullscreen refresh rate in Hz.<br>`0` **new:** the desktop's rate | 0 |
+| `fullscreen` | `0` windowed<br>`1` exclusive fullscreen<br>`2` borderless fullscreen | 1 |
+| `maxfps` | **New.** The highest frame rate allowed.<br>`0` no limit except vsync | 0 |
+| `vsync` | `0` off<br>`1` on | 1 |
+| `vulkan` | **New.** The renderer.<br>`0` Direct3D 9<br>`1` Vulkan (DXVK). Uses Direct3D 9 if Vulkan doesn't work. | 1 |
+| `lowlatency` | **New.** Shortens the delay between the controls and the picture. Each frame waits until the graphics card is nearly ready for it. Needs `vulkan` enabled.<br>When enabled it also keeps the frame rate just under the display's refresh rate (138fps at 144 Hz). This avoids vsync's delay. It needs `vsync` enabled and a variable refresh rate such as G-SYNC or FreeSync.<br>`0` off<br>`1` the game's own method<br>`2` the graphics driver's method: AMD Anti-Lag 2 or NVIDIA Reflex + Boost (64-bit version only). Uses the game's own method if the driver has neither. | 2 |
+| `resizablebar` | **New.** Uses Resizable BAR for data that changes every frame. Needs `vulkan` enabled.<br>`0` off: the data stays in cached system memory<br>`1` on: the CPU writes the data straight to video memory | 1 |
 
 ### `<graphics>`
 
-**New.** The original keeps these in `<setup>` and `<options>`. Both still work, but `<graphics>` wins.
-
 | Setting | Values | Default |
 |---|---|---|
-| `waterlevel` | **changed.** Water mesh detail: 2 full (the original's), 1 and 0 one and two levels coarser, 3 one level finer. The original ignored this setting | 3 |
-| `texturelevel` | **changed.** Texture size: 2 full (the original's), 1 half, 0 quarter. The original ignored this setting | 2 |
-| `modellevel` | 0 uses the split screen track models everywhere. 1 is the original's choice of models. **Changed:** 2 also uses the full track in split screen and every car's detailed model | 2 |
-| `shadowlevel` | 0 low, 1 medium, 2 high (the original's levels). **New:** 3 to 6 are level 2 with a shadow map twice as large at each step. Shadows use 3 cascades (4 with `shadowquality` 3), each 1024² at level 2, 2048² at 3, 4096² at 4 and 8192² at 5. Level 6 asks for 16384² but is reduced, like any level, to what the graphics card and its memory can hold (8192² on a card whose largest texture is 16384). **Changed:** 3 by default | 3 |
-| `shadowquality` | **new.** 0 is the original's. 1 smooths soft shadows without grain. 2 also keeps the shadows of small things, which the original drops away from the camera. 3 also adds a fourth cascade, which makes shadows reach twice as far (one player, from `shadowlevel` 2) | 3 |
-| `texturefilter` | **new.** Anisotropic filtering: 0 as each material asks (the original's), 1 to 4 at least 2×, 4×, 8× and 16× | 4 |
-| `ambientocclusion` | 0 off, 1 on (the original's). **New:** 2 is full size and blurred by depth, and 3 is also more accurate, with a wider reach (GTAO) | 3 |
-| `reflections` | **new.** Scenery and racers reflected in the water: 0 off (the original's), 1 on. Only what is on the screen can be reflected, and a few simple ponds have no reflections | 1 |
-| `antialias` | Anti-aliasing: 0 off, 1 FXAA (the original's). **New:** 2 to 5, roughly in order of quality. 2 is a sharper FXAA, 3 is CMAA, 4 is SMAA that also finds edges from the scene's depth and normals, and 5 is supersampling (the scene drawn at twice the width and height). Supersampling is by far the heaviest, and falls back to FXAA when the graphics card's memory can't hold it | 4 |
-| `motionblur` | 0 off, 1 on. **Changed:** off by default; the original's default was on | 0 |
-| `screensplash` | Water splashes on the screen: 0 off, 1 on | 1 |
+| `waterlevel` | Water mesh detail.<br>`0` **new:** two levels coarser<br>`1` **new:** one level coarser<br>`2` full<br>`3` **new:** one level finer | 3 |
+| `texturelevel` | Texture size.<br>`0` **new:** quarter<br>`1` **new:** half<br>`2` full | 2 |
+| `modellevel` | `0` split screen track models everywhere<br>`1` split screen track models only in split screen<br>`2` **new:** full track models and detailed cars everywhere | 2 |
+| `shadowlevel` | The size of each shadow map. There are 3 maps (4 with `shadowquality` 3).<br>`0` low<br>`1` medium<br>`2` high (1024²)<br>`3` **new:** 2048²<br>`4` **new:** 4096²<br>`5` **new:** 8192²<br>`6` **new:** 16384² | 3 |
+| `shadowquality` | **New.** Shadow filtering.<br>`0` basic<br>`1` smooth soft shadows without grain<br>`2` also keeps small shadows far from the camera<br>`3` also doubles the shadow distance. This only works in single player with `shadowlevel` 2 or higher. | 3 |
+| `texturefilter` | **New.** Anisotropic filtering.<br>`0` each material's own setting<br>`1` at least 2×<br>`2` at least 4×<br>`3` at least 8×<br>`4` at least 16× | 4 |
+| `ambientocclusion` | `0` off<br>`1` on<br>`2` **new:** full size with a blur that follows depth<br>`3` **new:** also more accurate and wider (GTAO) | 3 |
+| `reflections` | **New.** Water reflects scenery and racers.<br>`0` off<br>`1` on | 1 |
+| `antialias` | Anti-aliasing. Higher numbers usually look better. Not used when `upscaler` is enabled.<br>`0` off<br>`1` FXAA<br>`2` **new:** a sharper FXAA<br>`3` **new:** CMAA<br>`4` **new:** SMAA. Also uses the scene's depth and normals to find edges. | 4 |
+| `upscaler` | **New.** Draws the scene at a lower resolution and scales it up to full size. `renderscale` sets the lower resolution. `antialias` is not used when this is enabled. Needs the 64-bit version and `vulkan` enabled.<br>`0` off<br>`1` AMD FSR for any graphics card. Uses FSR 4 if the card and driver support it. Uses FSR 3.1 if not. Needs `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` next to the executable.<br>`2` NVIDIA DLSS for GeForce RTX cards. Needs `nvngx_dlss.dll` next to the executable.<br>`3` Intel XeSS for any graphics card. Needs `libxess.dll` next to the executable. | 0 |
+| `renderscale` | **New.** The scene's resolution as a percentage of the screen's width and height. Can be 33 to 200. The HUD and menus stay at full size.<br>`33` Ultra Performance<br>`50` Performance<br>`59` Balanced (`58` for DLSS)<br>`67` Quality<br>`100` full size<br>`200` four times the pixels (supersampling) | 100 |
+| `motionblur` | `0` off<br>`1` on | 0 |
+| `screensplash` | Water splashes on the screen.<br>`0` off<br>`1` on | 1 |
