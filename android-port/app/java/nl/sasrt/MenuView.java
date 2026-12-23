@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.function.IntConsumer;
 
 /** The start screen, in the style of the game's own menus: its background, logo, medals, icons and letters, its slanted tabs and glowing edges.
- * Everything is laid out in units of a 720th of the screen's height. */
+ * Everything is laid out in units of a 720th of the screen's height; on a screen narrower than 16 : 9, such as a tablet's, of a 1280th of its width, with what is left above and below. */
 final class MenuView extends View {
   interface Host { void play(); void test(); void chooseFolder(); void chooseFile(); void take(); void update(); void leave(); void languageChanged(); void turnMusic(); void exportSave(); void importSave(); }
   static final int HOME = 0, SETTINGS = 1, TEST = 2, FILES = 3, CREDITS = 4;
@@ -43,7 +43,7 @@ final class MenuView extends View {
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private final Path path = new Path();
   private final RectF box = new RectF();
-  private float vw, unit, left, right;
+  private float vw, unit, above, left, right;
   private int page = HOME;
   private long since;
   boolean making;  // (instead of the copying: the app with the player's own icon)
@@ -118,7 +118,7 @@ final class MenuView extends View {
   private void answer(int i) { Sound.make(Sound.ASK_OFF); Asked a = asked; asked = null; focus = page == SETTINGS ? at() : 0; invalidate(); if (a.does.length > i && a.does[i] != null) a.does[i].run(); }
 
   // ---- drawing
-  @Override protected void onSizeChanged(int w, int h, int ow, int oh) { unit = h / 720f; vw = w / unit; }
+  @Override protected void onSizeChanged(int w, int h, int ow, int oh) { unit = Math.min(h / 720f, w / 1280f); if (unit == 0) return; vw = w / unit; above = (h / unit - 720) / 2; }
   @Override protected void onDraw(Canvas c) {
     if (unit == 0) return;
     android.view.DisplayCutout cut = getRootWindowInsets() == null ? null : getRootWindowInsets().getDisplayCutout();
@@ -127,7 +127,7 @@ final class MenuView extends View {
     float t = Math.min(1, (System.nanoTime() - since) / 2.2e8f), in = 1 - (1 - t) * (1 - t) * (1 - t);
     if (t < 1) postInvalidateOnAnimation();
     c.save();
-    c.scale(unit, unit);
+    c.scale(unit, unit); c.translate(0, above);
     background(c);
     last = items; items = new ArrayList<>();
     boolean over = asked != null;
@@ -142,12 +142,12 @@ final class MenuView extends View {
   }
 
   private void background(Canvas c) {
-    if (plain) { fill(c, 0, 0, vw, 720, 0xff0b2f8a, 0xff1560c8, 0xff061440); return; }
-    float w = back.getWidth(), h = back.getHeight() * 9 / 8f, k = Math.max(vw / 16, 720 / 9f);  // (the picture is 16 wide and 9 high)
+    if (plain) { fill(c, 0, -above, vw, 720 + above, 0xff0b2f8a, 0xff1560c8, 0xff061440); return; }
+    float w = back.getWidth(), h = back.getHeight() * 9 / 8f, k = Math.max(vw / 16, (720 + 2 * above) / 9);  // (the picture is 16 wide and 9 high)
     box.set(vw / 2 - 8 * k, 360 - 4.5f * k, vw / 2 + 8 * k, 360 + 4.5f * k);
     paint.setAlpha(255); paint.setShader(null);
     c.drawBitmap(back, null, box, paint);
-    fill(c, 0, 0, vw, 720, 0xcc061c5e, 0x66103f9a, 0xe6051038);
+    fill(c, 0, -above, vw, 720 + above, 0xcc061c5e, 0x66103f9a, 0xe6051038);
   }
   private void fill(Canvas c, float l, float t, float r, float b, int... colours) {
     paint.setShader(new LinearGradient(0, t, 0, b, colours, null, Shader.TileMode.CLAMP));
@@ -390,10 +390,10 @@ final class MenuView extends View {
     else if (now >= still && asked == null) { pace = Math.min(1, pace + dt / .6f); scroll = Math.min(most, scroll + RATE * pace * dt); }
     awake(scroll < most);
     if (scroll < most) postInvalidateOnAnimation();
-    paint.setShader(new LinearGradient(0, 0, vw * .62f, 0, 0xd9000010, 0x00000010, Shader.TileMode.CLAMP)); c.drawRect(-60, 0, vw, 720, paint); paint.setShader(null);
+    paint.setShader(new LinearGradient(0, 0, vw * .62f, 0, 0xd9000010, 0x00000010, Shader.TileMode.CLAMP)); c.drawRect(-60, -above, vw, 720 + above, paint); paint.setShader(null);
     float high = Math.min(300, (right - left) * .27f), x = left + 104; image(c, logo, right - 40 - high * logo.getWidth() / logo.getHeight() / 2, 340, high, 255);
-    for (int i = Math.max(0, (int) ((scroll - 110) / LINE)); i < names.length; i++) {
-      float y = 110 + i * LINE - scroll; if (y > 745) break;
+    for (int i = Math.max(0, (int) ((scroll - 110 - above) / LINE)); i < names.length; i++) {
+      float y = 110 + i * LINE - scroll; if (y > 745 + above) break;
       String s = names[i]; if (s.isEmpty()) continue;
       if (s.charAt(0) == '>') { din(c, s.substring(1), x, y, 18.5f, 0, 0xff91f1fc); continue; }
       int two = s.indexOf('\t'); din(c, two < 0 ? s : s.substring(0, two), x, y, 18.5f, 0, Color.WHITE); if (two >= 0) din(c, s.substring(two + 1), x + 323, y, 18.5f, 0, Color.WHITE);
@@ -474,7 +474,7 @@ final class MenuView extends View {
 
   // a question over the page, as the game's warnings
   private void question(Canvas c, float in) {
-    paint.setColor(Color.argb((int) (186 * in), 2, 8, 34)); c.drawRect(0, 0, vw, 720, paint); paint.setColor(Color.BLACK);
+    paint.setColor(Color.argb((int) (186 * in), 2, 8, 34)); c.drawRect(0, -above, vw, 720 + above, paint); paint.setColor(Color.BLACK);
     int n = asked.buttons.length; float half = 330, l = vw / 2 - half, r = vw / 2 + half, k = .9f + .1f * in;
     float text2 = din.wrap(null, asked.text, vw / 2, 0, 2 * half - 80, 18, 27, 1, text), high = Math.max(330, 86 + text2 + 26 + n * 56 + 16), t = 360 - high / 2, b = t + high;
     c.save(); c.scale(k, k, vw / 2, 360);
@@ -500,7 +500,7 @@ final class MenuView extends View {
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
     if (unit == 0) return true;
-    float x = e.getX() / unit, y = e.getY() / unit;
+    float x = e.getX() / unit, y = e.getY() / unit - above;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         pad = false; fling.abortAnimation(); downX = x; downY = y; downScroll = scroll; dragging = false; held = true; pressed = System.nanoTime() < resting ? null : under(x, y);
