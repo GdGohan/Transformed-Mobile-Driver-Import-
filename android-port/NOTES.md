@@ -42,7 +42,7 @@ Uit de knoppentabel in de iOS-app (`ControlSchemeList::Init_Touch`) en die van W
 | Gas | automatisch (`AssistPedals`) | automatisch (`GetAutoThrottleLevel`) |
 | Sturen | stuurknop | stuurknop |
 | Drift/rem | eigen knop | eigen knop |
-| Stunt | aparte knop, ver slepen (0,75) | vegen op de driftknop, kort (0,12) |
+| Stunt | aparte knop, ver slepen (0,75) | snel vegen op de driftknop (zie onder) |
 | Item | knop, richting met de stuurknop omhoog/omlaag | knop, richting door te vegen op de knop zelf (0,12) |
 | All-Star | via de itemknop | aparte knop, kopen met ringen of sterren |
 | Achteruitkijken | knop | niet in het racescherm |
@@ -52,7 +52,7 @@ Gekozen en ingebouwd: de knoppen van iOS zelf, met plek, animaties en bediening 
 - `python touch_ios.py` maakt `build/touch_ios.tex` uit de eigen IPA; `run_emu.sh` zet het in de spelmap. Het bevat spelbeelden van SEGA: niet publiceren of meesturen. Zonder dit bestand houden de knoppen de Windows-plaatjes en staat er een regel in het logboek.
 - `TouchPictures.h` laadt het bestand samen met het pakket van het racescherm. `TouchLayout.h` heeft de plekken (volgens de iOS-formule hieronder, vanaf de echte schermhoeken), `TabletObject.cpp` de animaties.
 - Animaties, 60 beeldjes per seconde: in 10 beeldjes naar rood en terug bij indrukken, binnenschuiven in 10, de blauwe bol groeit in 10 als er een item komt, pijlen boven en onder het item in een lus van 150 zolang het item voor- en achteruit kan. Zonder item: een donkere schijf met een plus.
-- Drift, rem en stunts zitten op de grote knop; stunts door kort te vegen (0,12). Item: tik = gewoon, omhoog = vooruit, omlaag = achteruit (`TouchSwipe.h`). De wachttijd voor "vasthouden" telt per getekend beeld, zodat een haperend beeld geen veeg opeet.
+- Drift, rem en stunts zitten op de grote knop; stunts door snel te vegen (`StuntSwipe.h`, onder). Item: tik = gewoon, omhoog = vooruit, omlaag = achteruit (`TouchSwipe.h`). De wachttijd voor "vasthouden" telt per getekend beeld, zodat een haperend beeld geen veeg opeet.
 - Hersteld: het stuurknopje kon niet opzij bewegen (verwisselde hoekpunten in `HUDInstance.cpp`), en op een breed scherm lagen de raakvlakken naast de knoppen.
 - Weggelaten: de All-Star-knop (betaald op iOS), de losse stuntknop en achteruitkijken (staan niet in het racescherm van iOS).
 - Kantelbesturing gebruikt nog de Windows-indeling.
@@ -75,6 +75,7 @@ Gekozen en ingebouwd: de knoppen van iOS zelf, met plek, animaties en bediening 
 - `test/lowguest.cpp`: arm64_32-code draait onder de 4 GB in een 64-bits proces en roept de host aan. De aanpak klopt dus.
 - `test/dxvk_triangle.cpp`: DXVK tekent een vlak met DXT1-textuur, de pixels kloppen en 10 van 10 beelden komen aan.
 - `test/touch_swipe_test.cpp`: tik, vasthouden, omhoog en omlaag vegen, ook kort en bij trage beelden (12 gevallen).
+- `test/stunt_swipe_test.cpp`: vasthouden, langzaam schuiven, snel vegen in vier richtingen, naast de knop (16 gevallen).
 - `test/vkcaps.cpp`: toont wat de Vulkan-driver kan. Als eerste draaien op een echte telefoon.
 - Volledige herbouw: 1342 van 1342 bestanden, daarna alles hieronder met die versie.
 - Race (Ocean View, beeld voor beeld opgeslagen): 75 beelden, geen kapotte. Voor het herstel van de waterbuffer was om en om een beeld kapot.
@@ -92,6 +93,20 @@ Gekozen en ingebouwd: de knoppen van iOS zelf, met plek, animaties en bediening 
 Een leeg textuurslot krijgt een zwart plaatje; eerst bleef het leeg en dat gaf GPU-fouten die de emulator lieten crashen.
 Shaders krijgen er een eigen module als maintenance5 ontbreekt.
 Een venster op Android krijgt RGBA8 (BGRA bestaat er niet).
+
+### Stunts op de driftknop: de regel van iOS
+Gelezen uit `ReadControl` van het iOS-programma (0x3271d0). De eerste versie nam alleen het getal 0,12 over en telde elke verschuiving, hoe langzaam ook; daardoor deed de boot in Ocean View stunts tijdens het driften.
+- Afstand = lengte van de veeg / (0,3 x schermbreedte; bij ons de breedte van het 16:9-vlak). Drempel 0,12 x 1,1 (die 1,1 geldt op iOS voor elk toestel behalve een iPad): ongeveer 4 % van de breedte.
+- Het telt alleen als stunt bij een snelheid van 0,75 per seconde of meer, dus de drempel binnen 0,18 s. Langzamer verschuift alleen het beginpunt.
+- Rust de duim (langer dan 0,25 s, minder dan 0,05), dan begint de meting opnieuw. De tijd loopt pas als de vinger echt beweegt (10 duizendsten) of na 0,6 s.
+- Het beginpunt moet op de knop liggen. Een veeg geldt een enkele spelstap.
+- Gemeten met een langzaam schuivende duim: oude regel 435 van 435 stappen een stunt, nieuwe 0; drie snelle vegen gaven elk een stunt. Een heel korte veeg vlak na lang vasthouden kan op iOS en dus ook hier gemist worden.
+
+### All-Star op de itemknop
+De ster komt niet uit de itemweergave (`HUD_OBJ_WEAPON_V2`) maar uit `HUD_OBJ_STARBAR_V2`. Beide hebben op Windows hetzelfde midden, dus de indeling zet ze samen op de itemknop. Items zonder richting (All-Star, boost, schild, blast, handschoen en de aanval van de eerste plaats) hebben geen pijltjes, zoals `HUDObject_TabletWeapon::SetPrimaryWeapon` op iOS (0x45278c).
+
+### De knop van de stick
+Hij werd in de spelstap van 60 Hz gezet en gaat nu bij elk getekend beeld naar de nieuwste plek van de vinger (`GameStatePlayGame_KnobFrameUpdate`, `SlTouchPad_Platform::GetNewestPosition`). Het sturen zelf blijft in de spelstap. Op de emulator (10 tot 20 beelden per seconde) is het verschil niet te meten.
 
 ## Touchbesturing: techniek
 - Auto-gas zit in de originele code: `BehaviourHuman::AssistPedals` met `m_steerAssist` (standaard 1.0 bij touch en kantelen).

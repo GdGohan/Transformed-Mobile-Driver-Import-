@@ -39,7 +39,7 @@ static void* Fingers(void*)
 	struct Finger { double at; double x, y, x2, y2, time; int state; }; std::vector<Finger> all; for (const char* t = getenv("SASRT_TOUCH"); t && *t; ) { Finger f = {}; if (sscanf(t, "%lf,%lf,%lf,%lf,%lf,%lf", &f.at, &f.x, &f.y, &f.x2, &f.y2, &f.time) != 6) Fatal("SASRT_TOUCH: %s", t); all.push_back(f); t = strchr(t, ';'); if (t) ++t; }
 	for (;;)
 	{
-		usleep(16000); const double now = Seconds(); int v[40], n = 0;
+		usleep(4000); const double now = Seconds(); int v[40], n = 0;
 		for (size_t i = 0; i < all.size() && n < 10; ++i)
 		{
 			Finger& f = all[i]; if (f.state == 2 || now < f.at) continue; const bool end = now > f.at + f.time; double part = (now - f.at) / (f.time / 3); if (part > 1) part = 1; if (!f.state) part = 0;
