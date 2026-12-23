@@ -420,7 +420,8 @@ void cTouchMenuHelper::Update(bool force)
 		{
 			everywhere = area;
 		}
-		else if (told || UpdateArea(area, events, x, y) != 0)
+		// (kFlag_OnRow is not in the original: the row lies under its value and took every touch; iOS tells both)
+		else if ((told && (area->m_flags & TouchArea::kFlag_OnRow) == 0) || UpdateArea(area, events, x, y) != 0)
 		{
 			told = true;
 		}

@@ -56,6 +56,7 @@ public:
 	{
 		kFlag_Held = 0x1,
 		kFlag_Hovered = 0x2,
+		kFlag_OnRow = 0x10000000,          // not in the original: a value on a menu row, which takes the touch as well as its row
 		kFlag_WhileShown = 0x20000000,     // the area counts only while its object is shown
 		kFlag_OwnEdges = 0x40000000,
 		kFlag_Group = 0x80000000
@@ -78,7 +79,7 @@ public:
 
 	enum
 	{
-		kOptionMask = TouchArea::kFlag_OwnEdges | TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group
+		kOptionMask = TouchArea::kFlag_OwnEdges | TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow
 	};
 	void ResetState()
 	{
