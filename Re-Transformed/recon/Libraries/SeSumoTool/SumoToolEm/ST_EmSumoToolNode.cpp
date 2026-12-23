@@ -523,6 +523,18 @@ namespace
 		g_SumoToolAnim_count = 0;
 	}
 
+	// how far (seconds) the frame shown last is behind the newest tick, for a fade that starts at the tick (0: the faders
+	// step with the tick, or the node does not update)
+	float SumoToolFader_Behind()
+	{
+		if (SeTickRate::g_hudPerFrame == 0 || g_SumoToolFrame_node == 0 || SeTickRate::g_slowUpdates - g_SumoToolFrame_nodeUpdate > 1)
+		{
+			return 0.0f;
+		}
+		const double behind = g_SumoToolFrame_seconds.m_atTick - g_SumoToolFrame_seconds.m_shown;
+		return behind > 0.0 ? static_cast<float>(behind) : 0.0f;
+	}
+
 	void SumoToolFader_Apply(float seconds)
 	{
 		g_SumoToolFader_saved = 0;
@@ -653,9 +665,20 @@ int EmSumoToolNode::HaveGlobalsBeenLoaded() const
 void EmSumoToolNode::FadeScreen(unsigned char red, unsigned char green, unsigned char blue, unsigned char alpha, float time,
 	eFaderOptions fader)
 {
+	// not in the original: the draw group steps the faders by the time since the frame shown last, and that frame is behind
+	// this tick. The fade starts at the tick, as the original's: from the colour the fade before it has come to by then, and
+	// held there for the frames up to it (else the first frame of a fade up from black still showed the camera before a cut)
+	const float behind = SumoToolFader_Behind();
+	if (behind > 0.0f && g_Fader_active[fader] != 0 && g_Fader_length[fader] > 0.0f)
+	{
+		float t = (g_Fader_elapsed[fader] + behind) / g_Fader_length[fader];
+		t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+		g_Fader_current[fader].m_value = g_Fader_start[fader];
+		SlColour_Lerp(g_Fader_current[fader].m_bytes, g_Fader_target[fader].m_bytes, t);
+	}
 	g_Fader_length[fader] = time;
 	g_Fader_start[fader] = g_Fader_current[fader].m_value;
-	g_Fader_elapsed[fader] = 0.0f;
+	g_Fader_elapsed[fader] = -behind;
 	g_Fader_target[fader].m_bytes[3] = alpha;
 	g_Fader_target[fader].m_bytes[0] = red;
 	g_Fader_target[fader].m_bytes[1] = green;
@@ -818,6 +841,10 @@ void EmSumoToolNode::OnUpdate()
 			g_SumoToolFrame_node = this;
 			g_SumoToolFrame_frames.Reset();
 			g_SumoToolFrame_seconds.Reset();
+			for (int i = 0; i < 2; ++i)
+			{
+				g_Fader_elapsed[i] = g_Fader_elapsed[i] < 0.0f ? 0.0f : g_Fader_elapsed[i];  // (the clock it waited for)
+			}
 		}
 		g_SumoToolFrame_frames.Tick(frames);
 		g_SumoToolFrame_seconds.Tick(time);
