@@ -8,6 +8,7 @@
 // The track's introduction has a file of its own of the same kind, intro_ios.bin; its text uses the race HUD's letters.
 #include <windows.h>
 #include <stdio.h>
+#include "TouchMode.h"
 #include <string.h>
 #include "SiffLoader.h"
 #include "FontManager.h"
@@ -186,6 +187,10 @@ namespace HudOverlay
 			return;
 		}
 		state.m_read = true;
+		if (!TouchMode::IsMobile())
+		{
+			return;
+		}
 		FILE* const file = fopen(screen == kScreen_Race ? "hud_ios.bin" : "intro_ios.bin", "rb");
 		if (file == 0)
 		{

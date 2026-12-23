@@ -99,6 +99,22 @@ namespace TouchLayout
 	}
 
 	// a group's position and scale for the screen's shape; false for an object the layout does not place
+	// (tilt: the control by tilting the device, which has the item button at the left, and its two buttons higher when the
+	// player wants them there: UserControlOptions::m_buttonPosition)
+	struct Tilt
+	{
+		bool m_on;
+		float m_raise;
+	};
+	inline Tilt& GetTilt()
+	{
+		static Tilt s_tilt = { false, 0.0f };
+		return s_tilt;
+	}
+	const float kTiltItemX = 0.1411f;  // from the left edge
+	const float kTiltItemDown = 0.1235f;  // lower than its place for touch
+	const float kTiltRaise[3] = { 0.36f, 0.18f, 0.0f };  // high, middle, low
+
 	inline bool Get(int object, float* x, float* y, float* scale, float slide = 0.0f)
 	{
 		for (unsigned int i = 0; i < sizeof(kPlaces) / sizeof(kPlaces[0]); ++i)
@@ -109,12 +125,26 @@ namespace TouchLayout
 				continue;
 			}
 			const SiffScreenFit::Fit fit = SiffScreenFit::Current();
-			const float across = place.m_x / SiffScreenFit::kDesignAspect;
-			const float middleX = place.m_right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
-			const float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - place.m_y : SiffScreenFit::First(fit.m_y) + place.m_y;
+			float across = place.m_x / SiffScreenFit::kDesignAspect;
+			float up = place.m_y;
+			bool right = place.m_right;
+			float slideX = place.m_slide;
+			if (GetTilt().m_on && place.m_right && place.m_bottom)
+			{
+				up += GetTilt().m_raise;
+				if (object != HUD::HUD_OBJ_TABLET_ACCELERATION)
+				{
+					up -= kTiltItemDown;
+					across = kTiltItemX / SiffScreenFit::kDesignAspect;
+					right = false;
+					slideX = -slideX;
+				}
+			}
+			const float middleX = right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
+			const float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - up : SiffScreenFit::First(fit.m_y) + up;
 			// (slide: how much of the way in is still to go)
 			*scale = place.m_size * 720.0f / place.m_pixels;
-			*x = middleX + slide * place.m_slide / SiffScreenFit::kDesignAspect - *scale * place.m_middleX;
+			*x = middleX + slide * slideX / SiffScreenFit::kDesignAspect - *scale * place.m_middleX;
 			*y = middleY - *scale * place.m_middleY;
 			return true;
 		}
@@ -136,6 +166,6 @@ namespace TouchLayout
 	// the buttons the iOS version does not have
 	inline bool IsLeftOut(int object)
 	{
-		return object == HUD::HUD_OBJ_TABLET_STUNT || object == HUD::HUD_OBJ_TABLET_REAR_VIEW;
+		return object == HUD::HUD_OBJ_TABLET_STUNT || object == HUD::HUD_OBJ_TABLET_REAR_VIEW || (GetTilt().m_on && object == HUD::HUD_OBJ_TABLET_STEERING);
 	}
 }

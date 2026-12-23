@@ -22,6 +22,7 @@
 #include <float.h>
 #ifdef __ANDROID__
 #include "StuntSwipe.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "SeCore/Common/SeClockManager.h"
 #endif
 
@@ -120,18 +121,10 @@ ControlMappingTemplate g_ControlMappings_AltControl2[19] =
 	{ eControlFunction_UseWeapon,{ ControlMapping(ControlTouchButton(545, 170, 169)) } },
 	{ eControlFunction_StuntUp,{ ControlMapping(ControlTouchSlider(536, 537, 0, 0, kAxis_Vertical), 0) } },
 	{ eControlFunction_StuntDown,{ ControlMapping(ControlTouchSlider(536, 537, 0, 0, kAxis_Vertical), 1) } },
-#ifdef __ANDROID__
-	// as the iOS version: a stunt is a flick on the drift button (StuntSwipe.h, which has the distance it takes)
-	{ eControlFunction_StuntLeft,{ ControlMapping(ControlTouchDial(527, 0, 0, kPi, kQuarterPi, 0.12f)) } },
-	{ eControlFunction_StuntRight,{ ControlMapping(ControlTouchDial(527, 0, 0, 0.0f, kQuarterPi, 0.12f)) } },
-	{ eControlFunction_StuntBack,{ ControlMapping(ControlTouchDial(527, 0, 0, -kHalfPi, kQuarterPi, 0.12f)) } },
-	{ eControlFunction_StuntForward,{ ControlMapping(ControlTouchDial(527, 0, 0, kHalfPi, kQuarterPi, 0.12f)) } },
-#else
 	{ eControlFunction_StuntLeft,{ ControlMapping(ControlTouchDial(542, 168, 167, kPi, kQuarterPi, 0.75f)) } },
 	{ eControlFunction_StuntRight,{ ControlMapping(ControlTouchDial(542, 168, 167, 0.0f, kQuarterPi, 0.75f)) } },
 	{ eControlFunction_StuntBack,{ ControlMapping(ControlTouchDial(542, 168, 167, -kHalfPi, kQuarterPi, 0.75f)) } },
 	{ eControlFunction_StuntForward,{ ControlMapping(ControlTouchDial(542, 168, 167, kHalfPi, kQuarterPi, 0.75f)) } },
-#endif
 	{ 48,{ ControlMapping(0x20000, eControlType_Touch, 0) } },
 	{ 49,{ ControlMapping(0x0, eControlType_Touch, 0) } },
 	{ 50,{ ControlMapping(0x10000, eControlType_Touch, 0) } },
@@ -216,6 +209,22 @@ void ControlSchemeList::SetDefaultMappings(unsigned int style)
 	second.m_entries[eControlFunction_FlyDown] = ControlMapping(1, eControlType_Analog, 0);
 }
 
+#ifdef __ANDROID__
+// Not in the original: the buttons as the iOS version has them, for tilting and for touch: a stunt is a flick on the drift
+// button (StuntSwipe.h), the item button takes a tap or a swipe (TouchSwipe.h), and there is no look back button.
+static void ControlSchemeList_UseMobileButtons(ControlMappingTable& mappings)
+{
+	const int drift = HUD::HUD_OBJ_ACCELERATION_POINTER;
+	mappings.m_entries[eControlFunction_StuntLeft] = ControlMapping(ControlTouchDial(drift, 0, 0, kPi, kQuarterPi, 0.12f));
+	mappings.m_entries[eControlFunction_StuntRight] = ControlMapping(ControlTouchDial(drift, 0, 0, 0.0f, kQuarterPi, 0.12f));
+	mappings.m_entries[eControlFunction_StuntBack] = ControlMapping(ControlTouchDial(drift, 0, 0, -kHalfPi, kQuarterPi, 0.12f));
+	mappings.m_entries[eControlFunction_StuntForward] = ControlMapping(ControlTouchDial(drift, 0, 0, kHalfPi, kQuarterPi, 0.12f));
+	mappings.m_entries[eControlFunction_UseWeapon] = ControlMapping(ControlTouchButton(545, 170, 169));
+	mappings.m_entries[eControlFunction_UseWeapon2] = ControlMapping(0);  // (its button shows an arrow of the item button's)
+	mappings.m_entries[eControlFunction_LookBack] = ControlMapping(0);
+}
+#endif
+
 // The touch controls replace the defaults in all the schemes.
 void ControlSchemeList::SetAltControl1Mappings()
 {
@@ -225,6 +234,14 @@ void ControlSchemeList::SetAltControl1Mappings()
 	{
 		mappings.m_entries[g_ControlMappings_AltControl1[i].m_function] = g_ControlMappings_AltControl1[i].m_mappings[0];
 	}
+#ifdef __ANDROID__
+	if (TouchMode::IsMobile())
+	{
+		ControlSchemeList_UseMobileButtons(mappings);
+		mappings.m_entries[eControlFunction_StuntUp] = ControlMapping(0);
+		mappings.m_entries[eControlFunction_StuntDown] = ControlMapping(0);
+	}
+#endif
 	memcpy(&m_schemes[2].m_mappings, &mappings, sizeof(ControlMappingTable));
 	memcpy(&m_schemes[1].m_mappings, &mappings, sizeof(ControlMappingTable));
 }
@@ -237,6 +254,12 @@ void ControlSchemeList::SetAltControl2Mappings()
 	{
 		mappings.m_entries[g_ControlMappings_AltControl2[i].m_function] = g_ControlMappings_AltControl2[i].m_mappings[0];
 	}
+#ifdef __ANDROID__
+	if (TouchMode::IsMobile())
+	{
+		ControlSchemeList_UseMobileButtons(mappings);
+	}
+#endif
 	memcpy(&m_schemes[2].m_mappings, &mappings, sizeof(ControlMappingTable));
 	memcpy(&m_schemes[1].m_mappings, &mappings, sizeof(ControlMappingTable));
 }
@@ -398,8 +421,12 @@ static float ControlTouchDial_Read(const ControlTouchDial* control, const SlSing
 	{
 		return s_stuntSwipe.IsTowards(control->m_angle, control->m_angleRange) ? 1.0f : 0.0f;
 	}
-#endif
+	// (the original's dial follows the touch that began furthest left, so not one while the other thumb steers)
+	const SlTouch* const own = ControlTouch_FindOnModel(pad, control->m_model);
+	if (own == 0)
+#else
 	if ((tracker->m_events & SlSingleTouchTracker::kEvent_Dragging) == 0)
+#endif
 	{
 		if (hud != 0 && control->m_idleEffect != 0)
 		{
@@ -407,10 +434,19 @@ static float ControlTouchDial_Read(const ControlTouchDial* control, const SlSing
 		}
 		return 0.0f;
 	}
+#ifdef __ANDROID__
+	float startX = own->m_startX;
+	float startY = own->m_startY;
+	float x = own->m_x;
+	float y = own->m_y;
+	ControlTouch_ToHud(&startX, &startY);
+	ControlTouch_ToHud(&x, &y);
+#else
 	const float startX = tracker->m_startX;
 	float startY = tracker->m_startY;
 	const float x = tracker->m_dragX;
 	float y = tracker->m_dragY;
+#endif
 	const unsigned int hash = g_HUDObjectNames[control->m_model].m_hashes[0];
 	CObjectEntry* const object = ToolSceneManager()->GetSumoObject(hash);
 	if (object == 0)

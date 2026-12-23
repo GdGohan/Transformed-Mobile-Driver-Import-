@@ -75,8 +75,15 @@ void SlInput_Platform::Shutdown()
 	}
 }
 
+#ifdef __ANDROID__
+extern "C" int h_HasTilt();
+#endif
+
 int IsTiltSensorAvailable()
 {
+#ifdef __ANDROID__
+	return h_HasTilt();  // not in the original (SlTiltReader)
+#endif
 	return g_SlInput_Platform_tiltSensor != 0 && g_SlInput_Platform_tiltSensor->GetSensorCount(SlTiltSensorKind_Orientation) > 0;
 }
 

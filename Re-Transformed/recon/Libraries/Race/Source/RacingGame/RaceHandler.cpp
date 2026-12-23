@@ -37,6 +37,7 @@
 #include "Libraries/Race/Source/StateBase.h"
 #include "Libraries/Race/Source/StateMachine.h"
 #include "Track.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "Libraries/Race/Source/User.h"
 #include "Libraries/Water/Common/WaterManager.h"
 #include "Libraries/Race/Source/WeaponManager.h"
@@ -2423,6 +2424,13 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 	{
 		altLayout.m_int = 0x50000;
 		layout.m_int = 0x30000;
+#ifdef __ANDROID__
+		if (TouchMode::IsMobile())
+		{
+			altLayout.m_int = 0x30000;  // the one item button (TouchLayout.h)
+			layout.m_int = 0x50000 & ~0x10000;
+		}
+#endif
 	}
 	::User* const user = racer->m_pUser;
 	if (user->m_controlOptions.m_advanced == 0)

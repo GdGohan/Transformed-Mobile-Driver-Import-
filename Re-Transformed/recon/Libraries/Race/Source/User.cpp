@@ -34,6 +34,9 @@
 #include <stdio.h>
 #include <vector>
 
+#ifdef __ANDROID__
+extern "C" void h_WantTilt();  // (the host's) the sensor runs only while the player steers with it
+#endif
 // the tutorials' names by index (their icon and screen names)
 extern const char g_User_TutorialNames[32][32] =
 {
@@ -417,8 +420,10 @@ int UserControlOptions::GetActiveAltControl()
 	{
 		return kAltControl_Pad;
 	}
-	if (m_altControl == kAltControl_Tilt && IsTiltSensorAvailable())
+	const bool tilt = m_altControl == kAltControl_Tilt || SeApp::ms_pSingleton->FindCommandLineArg("tilt") != 0;
+	if (tilt && IsTiltSensorAvailable())
 	{
+		h_WantTilt();
 		return kAltControl_Tilt;
 	}
 	if (IsTouchScreenAvailable())

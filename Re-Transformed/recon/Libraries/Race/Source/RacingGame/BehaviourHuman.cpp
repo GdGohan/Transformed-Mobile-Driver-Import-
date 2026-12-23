@@ -41,6 +41,7 @@
 #ifdef __ANDROID__
 #include "SlInput/Common/SlTouchPad.h"
 #include "Libraries/Race/Source/TouchSwipe.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 
 const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model);  // ControlScheme.cpp
@@ -663,7 +664,7 @@ void BehaviourHuman::UpdateWeaponControls(const ControlScheme* scheme, SlInputDe
 #ifdef __ANDROID__
 	// Not in the original: with touch controls the item button takes a tap or a swipe (TouchSwipe) in place of the
 	// button's own press, and the swipe, not the steering stick, picks the way the item goes.
-	if (m_pRacer->IsUsingTouchControls() != 0 && pad->GetType() == SlInputDeviceType_Gamepad &&
+	if (TouchMode::IsMobile() && (m_pRacer->IsUsingTouchControls() != 0 || m_pRacer->IsUsingTiltControls() != 0) && pad->GetType() == SlInputDeviceType_Gamepad &&
 		static_cast<SlGamepad*>(pad)->m_touchConnected > 0 && static_cast<SlGamepad*>(pad)->m_pTouchPads[0] != 0)
 	{
 		static TouchSwipe s_swipe;  // touch controls are for one local player only

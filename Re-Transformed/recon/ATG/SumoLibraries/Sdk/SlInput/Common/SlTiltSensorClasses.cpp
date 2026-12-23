@@ -252,6 +252,10 @@ SlTiltSensorEvents::SlTiltSensorEvents(SlTiltSensor_Platform* owner)
 	m_pOwner = owner;
 }
 
+#ifdef __ANDROID__
+extern "C" int h_Tilt(float* gravity);  // (the host's) where down is, in g: to the screen's right, up it and out of it; 0 without a sensor
+#endif
+
 // SlTiltReader: the tilt from one sensor (the accelerometer when there is one)
 
 SlTiltReader::SlTiltReader(GUID orientationId, GUID accelerometerId)
@@ -272,6 +276,19 @@ SlTiltReader::SlTiltReader(GUID orientationId, GUID accelerometerId)
 void SlTiltReader::Update()
 {
 	SlSensorReport report;
+#ifdef __ANDROID__
+	// not in the original: Android's own sensor. The game steers to the right for a value above 0 about z, which is the right
+	// edge down here
+	if (h_Tilt(m_acceleration) != 0)
+	{
+		SlSimdMath::SlVector4 down;
+		SlSimdMath::Normalise3(SlSimdMath::SlVec(m_acceleration[0], m_acceleration[2], -m_acceleration[1], 0.0f)).Store(down);
+		m_tilt[2] = 0.0f;
+		m_tilt[1] = (down.Y() > 0.0f ? -1.0f : 1.0f) * acosf(down.Z() < -1.0f ? -1.0f : (down.Z() > 1.0f ? 1.0f : down.Z())) * 0.15915494f;
+		m_tilt[0] = asinf(down.X() < -1.0f ? -1.0f : (down.X() > 1.0f ? 1.0f : down.X())) * 0.15915494f;
+		return;
+	}
+#endif
 	if (!(m_accelerometerId == GUID_NULL))
 	{
 		if (g_SlInput_Platform_tiltSensor->GetSensorState(m_accelerometerId) != SlTiltSensorState_Ready)

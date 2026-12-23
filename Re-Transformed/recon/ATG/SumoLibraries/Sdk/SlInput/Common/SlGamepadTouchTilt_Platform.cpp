@@ -122,7 +122,9 @@ void SlGamepadTouchTilt_Platform::Open()
 			m_accelerometerId.m_guid = g_SlInput_Platform_tiltSensor->GetSensorId(0, SlTiltSensorKind_Accelerometer);
 		}
 	}
+#ifndef __ANDROID__  // (there the reader has Android's sensor)
 	if (!(m_orientationId.m_guid == GUID_NULL) && !(m_accelerometerId.m_guid == GUID_NULL))
+#endif
 	{
 		m_pTiltReader = new SlTiltReader(m_orientationId.m_guid, m_accelerometerId.m_guid);
 	}

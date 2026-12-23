@@ -20,6 +20,7 @@
 #include "HUDObjectNames.h"
 #ifdef __ANDROID__
 #include "TouchLayout.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
 #include "Inventory.h"
 #include "ServiceList.h"
@@ -250,6 +251,10 @@ namespace HUD
 		SceneManager* const scenes = ToolSceneManager();
 		const unsigned int group = g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn];
 		const CObjectEntry* const object = scenes->GetSumoObject(group);
+		const Racer* const player = RaceHandler::GetCarForViewport(m_viewColumn);
+		const unsigned int position = player->m_pUser->m_controlOptions.m_buttonPosition;
+		TouchLayout::GetTilt().m_on = player->IsUsingTiltControls() != 0;
+		TouchLayout::GetTilt().m_raise = position < 3 ? TouchLayout::kTiltRaise[position] : 0.0f;
 		if (TouchLayout::IsLeftOut(m_eObjectID))
 		{
 			if (object != 0 && object->m_shown != 0)
@@ -377,7 +382,7 @@ namespace HUD
 		float y = 0.0f;
 		Racer* const racer = RaceHandler::GetCarForViewport(m_viewColumn);
 #ifdef __ANDROID__
-		const bool iosLayout = racer != 0 && racer->IsUsingTouchControls() != 0 && ApplyTouchLayout(deltaTime);
+		const bool iosLayout = racer != 0 && (racer->IsUsingTouchControls() != 0 || racer->IsUsingTiltControls() != 0) && TouchMode::IsMobile() && ApplyTouchLayout(deltaTime);
 		if (!iosLayout && racer != 0)
 #else
 		if (racer != 0)

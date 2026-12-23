@@ -46,6 +46,7 @@ extern SlTouchPad_Platform* g_SlInput_Platform_touchPad;
 #include "VehicleAudioTweaks.h"
 #include "SeCore/Common/SeTickRate.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include <float.h>
 #include <math.h>
 
@@ -280,9 +281,10 @@ void GameState_PlayGame::BaseUpdate()
 				}
 			}
 		}
+		// not in the original: as the iOS version, a new touch on the left half of the screen, off the wheel, brings the
+		// wheel under it
 #ifdef __ANDROID__
-		// as the iOS version: a new touch on the left half of the screen, off the wheel, brings the wheel under it
-		if (touch != 0 && touch->m_startX < kTouchUnits * 0.5)
+		if (TouchMode::IsMobile() && touch != 0 && touch->m_startX < kTouchUnits * 0.5)
 		{
 			if (m_steeringIdleTime >= TouchLayout::kMoveSeconds)
 			{
@@ -296,17 +298,20 @@ void GameState_PlayGame::BaseUpdate()
 				m_steeringIdleTime = 0.0f;
 			}
 		}
-		else
+		else if (TouchMode::IsMobile())
 		{
 			m_steeringIdleTime += SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;
 		}
-#else
+		else
+#endif
 		if (touch != 0)
 		{
 			int handled = 0;
-			const HUD::MsgParam touched[3] = { HUD::MsgParam(static_cast<float>(touch->m_startX / kTouchUnits)),
-				HUD::MsgParam(static_cast<float>(static_cast<float>(touch->m_startY -
-				((size.m_matrix[4] - 1.0) * 0.5 * map->m_pScene->m_transforms[2].m_matrix[4])) / kTouchUnits)), HUD::MsgParam(&handled) };
+			float touchedX = static_cast<float>(touch->m_startX / kTouchUnits);
+			float touchedY = static_cast<float>(touch->m_startY / kTouchUnits);
+			SiffScreenFit::PointFromScreen(&touchedX, &touchedY);  // not in the original
+			const HUD::MsgParam touched[3] = { HUD::MsgParam(touchedX),
+				HUD::MsgParam(touchedY - (size.m_matrix[4] - 1.0f) * 0.5f * map->m_pScene->m_transforms[2].m_matrix[4]), HUD::MsgParam(&handled) };
 			hud->HandleMessage(HUD::HUD_MSG_TABLET_STEERING_HIT_TEST, view, touched, 3);
 			if (handled != 1)
 			{
@@ -322,7 +327,6 @@ void GameState_PlayGame::BaseUpdate()
 		{
 			m_steeringIdleTime += SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;
 		}
-#endif
 		float stickX = -1.0f;
 		float stickY = -1.0f;
 		float radiusY = -1.0f;
