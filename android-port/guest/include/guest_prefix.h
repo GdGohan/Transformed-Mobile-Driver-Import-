@@ -53,3 +53,7 @@ static inline void _aligned_free(void* p) { free(p); }
 static inline errno_t _itoa_s(int v, char* d, size_t n, int radix) { snprintf(d, n, radix == 16 ? "%x" : "%d", v); return 0; }
 template <size_t N> inline errno_t _itoa_s(int v, char (&d)[N], int radix) { return _itoa_s(v, d, N, radix); }
 #endif
+#ifdef __cplusplus
+extern "C" unsigned long long strtoull(const char*, char**, int);
+inline unsigned long long _strtoui64(const char* s, char** end, int base) { return strtoull(s, end, base); }
+#endif

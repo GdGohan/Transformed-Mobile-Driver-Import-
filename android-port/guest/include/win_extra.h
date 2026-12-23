@@ -51,3 +51,7 @@ int TranslateAcceleratorA(HWND, HACCEL, LPMSG); BOOL CreateProcessA(LPCSTR, LPST
 BOOL QueryThreadCycleTime(HANDLE, ULONGLONG*); BOOL HeapValidate(HANDLE, DWORD, LPCVOID); DWORD GetProcessHeaps(DWORD, PHANDLE);
 _invalid_parameter_handler _set_invalid_parameter_handler(_invalid_parameter_handler); int _vscprintf(const char*, va_list); unsigned int _set_abort_behavior(unsigned int, unsigned int);
 }
+#define PF_MMX_INSTRUCTIONS_AVAILABLE 3
+#define PF_XMMI_INSTRUCTIONS_AVAILABLE 6
+#define PF_XMMI64_INSTRUCTIONS_AVAILABLE 10
+inline BOOL IsProcessorFeaturePresent(DWORD) { return 1; }  // (only asked for the sets that have a counterpart here)

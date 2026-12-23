@@ -5,6 +5,7 @@
 #include <alloca.h>
 typedef unsigned char AkUInt8; typedef unsigned short AkUInt16; typedef unsigned long AkUInt32; typedef unsigned long long AkUInt64; typedef signed char AkInt8; typedef short AkInt16; typedef long AkInt32; typedef long long AkInt64; typedef float AkReal32; typedef double AkReal64; typedef wchar_t AkOSChar; typedef unsigned long AkUIntPtr;
 typedef AkUInt32 AkUniqueID, AkStateID, AkStateGroupID, AkSwitchGroupID, AkSwitchStateID, AkRtpcID, AkPlayingID, AkFileID, AkBankID, AkPluginID, AkArgumentValueID, AkAuxBusID, AkDeviceID, AkGameObjectID; typedef AkInt32 AkTimeMs, AkMemPoolId; typedef AkInt8 AkPriority; typedef HANDLE AkFileHandle; typedef AkReal32 AkRtpcValue; typedef AkUInt32 AkCodecID;
+static const AkGameObjectID AK_INVALID_GAME_OBJECT = (AkGameObjectID)-1;
 enum AKRESULT { AK_NotImplemented = 0, AK_Success = 1, AK_Fail = 2, AK_PartialSuccess = 3, AK_InvalidLanguage = 21, AK_NoMoreData = 17, AK_DataReady = 45, AK_NoDataReady = 46, AK_InsufficientMemory = 52, AK_Cancelled = 53, AK_FileNotFound = 66, AK_BankAlreadyLoaded = 69 };
 #define AK_INVALID_POOL_ID (-1)
 #define AK_DEFAULT_POOL_ID (-1)

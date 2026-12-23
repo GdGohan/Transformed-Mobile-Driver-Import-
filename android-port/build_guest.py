@@ -8,8 +8,8 @@ SYS = [PORT/'third_party/dxvk/include/native/directx', NDK/'sysroot/usr/include/
 FLAGS = ['--target=arm64_32-apple-watchos9', '-std=c++17', '-O2', '-g0', '-fshort-wchar', '-fms-extensions', '-fno-exceptions', '-fno-strict-aliasing', '-fms-volatile', '-mcpu=generic+lse', '-fwrapv', '-ffp-contract=off', '-fno-threadsafe-statics',
   '-fno-sized-deallocation', '-fdelayed-template-parsing', '-mno-outline', '-nostdinc', '-U__APPLE__', '-U__MACH__', '-D__ANDROID__', '-D__BIONIC__', '-D__linux__', '-D__ANDROID_API__=30', '-D__ANDROID_MIN_SDK_VERSION__=30',
   '-DNO_GZIP', '-DNDEBUG', '-w', '-Wno-c++11-narrowing', '-Wno-address-of-temporary', '-ferror-limit=0', '-include', str(PORT/'guest/include/guest_prefix.h'), '-include', str(RECON/'ATG/SumoLibraries/Sdk/SlCore/Common/SlCompat.h')]
-# diagnostics for Windows, XAudio2 and the x86 video decoder: replaced in guest/src or left out
-EXCLUDE = re.compile(r'SlRenderProbe\.cpp|SlCallStack\.cpp|CriSmpMvSoundPc|/dct/|m2vamc|m2vaprd|DataLayouts')
+# diagnostics for Windows, XAudio2, the x86 video decoder and what is for 64-bit builds: replaced in guest/src or left out
+EXCLUDE = re.compile(r'SlRenderProbe\.cpp|SlCallStack\.cpp|CriSmpMvSoundPc|/dct/|m2vamc|m2vaprd|DataLayouts|/DataConvert/|SlDisplayVrr\.cpp|SlFrameLatency\.cpp')
 def sources():
     seen = {}
     for proj in RECON.rglob('*.vcxproj'):
