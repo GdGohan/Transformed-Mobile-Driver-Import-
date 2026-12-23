@@ -9,7 +9,7 @@ namespace
 	const CriHeapType kDefaultHeapType = CRIHEAP_TYPE_FIX;
 }
 
-void* CriAllocator::operator new(unsigned int size, _criheap_struct* heap, CriHeapType type, const char* name, unsigned int line)
+void* CriAllocator::operator new(size_t size, _criheap_struct* heap, CriHeapType type, const char* name, unsigned int line)
 {
 	const unsigned int totalSize = size + sizeof(_criheap_struct*);
 	void* const memory = criHeap_Alloc(heap, totalSize, name, line, type);
@@ -21,12 +21,12 @@ void* CriAllocator::operator new(unsigned int size, _criheap_struct* heap, CriHe
 	return memory;
 }
 
-void CriAllocator::operator delete(void* memory, unsigned int size)
+void CriAllocator::operator delete(void* memory, size_t size)
 {
 	criHeap_Free(*reinterpret_cast<_criheap_struct**>(static_cast<char*>(memory) + size), memory);
 }
 
-void* CriAllocator::operator new(unsigned int size, _criheap_struct* heap, const char* name, unsigned int line)
+void* CriAllocator::operator new(size_t size, _criheap_struct* heap, const char* name, unsigned int line)
 {
 	return operator new(size, heap, kDefaultHeapType, name, line);
 }

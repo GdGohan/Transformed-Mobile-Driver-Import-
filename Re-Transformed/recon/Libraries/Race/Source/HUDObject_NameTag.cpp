@@ -34,6 +34,9 @@
 #include <string.h>
 #include <math.h>
 #include "GenHashTable_TextHashes.h"
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#endif
 
 float k_LARGE_ARROW_POINT_FROM_CENTER_Y = 47.0f;  // 0x00BA2690  (47)
 float k_LARGE_ARROW_PIXEL_WIDTH = 37.0f;  // 0x00BA2694  (37)
@@ -769,7 +772,12 @@ namespace HUD
 	void HUDObject_NameTag::UpdateMainObject(const HUD::NameTagParams& params, CurrentKeyFrameState* keyframe)
 	{
 		const float split = RaceHandler::m_pWorld->m_pCameraManager->m_numViewsInUse > 2 ? GameDatabase::m_HUDSetup->m_racerMarkers.m_fIconScale4_Player : 1.0f;
+#ifdef __ANDROID__
+		// not in the original: the iOS version's tags (HudOverlay.h) by its own sum (0x311144): larger where lives are shown
+		const float scale = params.m_scale * split * (HudOverlay::Has(ObjectHash(this, m_eObjectID)) ? HudOverlay::kSceneScale * (params.m_maxLives != 0 ? 1.25f : 1.0f) : 1.0f);
+#else
 		const float scale = params.m_scale * split;
+#endif
 		float x = params.m_x;
 		float y = params.m_y;
 		ScreenRect rect;

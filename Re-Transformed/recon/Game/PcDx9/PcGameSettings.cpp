@@ -57,15 +57,34 @@ void PcGameSettings::SetDefaults()
 	m_reflections = 1;
 	m_antialias = kSlAntiAliasing_SMAA;  // (the original's: 1, FXAA)
 	m_motionBlur = 0;  // not the original's 1
+#ifdef __ANDROID__
+	// a phone: the original's levels, with the smooth shadows
+	m_waterLevel = 2;
+	m_modelLevel = 1;
+	m_reflections = 0;
+	m_shadowLevel = 2;
+	m_shadowQuality = 1;
+	m_ambientOcclusion = 1;
+	m_antialias = 1;
+#endif
 	m_screenSplash = 1;
 	m_vsync = 1;
 	m_language = kLanguage_Platform;
 	// not in the original: the physics at 4 ticks to the 60 Hz update (240 Hz)
 	m_physicsRate = SeTickRate::kDefaultRate / SeTickRate::kBaseRate;
+#ifdef __ANDROID__
+	m_physicsRate = 1;  // the original's 60 Hz
+#endif
 	// not the original's 60: no frame limit beyond vsync
 	m_maxFps = 0;
+#ifdef __ANDROID__
+	m_maxFps = 60;
+#endif
 	m_anisotropy = 4;  // at least 16x
-	m_frameCap = 0;
+#ifdef __ANDROID__
+	m_anisotropy = 2;  // at least 4x
+#endif
+	m_frameCap = m_maxFps;
 	m_skipIntro = 0;
 	// not in the original: Direct3D 9 on Vulkan (DXVK) unless <vulkan> says 0
 	m_vulkan = 1;
@@ -203,6 +222,7 @@ void PcGameSettings::ApplyEnvironment()
 {
 	PcGameSettings_EnvUInt("SART_FRAMECAP", m_frameCap);
 	PcGameSettings_EnvUInt("SART_VSYNC", m_vsync);
+	PcGameSettings_EnvUInt("SART_LANGUAGE", m_language);
 	PcGameSettings_EnvUInt("SART_MOTIONBLUR", m_motionBlur);
 	PcGameSettings_EnvUInt("SART_AMBIENTOCCLUSION", m_ambientOcclusion);
 	PcGameSettings_EnvUInt("SART_REFLECTIONS", m_reflections);

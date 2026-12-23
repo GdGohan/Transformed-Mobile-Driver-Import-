@@ -16,6 +16,9 @@
 #include "CPointerAreaObject.h"
 #include "CScissorObject.h"
 #include "QuickLookupManager.h"
+#ifdef __ANDROID__
+#include "HudOverlay.h"
+#endif
 #include <new>
 
 namespace
@@ -265,6 +268,9 @@ void ObjectManager::CreateObject(unsigned int id, const SiffLoadSet* loadSet, bo
 		return;
 	}
 	object->m_key = id;
+#ifdef __ANDROID__
+	object->m_besideArea = object->m_besideArea || HudOverlay::IsAtSide(id);  // not in the original
+#endif
 	m_tree.Insert(object);
 	QuickLookupManager quickLookup;
 	quickLookup.LinkObjectToQuickList(object);

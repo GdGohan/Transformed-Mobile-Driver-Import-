@@ -2,6 +2,7 @@
 // index of the current one (m_viewportDepth).
 #define UNICODE
 #define _UNICODE
+#include <stdlib.h>
 #include "SlRenderer.h"
 #include <stdio.h>
 #include "SlRender/PcDx9/SlRenderer_Platform.h"
@@ -339,9 +340,10 @@ void SlRenderer::FlushQueue(unsigned int flushPrims)
 // render thread when it sleeps. Commands are written under the command lock.
 //
 // the render thread restarts at the start of the ring
-void SlRenderer::TaskBufferWrap(SlRenderContext&, void*)
+// (not in the original: the start comes with the command, as the ring may have grown since, SlRenderer_GrowRing)
+void SlRenderer::TaskBufferWrap(SlRenderContext&, void* start)
 {
-	SlRenderer::ms_pRenderTasksRead = SlRenderer::ms_pRenderTasksStart;
+	SlRenderer::ms_pRenderTasksRead = static_cast<char*>(start);
 }
 
 // not in the original: the times the game thread found the ring full and waited for the render thread, and how
@@ -352,25 +354,96 @@ __int64 g_SlRenderer_ringWaitTicks = 0;
 // (the read position moves once a command has run: the write position reaching it from behind, after a wrap, leaves
 // no room even when they are equal, if commands are left to run; the render thread at the start of the ring, running
 // the first command there or held in it, had its commands written over and ran stale ones, hanging the game)
+// (the last kRingReserve bytes stay free for the command that leads to a larger ring, SlRenderer_GrowRing)
+const unsigned int kRingReserve = sizeof(SlRenderCommand);
+
+// the ring grew and the render thread has not come to the new one yet: all of that is free, up to its end
+static int SlRenderer_ReadsOldRing(const char* read)
+{
+	return read < SlRenderer::ms_pRenderTasksStart || read > SlRenderer::ms_pRenderTasksEnd;
+}
+
 static int SlRenderer_RingFull(unsigned int size)
 {
 	char* const read = SlRenderer::ms_pRenderTasksRead;
 	char* const write = SlRenderer::ms_pRenderTasksWrite;
+	if (SlRenderer_ReadsOldRing(read))
+	{
+		return SlRenderer::ms_pRenderTasksEnd <= write + size + kRingReserve;
+	}
 	if (write < read)
 	{
-		return read <= write + size;
+		return read <= write + size + kRingReserve;
 	}
-	return write == read && SlRenderer::ms_uiRenderTaskRead != static_cast<unsigned int>(SlRenderer::ms_uiRenderTaskWrite.Get());
+	if (write == read && SlRenderer::ms_uiRenderTaskRead != static_cast<unsigned int>(SlRenderer::ms_uiRenderTaskWrite.Get()))
+	{
+		return 1;
+	}
+	// too large for what is left before the end: it goes to the start, so the room has to be there
+	return SlRenderer::ms_pRenderTasksEnd <= write + size && read <= SlRenderer::ms_pRenderTasksStart + size + kRingReserve;
 }
 
 unsigned int SlRenderer_RingHalfFull()
 {
 	char* const read = SlRenderer::ms_pRenderTasksRead;
 	char* const write = SlRenderer::ms_pRenderTasksWrite;
+	if (SlRenderer_ReadsOldRing(read))
+	{
+		return 1;
+	}
 	const unsigned int ring = static_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd - SlRenderer::ms_pRenderTasksStart);
 	const unsigned int queued = write >= read ? static_cast<unsigned int>(write - read) :
 		ring - static_cast<unsigned int>(read - write);
 	return queued >= ring / 2 || SlRenderer_RingFull(0) != 0 ? 1u : 0u;
+}
+
+// Not in the original. The render thread, done with a frame, waits at its handshake until the next one is handed over;
+// the ticks' commands and all of the next frame's wait in the ring meanwhile. When they do not fit, the thread that writes
+// them would wait for room for ever, and the render thread for the frame. The ring then goes on in a new one, twice as
+// large: the last command in the old one leads there. The old ones stay until the renderer closes (the render thread
+// may still be in them).
+const unsigned int kMaxRings = 4;
+static char* g_SlRenderer_oldRings[kMaxRings];
+static unsigned int g_SlRenderer_oldRingCount = 0;
+
+static int SlRenderer_GrowRing(unsigned int size)
+{
+	if (g_SlRenderer_oldRingCount == kMaxRings)
+	{
+		return 0;
+	}
+	const unsigned int tail = 24;  // (as SlRenderer::Init)
+	unsigned int bytes = (static_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd - SlRenderer::ms_pRenderTasksStart) + tail) * 2;
+	while (bytes < size * 2)
+	{
+		bytes *= 2;
+	}
+	char* const ring = static_cast<char*>(g_SlRenderAllocator.Alloc(bytes, 16));
+	if (ring == 0)
+	{
+		return 0;
+	}
+	SlRenderCommand* const lead = reinterpret_cast<SlRenderCommand*>(SlRenderer::ms_pRenderTasksWrite);
+	lead->m_pData = 0;
+	lead->m_function.m_pTask = &SlRenderer::TaskBufferWrap;
+	lead->m_pPayload = ring;
+	lead->m_size = 0;
+	g_SlRenderer_oldRings[g_SlRenderer_oldRingCount++] = SlRenderer::ms_pRenderTasksStart;
+	SlRenderer::ms_pRenderTasksStart = ring;
+	SlRenderer::ms_pRenderTasksEnd = ring + bytes - tail;
+	SlRenderer::ms_pRenderTasksWrite = ring;
+	SlRenderer::ms_uiRenderTaskWrite.Increment();
+	while (SlRenderer::ms_uiMakingDecision.Get() != 0)
+	{
+	}
+	if (SlRenderer::ms_uiWaitEvent.Get() != 0)
+	{
+		SlRenderer::ms_tRenderEvent.Signal();
+	}
+	char text[100];
+	snprintf(text, sizeof(text), "SlRenderer: the render ring was full, now %u KB\n", bytes >> 10);
+	OutputDebugStringA(text);
+	return 1;
 }
 
 static void SlRenderer_WaitRing(unsigned int size)
@@ -394,6 +467,13 @@ static void SlRenderer_WaitRing(unsigned int size)
 			SlRenderer_CompleteHandOver();
 			continue;
 		}
+		// (parked at its handshake; or held up for long by something this thread, or one that waits for it, has to do)
+		QueryPerformanceCounter(&end);
+		if (((SlRenderer_FrameSlotFree() != 0 && g_SlRenderer_handOverPending == 0) || end.QuadPart - start.QuadPart > frequency.QuadPart / 4) &&
+			SlRenderer_GrowRing(size) != 0)
+		{
+			break;
+		}
 		SwitchToThread();
 		// a render thread that never frees the room (parked until a frame this thread would have to build) hangs
 		// the game: said once, so a hang shows up in the log
@@ -403,6 +483,18 @@ static void SlRenderer_WaitRing(unsigned int size)
 			told = 1;
 			OutputDebugStringA("SlRenderer: the render ring has been full for 2 s\n");
 			fputs("SlRenderer: the render ring has been full for 2 s\n", stderr);
+#ifdef __ANDROID__
+			{
+				// who waits for whom
+				char text[400];
+				snprintf(text, sizeof(text), "SlRenderer: ring %u bytes, read at %u, write at %u, asked %u, commands left %u; hand-over pending %u, this thread %u, hand-over thread %u; main semaphore %d, render semaphore %d, render thread asleep %d\n",
+					static_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd - SlRenderer::ms_pRenderTasksStart), static_cast<unsigned int>(SlRenderer::ms_pRenderTasksRead - SlRenderer::ms_pRenderTasksStart),
+					static_cast<unsigned int>(SlRenderer::ms_pRenderTasksWrite - SlRenderer::ms_pRenderTasksStart), size, static_cast<unsigned int>(SlRenderer::ms_uiRenderTaskWrite.Get()) - SlRenderer::ms_uiRenderTaskRead,
+					g_SlRenderer_handOverPending, static_cast<unsigned int>(GetCurrentThreadId()), static_cast<unsigned int>(g_SlRenderer_handOverThread),
+					static_cast<int>(SlRenderer::ms_tMainThreadSemaphore.m_count), static_cast<int>(SlRenderer::ms_tRenderThreadSemaphore.m_count), static_cast<int>(SlRenderer::ms_uiWaitEvent.Get()));
+				OutputDebugStringA(text);
+			}
+#endif
 		}
 	}
 	QueryPerformanceCounter(&end);
@@ -410,15 +502,41 @@ static void SlRenderer_WaitRing(unsigned int size)
 	g_SlRenderer_ringWaitTicks += end.QuadPart - start.QuadPart;
 }
 
+#ifdef __ANDROID__
+// the most of the ring in use so far (the log's proof that the tick loop leaves room: SeApp::RunTickGroupFrame)
+static void SlRenderer_RingPeak()
+{
+	static unsigned int peak = 0;
+	const unsigned int ring = static_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd - SlRenderer::ms_pRenderTasksStart);
+	char* const read = SlRenderer::ms_pRenderTasksRead;
+	char* const write = SlRenderer::ms_pRenderTasksWrite;
+	if (SlRenderer_ReadsOldRing(read))
+	{
+		return;
+	}
+	const unsigned int used = write >= read ? static_cast<unsigned int>(write - read) : ring - static_cast<unsigned int>(read - write);
+	if (used > peak + ring / 32)
+	{
+		peak = used;
+		char text[100];
+		snprintf(text, sizeof(text), "SlRenderer: ring peak %u of %u KB\n", used >> 10, ring >> 10);
+		OutputDebugStringA(text);
+	}
+}
+#endif
+
 void* SlRenderer::TaskQueueAlloc(unsigned int size)
 {
+#ifdef __ANDROID__
+	SlRenderer_RingPeak();
+#endif
 	SlRenderer_WaitRing(size);
 	if (reinterpret_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd) <= reinterpret_cast<unsigned int>(SlRenderer::ms_pRenderTasksWrite + size))
 	{
 		SlRenderCommand* const wrap = reinterpret_cast<SlRenderCommand*>(SlRenderer::ms_pRenderTasksWrite);
 		wrap->m_pData = 0;
 		wrap->m_function.m_pTask = &SlRenderer::TaskBufferWrap;
-		wrap->m_pPayload = 0;
+		wrap->m_pPayload = SlRenderer::ms_pRenderTasksStart;
 		wrap->m_size = 0;
 		SlRenderer::ms_pRenderTasksWrite = SlRenderer::ms_pRenderTasksStart;
 		SlRenderer::ms_uiRenderTaskWrite.Increment();
@@ -553,6 +671,10 @@ void SlRenderer::Shutdown()
 	if (SlRenderer::ms_pRenderTasksStart != 0)
 	{
 		g_SlRenderAllocator.Free(SlRenderer::ms_pRenderTasksStart);
+	}
+	while (g_SlRenderer_oldRingCount != 0)
+	{
+		g_SlRenderAllocator.Free(g_SlRenderer_oldRings[--g_SlRenderer_oldRingCount]);
 	}
 	SlRenderer::ms_pRenderTasksStart = 0;
 	SlRenderer::ms_pRenderTasksEnd = 0;
@@ -779,6 +901,14 @@ void SlRenderer::Init(SlRendererInitParams& params, SlDisplayInitParams& display
 		g_SlRenderer_gpuAllocHigh = gpuAllocator->m_pAllocHigh;
 		g_SlRenderer_gpuFree = gpuAllocator->m_pFree;
 	}
+#ifdef __ANDROID__
+	// a small ring for a test: a full one is rare otherwise
+	const char* const ringText = getenv("SART_RINGKB");
+	if (ringText != 0 && atoi(ringText) > 0)
+	{
+		params.m_commandRingSize = static_cast<unsigned int>(atoi(ringText)) << 10;
+	}
+#endif
 	SlRenderer::ms_bExitThread = 0;
 	SlRenderer::ms_pRenderTasksStart = static_cast<char*>(g_SlRenderAllocator.Alloc(params.m_commandRingSize, 16));
 	SlRenderer::ms_pRenderTasksEnd = SlRenderer::ms_pRenderTasksStart + params.m_commandRingSize - 24;

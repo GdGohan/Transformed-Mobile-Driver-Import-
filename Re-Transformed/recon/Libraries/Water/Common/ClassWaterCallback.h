@@ -26,6 +26,12 @@ public:
 	Method m_method;
 };
 
+#ifdef __ANDROID__
+// (the data of a task starts 16 bytes after its callback does)
+class ClassWaterCallbackSize { };
+static_assert(sizeof(ClassWaterCallback<ClassWaterCallbackSize>) == 16, "a water callback fills its slot");
+#endif
+
 // a task's header: its data follows the callback and the whole task is 0x20 bytes
 struct ClassWaterTaskHeader
 {

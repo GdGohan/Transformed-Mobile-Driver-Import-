@@ -19,12 +19,19 @@
 #include "GenHashTable_TextHashes.h"
 #include "VehicleAudioTweaks.h"
 #include <stdio.h>
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#endif
 
 namespace HUD
 {
 	namespace
 	{
+#ifdef __ANDROID__
+		const unsigned int kStringBufferSize = 32;  // the iOS version's whole texts (HudOverlay.h)
+#else
 		const unsigned int kStringBufferSize = 4;
+#endif
 
 		const unsigned int kKeyframe_Good = HUDHash_SINGLE;
 		const unsigned int kKeyframe_LapStart = HUDHash_0;
@@ -47,6 +54,9 @@ namespace HUD
 		m_unknown6C = 0;
 		m_uPosition = 0;
 		m_bUpdated = 0;
+#ifdef __ANDROID__
+		m_lap = 1;
+#endif
 	}
 
 	HUDObject_Position::~HUDObject_Position()
@@ -79,6 +89,13 @@ namespace HUD
 		const unsigned int posGroupRing = g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP_RING].m_hashes[m_viewColumn];
 		ToolSceneManager()->HideObject(posGroupRing, true);
 		m_bShown = 0;
+#ifdef __ANDROID__
+		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewColumn]))
+		{
+			ToolSceneManager()->ChangeTextObjectString(HudOverlay::kLapText, &m_lapString);
+		}
+		SetLapText(1);
+#endif
 	}
 
 	void HUDObject_Position::Update(float deltaTime)
@@ -121,6 +138,9 @@ namespace HUD
 	void HUDObject_Position::Show(unsigned int immediate)
 	{
 		HUDObject::Show(immediate);
+#ifdef __ANDROID__
+		SetLapText(m_lap);
+#endif
 
 		bool allowed = true;
 		if (RaceHandler::m_pGameType != 0 && RaceHandler::m_pGameType->DisablePositionLaps() != 0)
@@ -225,11 +245,37 @@ namespace HUD
 			SumoToolFrame_TrackHeld(object);  // not in the original: the bar fills at the frame's time (ST_FramePositions.h)
 		}
 		sprintf_s(m_lapString.m_pBuffer, m_lapString.m_uSize, "%d", lap);
+#ifdef __ANDROID__
+		SetLapText(lap);
+#endif
 	}
+
+#ifdef __ANDROID__
+	// Not in the original: the iOS version's lap counter (HudOverlay.h) is one text with the number of laps, "LAP 1/3"
+	void HUDObject_Position::SetLapText(unsigned int lap)
+	{
+		m_lap = lap;
+		if (!HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewColumn]))
+		{
+			return;
+		}
+		const char* const title = ToolSceneManager()->GetTextString(HudOverlay::kTextScene, HudOverlay::kLapString);
+		const unsigned int laps = RaceHandler::m_iNumLaps > 0 ? static_cast<unsigned int>(RaceHandler::m_iNumLaps) : 1;
+		sprintf_s(m_lapString.m_pBuffer, m_lapString.m_uSize, "%s %u/%u", title != 0 ? title : "LAP", lap < 1 ? 1 : (lap > laps ? laps : lap), laps);
+	}
+#endif
 
 	void HUDObject_Position::SetPositionString(CSizedStringGen& string, HUD::ObjectID row, unsigned int position) const
 	{
 		sprintf_s(string.m_pBuffer, string.m_uSize, "%d", position);
+#ifdef __ANDROID__
+		// not in the original: the iOS version's place is one text, "2ND" (HudOverlay.h)
+		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewColumn]))
+		{
+			const char* const suffix = ToolSceneManager()->GetTextString(HudOverlay::kTextScene, position == 1 ? HASH_POS_ST : (position == 2 ? HASH_POS_ND : (position == 3 ? HASH_POS_RD : HASH_POS_TH)));
+			sprintf_s(string.m_pBuffer, string.m_uSize, "%d%s", position, suffix != 0 ? suffix : "");
+		}
+#endif
 
 		// the suffix: "st", "nd", "rd" or none
 		switch (position)

@@ -2,6 +2,7 @@
 // digital and analogue channels (each channel names a device by its instance GUID), which device
 // each menu pad listens to, and the two tilt sensors.
 
+#include <vector>
 #include "SlInput/Common/SlGamepadVirtual_Platform.h"
 #include "SlInput/Common/SlInput.h"
 #include "SlInput/PcDx9/SlInput_Platform.h"
@@ -46,8 +47,66 @@ void PcControllerSetup::FindPhysicalDevices()
 
 // The devices no virtual gamepad took get one with the default mapping, the gamepads first, and
 // the menu pads after those of the file listen to them. Four pads is the limit.
+#ifdef __ANDROID__
+void SlGamepadVirtual_AddGamepadDefaults(SlGamepadVirtual_Platform* pad, SlInputDevice* device);
+
+// Not in the original: a game pad that is there at the start or comes later. The first is player 1's, beside touch and
+// the keys (the back button is one); the others are players 2 to 4.
+void PcControllerSetup_AttachPad(SlInputDevice* device)
+{
+	const unsigned int player = device->m_instanceGuid.Data1 & 0xFF;
+	if (player >= 4 || g_pInputDevices == 0)
+	{
+		return;
+	}
+	for (unsigned int i = 0; i < g_pInputDevices->size(); ++i)
+	{
+		SlInputDevice* const pad = (*g_pInputDevices)[i];
+		if (strcmp(pad->GetClassName(), "SlGamepadVirtual_Platform") == 0 && static_cast<SlGamepadVirtual_Platform*>(pad)->UsesDevice(device) != 0)
+		{
+			return;
+		}
+	}
+	SlGamepadMenu_Platform* const menu = static_cast<SlGamepadMenu_Platform*>(g_InputDevicesByPad[player]);
+	if (player == 0 && g_pInputDevices->size() != 0)
+	{
+		SlGamepadVirtual_AddGamepadDefaults(static_cast<SlGamepadVirtual_Platform*>((*g_pInputDevices)[0]), device);
+	}
+	else
+	{
+		SlGamepadVirtual_Platform* const pad = new SlGamepadVirtual_Platform;
+		pad->Init(SlInput::GetNumInputDevices());
+		SlGamepadVirtual_SetGamepadDefaults(pad, device);
+	}
+	if (menu != 0)
+	{
+		menu->SetGamepad(device);
+		if (player != 0)
+		{
+			menu->m_lastUsed = SlInputDeviceType_Gamepad;
+			menu->m_type = SlInputDeviceType_Gamepad;
+		}
+	}
+}
+#endif
+
 void PcControllerSetup::MapRemainingDevices()
 {
+#ifdef __ANDROID__
+	std::vector<SlInputDevice*> pads;
+	for (unsigned int i = 0; i < m_unmappedDevices.size();)
+	{
+		if (m_unmappedDevices[i]->GetType() == SlInputDeviceType_Gamepad)
+		{
+			pads.push_back(m_unmappedDevices[i]);
+			m_unmappedDevices.erase(m_unmappedDevices.begin() + i);
+		}
+		else
+		{
+			++i;
+		}
+	}
+#endif
 	unsigned int menuIndex = m_numVirtualGamepads;
 	for (unsigned int i = 0; i < m_unmappedDevices.size(); ++i)
 	{
@@ -113,6 +172,12 @@ void PcControllerSetup::MapRemainingDevices()
 			}
 		}
 	}
+#ifdef __ANDROID__
+	for (unsigned int i = 0; i < pads.size(); ++i)
+	{
+		PcControllerSetup_AttachPad(pads[i]);
+	}
+#endif
 }
 
 int PcControllerSetup::ReadDigitalChannels(SlGamepadVirtual_Platform* pad, SlXMLAttribute* digital)

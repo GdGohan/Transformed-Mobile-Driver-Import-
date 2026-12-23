@@ -682,7 +682,9 @@ unsigned int SlAudio_Wwise_AudioUpdateThread(void*)
 	while (SlAudio_Wwise::ms_bExitThread == 0)
 	{
 		AK::SoundEngine::RenderAudio();
+#ifndef __ANDROID__
 		SlAudio_Wwise::ms_IOHookAsync.PurgeDeleteQueue();
+#endif
 		SlAudio_Wwise::ms_AudioUpdateThreadGate.Wait();
 	}
 	g_SlAudio_Wwise_RenderLock.Signal();
@@ -803,6 +805,13 @@ bool SlAudio_Wwise::Init(const SlAudio_WwiseInitParams& params)
 		SlDebugPrintfNoLevel("\n SlAudio_Wwise: Is Disables \n ");
 		return false;
 	}
+#ifdef __ANDROID__
+	// (the port: the sound comes from a player of its own, which reads the packages itself)
+	if (h_SndStart() == 0)
+	{
+		return false;
+	}
+#else
 	if (params.m_pAllocHook == 0 && params.m_pFreeHook == 0)
 	{
 		return false;
@@ -844,6 +853,7 @@ bool SlAudio_Wwise::Init(const SlAudio_WwiseInitParams& params)
 	}
 	SlDebugPrintfNoLevel("SlAudio_Wwise: music engine init successful \n ");
 	SlAudio_Wwise_RegisterPlugins();
+#endif
 	ms_AudioUpdateThreadGate.Create();
 	g_SlAudio_Wwise_RenderLock.Create(1, 0);
 	SlThreadCreationParams creation = { &SlAudio_Wwise_AudioUpdateThread, 0, 0, "AudioUpdateThread", -99999, 0x80000000 };
@@ -909,6 +919,9 @@ bool SlAudio_Wwise::UnloadAllFilePackages()
 	{
 		return false;
 	}
+#ifdef __ANDROID__
+	return true;
+#endif
 	return ms_IOHookAsync.UnloadAllFilePackages() == AK_Success;
 }
 
@@ -920,6 +933,9 @@ bool SlAudio_Wwise::LoadFilePackage(const char* name, unsigned int& packageID, i
 	{
 		return false;
 	}
+#ifdef __ANDROID__
+	return h_SndPackage(name) != 0;
+#endif
 	const int length = static_cast<int>(strlen(name)) + 1;
 	wchar_t* const wide = static_cast<wchar_t*>(_alloca(length * sizeof(wchar_t)));
 	MultiByteToWideChar(CP_ACP, 0, name, -1, wide, length);

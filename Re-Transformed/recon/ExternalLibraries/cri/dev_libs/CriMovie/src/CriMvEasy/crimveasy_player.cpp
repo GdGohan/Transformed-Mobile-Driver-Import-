@@ -1437,11 +1437,11 @@ int CriMvEasyPlayer::allocAndCreateModules()
 		}
 		if (sndout->GetPcmFormat() == 0)
 		{
-			sndout->SetCallback(crimveasy_SoundCbMainFloat, this);
+			sndout->SetCallback(reinterpret_cast<void*>(crimveasy_SoundCbMainFloat), this);
 		}
 		else
 		{
-			sndout->SetCallbackGetSint16PcmData(crimveasy_SoundCbMainInt16, this);
+			sndout->SetCallbackGetSint16PcmData(reinterpret_cast<void*>(crimveasy_SoundCbMainInt16), this);
 		}
 		if (isAvailableCenterVoice() == 1 && attachCenterVoice() != 1)
 		{
@@ -1463,10 +1463,10 @@ int CriMvEasyPlayer::allocAndCreateModules()
 			}
 			if (if_subaudio->GetPcmFormat() == 0)
 			{
-				if_subaudio->SetCallback(crimveasy_SoundCbSubFloat, this);
+				if_subaudio->SetCallback(reinterpret_cast<void*>(crimveasy_SoundCbSubFloat), this);
 				return 1;
 			}
-			if_subaudio->SetCallbackGetSint16PcmData(crimveasy_SoundCbSubInt16, this);
+			if_subaudio->SetCallbackGetSint16PcmData(reinterpret_cast<void*>(crimveasy_SoundCbSubInt16), this);
 		}
 	}
 	return 1;

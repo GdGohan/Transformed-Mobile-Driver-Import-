@@ -1578,6 +1578,7 @@ namespace
 	};
 	SeSelfTest g_SeApp_SelfTest;
 
+#if defined(_M_IX86)
 	// a crash during a self-test run: the exception and the stack, named from the PDB, go to the log ("# crash")
 	typedef BOOL(WINAPI* SeSelfTest_SymInitializeFn)(HANDLE, PCSTR, BOOL);
 	typedef DWORD(WINAPI* SeSelfTest_SymSetOptionsFn)(DWORD);
@@ -1666,6 +1667,7 @@ namespace
 		fflush(log);
 		return EXCEPTION_CONTINUE_SEARCH;
 	}
+#endif
 
 	void SeSelfTest_Open()
 	{
@@ -1684,7 +1686,9 @@ namespace
 		test.m_quitAfter = secondsLength != 0 && secondsLength < sizeof(seconds) ? atof(seconds) : 0.0;
 		char race[8];
 		const DWORD raceLength = GetEnvironmentVariableA("SART_SELFTEST_RACE", race, sizeof(race));
+#if defined(_M_IX86)
 		SetUnhandledExceptionFilter(SeSelfTest_CrashFilter);
+#endif
 		test.m_waitForRace = raceLength != 0 && raceLength < sizeof(race) && race[0] != '0' ? 1u : 0u;
 		LARGE_INTEGER value;
 		QueryPerformanceFrequency(&value);
@@ -2774,6 +2778,9 @@ unsigned int SeApp::ExecuteTick()
 			SeSelfTest_Close();
 			SlDisplay_CaptureFinish();
 			SlDisplayWatch_Finish();
+#ifdef __ANDROID__
+			ExitProcess(0);  // everything is closed; no need of the abort
+#endif
 			more = ExitPlatform();
 		}
 		break;

@@ -14,6 +14,9 @@
 #include "ToolSceneManager.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SceneEntry.h"
 #include "ControlScheme.h"
+#ifdef __ANDROID__
+#include "TouchLayout.h"
+#endif
 #include "Libraries/SeSumoTool/SumoToolEm/ST_EmSumoToolManager.h"
 #include "Libraries/Race/Source/RacingGame/GameAudioManager.h"
 #include "GameConfig.h"
@@ -38,6 +41,7 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "VehicleAudioTweaks.h"
 #include "SeCore/Common/SeTickRate.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 #include <float.h>
 #include <math.h>
 
@@ -169,16 +173,27 @@ void GameState_PlayGame::BaseUpdate()
 			{
 				continue;
 			}
-			const float touchX = static_cast<float>(touch->m_x / kTouchUnits);
-			const float touchY = static_cast<float>(touch->m_y / kTouchUnits - ((size.m_matrix[4] - 1.0f) * 0.5f * map->m_pScene->m_transforms[2].m_matrix[4]));
+			float hudX = static_cast<float>(touch->m_x / kTouchUnits);
+			float hudY = static_cast<float>(touch->m_y / kTouchUnits);
+			SiffScreenFit::PointFromScreen(&hudX, &hudY);  // not in the original
+			const float touchX = hudX;
+			const float touchY = static_cast<float>(hudY - ((size.m_matrix[4] - 1.0f) * 0.5f * map->m_pScene->m_transforms[2].m_matrix[4]));
 			const float offsetX = touchX - stickX;
 			const float offsetY = touchY - stickY;
 			SlSimdMath::SlVec offset(offsetX, offsetY, 0.0f, 1.0f);
+#ifdef __ANDROID__
+			// inside the range's circle (an ellipse in the screen's units)
+			const float outX = offsetX / radiusX;
+			const float outY = offsetY / radiusY;
+			const float distance = sqrtf(outX * outX + outY * outY);
+			const float reach = 1.0f;
+#else
 			const float angle = static_cast<float>(atan2f(offsetX, offsetY) + kQuarterTurn);
 			const float edgeY = sinf(angle) * radiusY;
 			const float edgeX = cosf(angle) * radiusX;
 			const float reach = sqrtf(edgeX * edgeX + edgeY * edgeY);
 			const float distance = SlSimdMath::Sqrt(SlSimdMath::LengthSq3(offset)).X();
+#endif
 			if (distance > reach)
 			{
 				offset = offset * SlSimdMath::SlVec::Splat(reach / distance);
@@ -210,6 +225,27 @@ void GameState_PlayGame::BaseUpdate()
 				}
 			}
 		}
+#ifdef __ANDROID__
+		// as the iOS version: a new touch on the left half of the screen, off the wheel, brings the wheel under it
+		if (touch != 0 && touch->m_startX < kTouchUnits * 0.5)
+		{
+			if (m_steeringIdleTime >= TouchLayout::kMoveSeconds)
+			{
+				float touchedX = static_cast<float>(touch->m_startX / kTouchUnits);
+				float touchedY = static_cast<float>(touch->m_startY / kTouchUnits);
+				SiffScreenFit::PointFromScreen(&touchedX, &touchedY);
+				touchedY -= (size.m_matrix[4] - 1.0f) * 0.5f * map->m_pScene->m_transforms[2].m_matrix[4];
+				int moved = 0;
+				const HUD::MsgParam at[3] = { HUD::MsgParam(touchedX), HUD::MsgParam(touchedY), HUD::MsgParam(&moved) };
+				hud->HandleMessage(HUD::HUD_MSG_TABLET_DRAG_BUTTONS, view, at, 3);
+				m_steeringIdleTime = 0.0f;
+			}
+		}
+		else
+		{
+			m_steeringIdleTime += SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;
+		}
+#else
 		if (touch != 0)
 		{
 			int handled = 0;
@@ -231,6 +267,7 @@ void GameState_PlayGame::BaseUpdate()
 		{
 			m_steeringIdleTime += SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;
 		}
+#endif
 		float stickX = -1.0f;
 		float stickY = -1.0f;
 		float radiusY = -1.0f;

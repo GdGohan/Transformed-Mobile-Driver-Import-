@@ -10,6 +10,10 @@ public:
 	virtual ~HUDObject_GMTimeAttackWT(); // 0x007149D0
 	virtual void Reset() override; // 0x00714750
 	virtual void Update(float) override; // 0x00714A10
+#ifdef __ANDROID__
+	virtual void Show(unsigned int flag) override;
+	void SetLightColour(unsigned int colour);
+#endif
 	virtual void StartTransition(unsigned int) {} // 0x0068CB30
 
 	void ClearText();  // 0x007146E0

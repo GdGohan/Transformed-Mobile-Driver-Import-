@@ -84,6 +84,9 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "SlRender/Common/SlRendererStatics.h"
 #include "VehicleAudioTweaks.h"
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#endif
 #include <math.h>
 #include <string.h>
 #include <float.h>
@@ -1894,6 +1897,13 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 			{
 				const float x = params[0].m_float;
 				const float y = params[1].m_float;
+#ifdef __ANDROID__
+				if (pad->m_touchLayout)
+				{
+					*params[2].m_pResult = static_cast<HUD::TabletObject*>(m_elements[HUDElement_TabletSteering])->MoveTo(x, y);
+					break;
+				}
+#endif
 				CObjectEntry* const object = HUD_GetSumoObject(pad->m_viewColumn, pad->m_object2C);
 				if (object != 0)
 				{
@@ -1957,6 +1967,11 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 					*out[1] = (a[5] + a[1]) * 0.5f;
 					*out[2] = (b[3] - b[1]) * 0.5f;
 					*out[3] = (b[6] - b[2]) * 0.5f;
+#ifdef __ANDROID__
+					// (the original takes the wrong corners: the range across is 0, so the knob hardly leaves the middle)
+					*out[2] = (b[2] - b[0]) * 0.5f;
+					*out[3] = (b[5] - b[1]) * 0.5f;
+#endif
 				}
 			}
 		}
@@ -2072,7 +2087,12 @@ void HUD::HUDInstance::Update(float dt)
 				scoring->Enable();
 				m_elements[HUDElement_ScoringMoveText]->Show(1);
 				const HUD::MsgParam progress(GameDatabase::m_HUDSetup->m_tablet.m_topOfScoringMove);
-				HandleMessage(HUD::HUD_MSG_SCORING_MOVE_TEXT_OVERRIDE, &progress, 1);
+#ifdef __ANDROID__
+				if (!HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_SCORING_GROUP_MAIN].m_hashes[m_viewport]))  // (not in the original: the iOS version's has its place)
+#endif
+				{
+					HandleMessage(HUD::HUD_MSG_SCORING_MOVE_TEXT_OVERRIDE, &progress, 1);
+				}
 			}
 		}
 	}

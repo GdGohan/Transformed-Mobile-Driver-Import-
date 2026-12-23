@@ -18,6 +18,7 @@
 #include <math.h>
 #include <new>
 #include <string.h>
+#include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 #include <float.h>
 
 // The control scheme lists: six, made on first use, two per layout (index >> 1: the standard
@@ -115,10 +116,18 @@ ControlMappingTemplate g_ControlMappings_AltControl2[19] =
 	{ eControlFunction_UseWeapon,{ ControlMapping(ControlTouchButton(545, 170, 169)) } },
 	{ eControlFunction_StuntUp,{ ControlMapping(ControlTouchSlider(536, 537, 0, 0, kAxis_Vertical), 0) } },
 	{ eControlFunction_StuntDown,{ ControlMapping(ControlTouchSlider(536, 537, 0, 0, kAxis_Vertical), 1) } },
+#ifdef __ANDROID__
+	// as the iOS version: a stunt is a short swipe on the drift button (TouchLayout.h)
+	{ eControlFunction_StuntLeft,{ ControlMapping(ControlTouchDial(527, 0, 0, kPi, kQuarterPi, 0.12f)) } },
+	{ eControlFunction_StuntRight,{ ControlMapping(ControlTouchDial(527, 0, 0, 0.0f, kQuarterPi, 0.12f)) } },
+	{ eControlFunction_StuntBack,{ ControlMapping(ControlTouchDial(527, 0, 0, -kHalfPi, kQuarterPi, 0.12f)) } },
+	{ eControlFunction_StuntForward,{ ControlMapping(ControlTouchDial(527, 0, 0, kHalfPi, kQuarterPi, 0.12f)) } },
+#else
 	{ eControlFunction_StuntLeft,{ ControlMapping(ControlTouchDial(542, 168, 167, kPi, kQuarterPi, 0.75f)) } },
 	{ eControlFunction_StuntRight,{ ControlMapping(ControlTouchDial(542, 168, 167, 0.0f, kQuarterPi, 0.75f)) } },
 	{ eControlFunction_StuntBack,{ ControlMapping(ControlTouchDial(542, 168, 167, -kHalfPi, kQuarterPi, 0.75f)) } },
 	{ eControlFunction_StuntForward,{ ControlMapping(ControlTouchDial(542, 168, 167, kHalfPi, kQuarterPi, 0.75f)) } },
+#endif
 	{ 48,{ ControlMapping(0x20000, eControlType_Touch, 0) } },
 	{ 49,{ ControlMapping(0x0, eControlType_Touch, 0) } },
 	{ 50,{ ControlMapping(0x10000, eControlType_Touch, 0) } },
@@ -228,6 +237,15 @@ void ControlSchemeList::SetAltControl2Mappings()
 	memcpy(&m_schemes[1].m_mappings, &mappings, sizeof(ControlMappingTable));
 }
 
+// Not in the original: a touch, in thousandths of the screen, to the HUD's units in thousandths (SiffScreenFit.h; the same
+// on a 16:9 screen)
+static void ControlTouch_ToHud(float* x, float* y)
+{
+	const SiffScreenFit::Fit fit = SiffScreenFit::Current();
+	*x = SiffScreenFit::FromScreen(*x / 1000.0f, fit.m_x) * 1000.0f;
+	*y = SiffScreenFit::FromScreen(*y / 1000.0f, fit.m_y) * 1000.0f;
+}
+
 // A button is pressed by the first touch of the type's kind that has got far enough and began
 // inside it: its rectangle, or a shown model. Only a model's press starts the press effect; without
 // one the idle effect plays.
@@ -281,9 +299,12 @@ static float ControlTouchButton_Read(const ControlTouchButton* button, const SlT
 			HUD::HUDManager* const manager = RaceHandler::m_pWorld->m_pHUDManager;
 			const unsigned int hash = g_HUDObjectNames[button->m_model].m_hashes[0];
 			const CObjectEntry* const object = ToolSceneManager()->GetSumoObject(hash);
+			float startX = touch->m_startX;
+			float startY = touch->m_startY;
+			ControlTouch_ToHud(&startX, &startY);
 			if (object != 0 && object->m_shown != 0
-				&& object->IsPointInsideObject(touch->m_startX / 1000.0f,
-					touch->m_startY / 1000.0f - (object->m_pScene->m_transforms[3].m_matrix[4] - 1.0f) * 0.5f *
+				&& object->IsPointInsideObject(startX / 1000.0f,
+					startY / 1000.0f - (object->m_pScene->m_transforms[3].m_matrix[4] - 1.0f) * 0.5f *
 					object->m_pScene->m_transforms[2].m_matrix[4]))
 			{
 				pressed = true;
@@ -306,11 +327,56 @@ static float ControlTouchButton_Read(const ControlTouchButton* button, const SlT
 	return result;
 }
 
+#ifdef __ANDROID__
+// Not in the original: the touch in progress that began on a shown model, or 0. The original's dials follow the touch
+// that began furthest left, so a stunt could not be done while the other thumb steers.
+const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model)
+{
+	const CObjectEntry* const object = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[model].m_hashes[0]);
+	if (object == 0 || object->m_shown == 0)
+	{
+		return 0;
+	}
+	const float shift = (object->m_pScene->m_transforms[3].m_matrix[4] - 1.0f) * 0.5f * object->m_pScene->m_transforms[2].m_matrix[4];
+	for (unsigned int i = 0; i < pad->m_eventCounts[kList_Active]; ++i)
+	{
+		const SlTouch* const touch = pad->GetTouch(pad->GetDragRange(i), 0);
+		if (touch == 0)
+		{
+			continue;
+		}
+		float startX = touch->m_startX;
+		float startY = touch->m_startY;
+		ControlTouch_ToHud(&startX, &startY);
+		if (object->IsPointInsideObject(startX / 1000.0f, startY / 1000.0f - shift))
+		{
+			return touch;
+		}
+	}
+	return 0;
+}
+#endif
+
 // A dial is on while a touch that began on its model has been dragged far enough, relative to the
 // distance from where it began to the model's far corner, in about the dial's direction.
-static float ControlTouchDial_Read(const ControlTouchDial* control, const SlSingleTouchTracker* tracker)
+static float ControlTouchDial_Read(const ControlTouchDial* control, const SlSingleTouchTracker* tracker, const SlTouchPad* pad)
 {
 	HUD::HUDInstance* const hud = RaceHandler::m_pWorld->m_pHUDManager->m_instances[0];
+#ifdef __ANDROID__
+	SlSingleTouchTracker own;
+	const SlTouch* const ownTouch = ControlTouch_FindOnModel(pad, control->m_model);
+	own.m_events = ownTouch != 0 ? SlSingleTouchTracker::kEvent_Dragging : 0;
+	if (ownTouch != 0)
+	{
+		own.m_startX = ownTouch->m_startX;
+		own.m_startY = ownTouch->m_startY;
+		own.m_dragX = ownTouch->m_x;
+		own.m_dragY = ownTouch->m_y;
+		ControlTouch_ToHud(&own.m_startX, &own.m_startY);
+		ControlTouch_ToHud(&own.m_dragX, &own.m_dragY);
+	}
+	tracker = &own;
+#endif
 	if ((tracker->m_events & SlSingleTouchTracker::kEvent_Dragging) == 0)
 	{
 		if (hud != 0 && control->m_idleEffect != 0)
@@ -379,10 +445,15 @@ static float ControlTouchSlider_Read(const ControlTouchSlider* control, const Sl
 		}
 		return 0.0f;
 	}
-	const float startX = tracker->m_startX;
+	float startX = tracker->m_startX;
 	float startY = tracker->m_startY;
 	float x = tracker->m_dragX;
 	float y = tracker->m_dragY;
+	if (control->m_shape == eTouchShape_Model)
+	{
+		ControlTouch_ToHud(&startX, &startY);
+		ControlTouch_ToHud(&x, &y);
+	}
 	float left = 0.0f;
 	float top = 0.0f;
 	float width = 0.0f;
@@ -604,7 +675,7 @@ static float ControlMapping_ReadInput(const void* source, eControlType kind, eCo
 		{
 			return 0.0f;
 		}
-		return ControlTouchDial_Read(control, tracker);
+		return ControlTouchDial_Read(control, tracker, static_cast<SlGamepadVirtual_Platform*>(device)->GetTouchPad(control->m_pad));
 	}
 	}
 	if (device->GetType() == SlInputDeviceType_Gamepad)

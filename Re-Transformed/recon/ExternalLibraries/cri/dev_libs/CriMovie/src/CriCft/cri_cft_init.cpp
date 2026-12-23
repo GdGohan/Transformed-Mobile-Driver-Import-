@@ -225,6 +225,7 @@ extern "C"
 		if (g_cft_Sse2 == -1)
 		{
 			g_cft_Sse2 = 0;
+#if defined(_M_IX86)
 			__try
 			{
 				__asm paddq xmm1, xmm2
@@ -234,6 +235,7 @@ extern "C"
 			{
 				g_cft_Sse2 = 0;
 			}
+#endif
 		}
 		return g_cft_Sse2;
 	}
@@ -243,6 +245,7 @@ extern "C"
 		if (g_cft_Sse == -1)
 		{
 			g_cft_Sse = 0;
+#if defined(_M_IX86)
 			__try
 			{
 				__asm orps xmm1, xmm2
@@ -252,6 +255,9 @@ extern "C"
 			{
 				g_cft_Sse = 0;
 			}
+#elif defined(__aarch64__) || defined(__arm64__)
+			g_cft_Sse = 1;  // the converter has a plain version of this one
+#endif
 		}
 		return g_cft_Sse;
 	}
@@ -261,6 +267,7 @@ extern "C"
 		if (g_cft_Mmx == -1)
 		{
 			g_cft_Mmx = 0;
+#if defined(_M_IX86)
 			__try
 			{
 				__asm emms
@@ -270,6 +277,7 @@ extern "C"
 			{
 				g_cft_Mmx = 0;
 			}
+#endif
 		}
 		return g_cft_Mmx;
 	}

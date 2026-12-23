@@ -1,7 +1,7 @@
 #pragma once
 // The game builds with Visual Studio 2026 (v145); the original was built with Visual C++ 2010 SP1 (_MSC_VER 1600).
 // What the two compilers and their runtimes do differently, kept so the code still builds with either.
-#if defined(_MSC_VER) && _MSC_VER >= 1900
+#if !defined(_MSC_VER) || _MSC_VER >= 1900
 #define SL_NOEXCEPT noexcept
 #define SL_MODERN_MSVC 1
 #else

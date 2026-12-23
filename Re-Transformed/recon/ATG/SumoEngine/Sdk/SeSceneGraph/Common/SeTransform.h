@@ -31,6 +31,11 @@ public:
 	SlSimdMath::SlMatrix4 m_matrix; // +0x80
 	unsigned int m_inheritTransforms; // +0xC0
 	unsigned int m_transformFlags; // +0xC4
+#if !defined(_MSC_VER)
+	// the padding up to the class's alignment: the files hold it, but outside Visual C++ a derived class's members
+	// would go in it
+	unsigned int m_tailPadding[2]; // +0xC8
+#endif
 };
 
 #include "SlCore/Common/SeWeakPtr.h"

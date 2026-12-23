@@ -6,7 +6,9 @@
 #include "SiffRelocation.h"
 #include <map>
 
+#if defined(_MSC_VER)
 template class std::_Tree<std::_Tmap_traits<unsigned int, KSiffChunkHandler*, std::less<unsigned int>, std::allocator<std::pair<const unsigned int, KSiffChunkHandler*> >, false> >;
+#endif
 template class std::map<unsigned int, KSiffChunkHandler*>;
 
 namespace

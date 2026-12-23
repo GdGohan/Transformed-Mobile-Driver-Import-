@@ -562,6 +562,9 @@ cMouseCursor::cMouseCursor()
 
 void cMouseCursor::Show()
 {
+#ifdef __ANDROID__
+	return;  // not in the original: a touch screen has no pointer
+#endif
 	if (m_shown == 0)
 	{
 		ToolSceneManager()->ShowScene(g_MouseCursorSceneHash);

@@ -12,12 +12,12 @@
 namespace SeSceneGraphCache_v2 { void Free(void* memory); }  // 0x0050C7D0
 
 // the sound engine's memory hooks: the global heap, 16-byte aligned
-void* SeAudio_WwiseManager_AudioAlloc(unsigned int size)
+void* SeAudio_WwiseManager_AudioAlloc(size_t size)
 {
 	return SlGlobalMalloc(size, 16, 0, 0);
 }
 
-void* SeAudio_WwiseManager_AudioVirtualAlloc(void*, unsigned int size, unsigned long, unsigned long)
+void* SeAudio_WwiseManager_AudioVirtualAlloc(void*, size_t size, unsigned long, unsigned long)
 {
 	return SlGlobalMalloc(size, 16, 0, 0);
 }

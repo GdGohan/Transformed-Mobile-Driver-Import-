@@ -31,6 +31,7 @@
 //   SART_KEYTAPS     nonzero, with SART_AUTOMENU: from 12 s on, short down / up arrow taps made at the keyboard's
 //                    read (SlKeyboard_Platform::ProcessKeys) and counted with the menu presses taken from them
 //                    (cFrontEndManager.cpp: cFrontEndManager_KeyTapsTaken; "keytaps <taps> <taken>" in SART_MENULOG)
+//   SART_INTROWAIT   seconds, with SART_AUTORACE or SART_AUTOMENU: the track intro stays that long (unset: 1)
 //   SART_RESPOT      "seconds,seconds,...": the first car is respotted 6 m back at those times after racing
 //                    starts (a jump under the interpolation's automatic snap distance, for the snap tests)
 //   SART_ALLSTAR     "seconds,seconds,...": the first car is given the all star power at those times after racing
@@ -123,6 +124,12 @@ namespace SartTestHooks
 	inline bool AutoTitle()
 	{
 		return AutoRace() || AutoMenu() != 0;
+	}
+
+	// SART_INTROWAIT: the seconds a test run stays on the track intro
+	inline float IntroWait()
+	{
+		return static_cast<float>(ReadEnv("SART_INTROWAIT", 1));
 	}
 
 	// SART_TITLEWAIT: the seconds a test run stays on the title screen (0: passed at once)

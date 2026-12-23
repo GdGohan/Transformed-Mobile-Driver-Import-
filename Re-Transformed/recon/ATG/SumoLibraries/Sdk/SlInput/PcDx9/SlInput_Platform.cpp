@@ -230,11 +230,24 @@ void SlInput_Platform::Init()
 	CreateMenuGamepads();
 }
 
+#ifdef __ANDROID__
+void PcControllerSetup_AttachPad(SlInputDevice* device);
+#endif
+
 // the devices enumerated again (the XInput numbering from 0)
 void SlInput_Platform::EnumerateDevices()
 {
 	g_SlInput_Platform_xinputCount = 0;
 	g_SlInput_Platform_directInput->EnumDevices(0, reinterpret_cast<LPDIENUMDEVICESCALLBACKA>(&EnumDevicesCallback), 0, 0);
+#ifdef __ANDROID__
+	for (unsigned int i = 0; i < SlInput::m_Device->size(); ++i)
+	{
+		if (strcmp((*SlInput::m_Device)[i]->GetClassName(), "SlGamepadXbox_Platform") == 0)
+		{
+			PcControllerSetup_AttachPad((*SlInput::m_Device)[i]);
+		}
+	}
+#endif
 }
 
 // the instance GUID's destructor: empty, out of line (~SlInputDevice calls it)

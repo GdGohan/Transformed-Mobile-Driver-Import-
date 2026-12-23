@@ -12,6 +12,9 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "GenHashTable_TextHashes.h"
 #include <stdio.h>
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#endif
 
 int g_HUDBattleLifeRows[3] = { 481, 482, 483 };  // 0x00A0FDB8  object rows of the three life icons
 
@@ -59,6 +62,14 @@ namespace HUD
 		m_position = position;
 		m_positionDirty = 0;
 		sprintf_s(m_positionText.m_pBuffer, m_positionText.m_uSize, "%d", position);
+#ifdef __ANDROID__
+		// not in the original: the iOS version's place is one text, "2ND" (HudOverlay.h)
+		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_BR_POS].m_hashes[m_viewColumn]))
+		{
+			const char* const suffix = ToolSceneManager()->GetTextString(HudOverlay::kTextScene, position == 1 ? HASH_POS_ST : (position == 2 ? HASH_POS_ND : (position == 3 ? HASH_POS_RD : HASH_POS_TH)));
+			sprintf_s(m_positionText.m_pBuffer, m_positionText.m_uSize, "%d%s", position, suffix != 0 ? suffix : "");
+		}
+#endif
 
 		const unsigned int brPos = g_HUDObjectNames[HUD::HUD_OBJ_BR_POS].m_hashes[m_viewColumn];
 		SceneManager* textScenes = ToolSceneManager();
@@ -120,7 +131,11 @@ namespace HUD
 		: HUDObject("GMArenaDroplet", index, HUD::HUD_OBJ_BATTLE_RACE,
 			HUDHash_ANIM_ON_START, HUDHash_ANIM_ON_END,
 			HUDHash_ANIM_ON_END, HUDHash_ANIM_ON_START),
+#ifdef __ANDROID__
+		m_positionText(16), m_lapText(16)  // (the iOS version's whole text)
+#else
 		m_positionText(4), m_lapText(16)
+#endif
 	{
 		InternalReset();
 	}

@@ -454,9 +454,22 @@ namespace
 			"sampler2D last : register(s4);\n"
 			"float4 Tone(float2 uv)\n"
 			"{\n"
+
 			"	float3 c = min(max(tex2D(scene, uv).rgb, 0), 65504);\n"
 			"	float4 b = tex2D(bloom, uv);\n"
 			"	c *= b.a;\n"
+			"#if QUICK\n"
+			"	// (the same sums: one division for the three, and in half precision what is left between 0 and 1)\n"
+			"	float3 over = c * (filmicA.x * c + grey.x) + grey.y;\n"
+			"	float3 under = c * (filmicA.x * c + filmicA.y) + grey.z;\n"
+			"	float two = under.x * under.y;\n"
+			"	c = over * float3(under.yx * under.z, two) / (two * under.z) - grey.w;\n"
+			"	c *= (1 - exposure.z) / (filmicB.z + 0.001);\n"
+			"	c += bloomScale.rgb * b.rgb;\n"
+			"	half3 h = exp2(log2((half3)min(abs(c), 99)) * (half)(1 / control.w));\n"
+			"	h = lerp(h, (half3)tex3D(grading, h).rgb, (half)gradingMul.w);\n"
+			"	return saturate(half4(h, sqrt(dot(h, half3(0.299, 0.587, 0.114)))));\n"
+			"#else\n"
 			"	c = (c * (filmicA.x * c + grey.x) + grey.y) / (c * (filmicA.x * c + filmicA.y) + grey.z) - grey.w;\n"
 			"	c /= filmicB.z + 0.001;\n"
 			"	c -= exposure.z * c;\n"
@@ -464,6 +477,7 @@ namespace
 			"	c = exp2(log2(abs(c)) / control.w);\n"
 			"	c = lerp(c, tex3D(grading, c).rgb, gradingMul.w);\n"
 			"	return saturate(float4(c, sqrt(dot(c, float3(0.299, 0.587, 0.114)))));\n"
+			"#endif\n"
 			"}\n"
 			"float4 Dither(float4 c, float2 pixel)\n"
 			"{\n"
@@ -492,10 +506,15 @@ namespace
 		}
 		if (g_SlComposite_programs[motionBlur] == 0)
 		{
-			const D3D_SHADER_MACRO macros[] = { { "MOTION_BLUR", "1" }, { 0, 0 } };
+#ifdef __ANDROID__
+			const char* const quick = getenv("SART_TONEQUICK") != 0 && getenv("SART_TONEQUICK")[0] == '0' ? "0" : "1";
+#else
+			const char* const quick = "0";
+#endif
+			const D3D_SHADER_MACRO macros[] = { { "QUICK", quick }, { motionBlur != 0 ? "MOTION_BLUR" : 0, "1" }, { 0, 0 } };
 			ID3DBlob* code = 0;
 			ID3DBlob* errors = 0;
-			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, motionBlur != 0 ? macros : 0, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
+			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, macros, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
 				device->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()), &g_SlComposite_programs[motionBlur]) != D3D_OK)
 			{
 				g_SlComposite_programs[motionBlur] = 0;
@@ -1728,6 +1747,13 @@ void SlSceneTonalBloomColourGradingTask::ApplyFXAA(SlRenderContext& context, con
 	{
 		renderTarget.m_colour[0].m_flags |= 1;
 	}
+#ifdef __ANDROID__
+	// not in the original: with the depth target of the head-up display drawn after it, so the two are one pass
+	if (m_target1B8.Get() != 0 && target.Get()->m_width == m_target1B8.Get()->m_width && target.Get()->m_height == m_target1B8.Get()->m_height)
+	{
+		renderTarget.m_depth = m_target1B8;
+	}
+#endif
 	SlRenderer::SetRenderTarget(context, renderTarget, 0, 0);
 	const SlViewport viewport = m_viewport;
 	SlRenderer::PushViewport(context, viewport);

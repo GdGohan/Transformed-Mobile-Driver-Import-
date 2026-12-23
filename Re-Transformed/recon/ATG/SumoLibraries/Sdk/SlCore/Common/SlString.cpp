@@ -827,6 +827,9 @@ template void SlStringT<char>::IntReserve(SlStringT<char>&, unsigned int);
 template void SlStringT<char>::IntAssign(SlStringT<char>&, const char*, unsigned int);
 template void SlStringT<char>::IntConcat(SlStringT<char>&, const char*, unsigned int);
 template void SlStringT<char>::IntDeleteAll(SlStringT<char>&);
+#if !defined(_MSC_VER)
+template void SlStringT<wchar_t>::IntDeleteAll(SlStringT<wchar_t>&);
+#endif
 template unsigned int SlStringT<char>::GetHash();
 template bool SlStringT<char>::Compare(const char*, int, int) const;
 template bool SlStringT<char>::CompareCaseInsensitive(const char*, int, int) const;

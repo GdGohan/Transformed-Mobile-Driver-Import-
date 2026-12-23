@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "SlSceneOnePass.h"
+#endif
 #include "SlMemory/Common/SlMemory.h"
 #include "SlSceneTaskList.h"
 #include "SlRender/Common/SlInterlocked.h"
@@ -26,6 +29,12 @@ void SlSceneTaskList::Process(SlRenderContext& context, SlSceneManager* manager)
 		SlSceneTask* const task = *it;
 		if (task->m_enabled != 0)
 		{
+#ifdef __ANDROID__
+			if (SlSceneOnePass_Handle(context, manager, task))
+			{
+				continue;
+			}
+#endif
 			task->Process(context, manager);
 		}
 	}

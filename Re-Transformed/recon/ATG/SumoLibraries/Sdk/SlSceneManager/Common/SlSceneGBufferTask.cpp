@@ -1,4 +1,5 @@
 #include "SlRender/Common/SlConstantBuffer.h"
+#include <d3d9.h>
 #include "SlSceneGBufferTask.h"
 #include "SlRender/Common/SlTexture.h"
 #include "SlModelWorkInstance.h"
@@ -130,6 +131,9 @@ void SlSceneGBufferTask::Process(SlRenderContext& context, SlSceneManager* manag
 	SlRenderTargetClear clear = m_clear;
 	clear.m_flags &= ~kClear_ColourMask;
 	SlRenderer_Platform::ClearRenderTarget(context, clear);
+#ifdef __ANDROID__
+	context.m_pDevice->Clear(0, 0, D3DCLEAR_TARGET, 0, 1.0f, 0);  // not in the original: else a phone's chip fetches the old pictures first
+#endif
 	ClearTargets(context, &clear.m_colour[0], m_clear.m_flags & 0xF);
 	SlRenderStateManager::PushState(context, m_renderState, 1);
 	SlSceneCamera* const view = m_sceneCamera.Get();

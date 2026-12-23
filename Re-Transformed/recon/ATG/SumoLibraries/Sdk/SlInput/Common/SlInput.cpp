@@ -201,6 +201,12 @@ void SlGamepadVirtual_SetKeyboardDefaults(SlGamepadVirtual_Platform* pad, SlInpu
 void SlGamepadVirtual_SetGamepadDefaults(SlGamepadVirtual_Platform* pad, SlInputDevice* device)
 {
 	pad->ClearMappings();
+	SlGamepadVirtual_AddGamepadDefaults(pad, device);
+}
+
+// (apart from the clearing: a port's player 1 has a pad beside the keys)
+void SlGamepadVirtual_AddGamepadDefaults(SlGamepadVirtual_Platform* pad, SlInputDevice* device)
+{
 	pad->MapButton(device, 0x0001, 0, 1, 0);
 	pad->MapButton(device, 0x0002, 1, 1, 0);
 	pad->MapButton(device, 0x0004, 2, 1, 0);

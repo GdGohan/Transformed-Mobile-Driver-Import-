@@ -2698,12 +2698,23 @@ void PauseMenu::TouchMenu_AreaPressed(unsigned int area)
 	Awaken();
 }
 
+#ifdef __ANDROID__
+extern "C" int h_CameBack();
+void GameManager_OnPlatformEvent(int event, void*, void*);
+#endif
 // acts on a platform pause request, opens the pause for a racer holding pause (or the audio debug
 // menu), runs the open menu and the class selection panel (left / right / confirm restarts the
 // event in the new class / back), plays the pause sound after a short delay and handles the audio
 // debug menu's requests
 void PauseHandler::Update()
 {
+#ifdef __ANDROID__
+	// not in the original: the app was away; as when Steam's overlay opens
+	if (h_CameBack() != 0)
+	{
+		GameManager_OnPlatformEvent(6, 0, 0);
+	}
+#endif
 	PauseHandler_PauseTest();  // not in the original: a test run's pause key (SART_PAUSETEST)
 	if (m_requestPending != 0)
 	{

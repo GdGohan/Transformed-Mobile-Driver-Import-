@@ -36,6 +36,7 @@
 #include "SlRender/PcDx9/SlRenderer_Platform.h"
 #include "SlRender/Common/SlDisplay.h"
 #include "SlRender/Common/SlRenderStateManager.h"
+#include "SlAudio_Wwise/Common/SlAudio_Wwise.h"
 #include <new>
 #include <stdio.h>
 #include <string.h>
@@ -58,9 +59,24 @@ SlSceneRef<SlScenePostObject> g_MoviePlayer2_PostObject;  // 0x00EC2038 its one 
 // set by the first CRI error (the render-side shutdown and update then leave the player alone)
 bool g_MoviePlayer2_CriFailed;  // 0x00E9A95E
 
+#ifdef __ANDROID__
+// The PC's movie decoder is x86 code; the port has one of its own (the host's movie.h), started, asked for the picture that is
+// due and stopped here. A movie whose file is not there is a second of black: the callers wait for a movie to run before
+// they wait for it to end.
+extern "C" int h_MovieOpen(const char* name, int loop, int heard);
+extern "C" void h_MovieStop();
+extern "C" int h_MovieState(int* width, int* height);
+extern "C" int h_MovieDue();
+extern "C" int h_MoviePicture(unsigned char* to, int pitch);
+#endif
+
 // the stop task: the render thread stops the movie player, if there is one
 void MoviePlayer2::StopMovie(SlRenderContext&, void*)
 {
+#ifdef __ANDROID__
+	h_MovieStop();
+	return;
+#endif
 	if (g_MoviePlayer2_Player)
 	{
 		g_MoviePlayer2_Player->Stop(CriMv::ErrorContainer);
@@ -76,9 +92,101 @@ void MoviePlayer2_OnCriError(const char*, unsigned int, unsigned int, void*)
 	}
 }
 
+#ifdef __ANDROID__
+static LARGE_INTEGER s_blankMovieEnd;
+static bool s_movieHeard;
+
+static void MoviePlayer2_StartHostMovie(const PlayMovieRequest* request)
+{
+	if (h_MovieOpen(request->m_name, request->m_loop, s_movieHeard && !SlAudio_Wwise::ms_DisableAudio) != 0)
+	{
+		return;
+	}
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&s_blankMovieEnd);
+	s_blankMovieEnd.QuadPart += frequency.QuadPart;
+	MoviePlayer2::ms_bRunning = true;
+	MoviePlayer2::ms_bStopped = false;
+}
+
+static void MoviePlayer2_UpdateHostMovie(SlRenderContext& context)
+{
+	int width = 0;
+	int height = 0;
+	const int state = h_MovieState(&width, &height);
+	if (state == 0)
+	{
+		LARGE_INTEGER now;
+		QueryPerformanceCounter(&now);
+		if (MoviePlayer2::ms_bRunning && now.QuadPart >= s_blankMovieEnd.QuadPart)
+		{
+			MoviePlayer2::ms_bRunning = false;
+			MoviePlayer2::ms_bStopped = true;
+		}
+		return;
+	}
+	if (state == 3)
+	{
+		h_MovieStop();
+		if (g_MoviePlayer2_PostTask.Get() != 0)
+		{
+			g_MoviePlayer2_PostTask->m_enabled = 0;
+		}
+		s_blankMovieEnd.QuadPart = 0;
+		MoviePlayer2::ms_bStopped = true;
+		MoviePlayer2::ms_bRunning = false;
+		return;
+	}
+	if (state != 2 || context.m_deviceLost != 0)
+	{
+		return;
+	}
+	MoviePlayer2::ms_bRunning = true;
+	if (g_MoviePlayer2_FrameTextures[0] == SlResPtr<SlTexture>())
+	{
+		SlTextureCreationParams params;
+		params.m_format = 1;
+		params.m_compressed = 0;
+		params.m_width = width;
+		params.m_height = height;
+		params.m_depth = 1;
+		params.m_arraySize = 1;
+		params.m_cubeMap = 0;
+		params.m_renderTarget = 0;
+		g_MoviePlayer2_FrameTextures[0] = SlTexture_Create();
+		g_MoviePlayer2_FrameTextures[0]->Create(context, params);
+		g_MoviePlayer2_FrameTextures[1] = SlTexture_Create();
+		g_MoviePlayer2_FrameTextures[1]->Create(context, params);
+	}
+	if (h_MovieDue() == 0 || g_MoviePlayer2_Material.Get() == 0)
+	{
+		return;
+	}
+	SlTextureLock lock;
+	const SlResPtr<SlTexture>& texture = g_MoviePlayer2_FrameTextures[g_MoviePlayer2_FrameIndex];
+	texture->m_platform.Lock(context, &lock, 0, 0, 2);
+	if (lock.m_pBits != 0)
+	{
+		h_MoviePicture(reinterpret_cast<unsigned char*>(lock.m_pBits), lock.m_pitch);
+	}
+	texture->m_platform.Unlock(context, &lock, 0, 0);
+	if (g_MoviePlayer2_Material->m_samplers[0] != 0)
+	{
+		g_MoviePlayer2_Material->m_samplers[0]->SetTexture(context, texture);
+	}
+	g_MoviePlayer2_FrameIndex ^= 1;
+	g_MoviePlayer2_PostTask->m_enabled = 1;
+}
+#endif
+
 // the play request's file opened and started
 void MoviePlayer2::PlayMovie(SlRenderContext& context, void* data)
 {
+#ifdef __ANDROID__
+	MoviePlayer2_StartHostMovie(static_cast<const PlayMovieRequest*>(data));
+	return;
+#endif
 	const PlayMovieRequest* const request = static_cast<const PlayMovieRequest*>(data);
 	const int loop = request->m_loop;
 	char path[256];
@@ -133,6 +241,7 @@ public:
 void MoviePlayer2::Initialise(SlRenderContext& context, void* data)
 {
 	const bool sound = data != 0;
+#ifndef __ANDROID__
 	criErr_SetCallback(&MoviePlayer2_OnCriError);
 	g_MoviePlayer2_HeapMemory = new(4) unsigned char[0xA00000];
 	criheap_initialize();
@@ -153,6 +262,9 @@ void MoviePlayer2::Initialise(SlRenderContext& context, void* data)
 		g_MoviePlayer2_Sound = criSmpMvSoundPc_Create();
 	}
 	g_MoviePlayer2_Player = crimveasy_Create(g_criSmpMv_Heap, g_MoviePlayer2_Reader, g_MoviePlayer2_Timer, g_MoviePlayer2_Sound, CriMv::ErrorContainer);
+#else
+	s_movieHeard = sound;
+#endif
 	SlResPtr<SlMaterial2> material = SlResourceDatabase::FindResourceByHash<SlMaterial2>(SlStringIdHash<15>::Calc("movie.material",
 		kFnvOffsetBasis), SlStringIdHash<12>::Calc("SlMaterial2", kFnvOffsetBasis) >> 4, 1);
 	if (material.Get() == 0)
@@ -211,6 +323,9 @@ void MoviePlayer2::Shutdown(SlRenderContext& context, void*)
 		g_MoviePlayer2_PostTask = SlSceneRef<SlScenePostTask>();
 	}
 	g_MoviePlayer2_PostObject = SlSceneRef<SlScenePostObject>();
+#ifdef __ANDROID__
+	h_MovieStop();
+#endif
 	if (g_MoviePlayer2_Player != 0)
 	{
 		g_MoviePlayer2_Player->Stop(CriMv::ErrorContainer);
@@ -246,6 +361,7 @@ void MoviePlayer2::Shutdown(SlRenderContext& context, void*)
 	g_MoviePlayer2_FrameTextures[0] = SlResPtr<SlTexture>();
 	g_MoviePlayer2_FrameTextures[1] = SlResPtr<SlTexture>();
 	g_MoviePlayer2_Material = SlResPtr<SlMaterial2>();
+#ifndef __ANDROID__
 	criSmpMvSound_FinalizeDevice();
 	CriMv::Finalize(CriMv::ErrorContainer);
 	if (g_criSmpMv_Heap != 0)
@@ -254,6 +370,7 @@ void MoviePlayer2::Shutdown(SlRenderContext& context, void*)
 		g_criSmpMv_Heap = 0;
 	}
 	criheap_finalize();
+#endif
 	if (g_MoviePlayer2_HeapMemory != 0)
 	{
 		delete[] g_MoviePlayer2_HeapMemory;
@@ -299,6 +416,10 @@ void MoviePlayer2_CountFrame(const CriMvPlayerFrameInfo& frame)
 // and when it has ended the task goes off
 void MoviePlayer2::Update(SlRenderContext& context, void*)
 {
+#ifdef __ANDROID__
+	MoviePlayer2_UpdateHostMovie(context);
+	return;
+#endif
 	if (g_MoviePlayer2_Player != 0 && !g_MoviePlayer2_CriFailed && context.m_deviceLost == 0)
 	{
 		g_MoviePlayer2_Player->SyncMasterTimer(CriMv::ErrorContainer);

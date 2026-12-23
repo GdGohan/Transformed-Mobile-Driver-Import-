@@ -38,6 +38,13 @@
 #include "SlMaths/Common/SlMathsConstants.h"
 #include "Libraries/Race/Source/VehicleAudioTweaks.h"
 #include "SlInput/Common/SlGamepadVirtual_Platform.h"
+#ifdef __ANDROID__
+#include "SlInput/Common/SlTouchPad.h"
+#include "Libraries/Race/Source/TouchSwipe.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
+
+const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model);  // ControlScheme.cpp
+#endif
 #include <math.h>
 #include <string.h>
 
@@ -653,6 +660,29 @@ void BehaviourHuman::UpdateWeaponControls(const ControlScheme* scheme, SlInputDe
 			(scheme->GetInputAmount(eControlFunction_StuntUp, pad, eControlButtonType_Down, 0) > 0.5f) ||
 			(scheme->GetInputAmount(eControlFunction_StuntUp, pad, eControlButtonType_Released, 0) > 0.5f);
 	}
+#ifdef __ANDROID__
+	// Not in the original: with touch controls the item button takes a tap or a swipe (TouchSwipe) in place of the
+	// button's own press, and the swipe, not the steering stick, picks the way the item goes.
+	if (m_pRacer->IsUsingTouchControls() != 0 && pad->GetType() == SlInputDeviceType_Gamepad &&
+		static_cast<SlGamepad*>(pad)->m_touchConnected > 0 && static_cast<SlGamepad*>(pad)->m_pTouchPads[0] != 0)
+	{
+		static TouchSwipe s_swipe;  // touch controls are for one local player only
+		const SlTouch* const touch = ControlTouch_FindOnModel(static_cast<SlGamepad*>(pad)->m_pTouchPads[0], 545);
+		const SiffScreenFit::Fit fit = SiffScreenFit::Current();
+		// the updates of one drawn frame all see the same touch: the first of them brings the whole frame's time
+		static unsigned int s_frame = 0;
+		const SeClockManager* const clock = SeClockManager::ms_pSE_RTTI_SINGLETON;
+		const float frameTime = s_frame != clock->m_updateTicks ? clock->m_measuredFrameTime : 0.0f;
+		s_frame = clock->m_updateTicks;
+		s_swipe.Update(touch != 0, touch != 0 ? (touch->m_x - touch->m_startX) / fit.m_x.m_share : 0.0f,
+			touch != 0 ? (touch->m_y - touch->m_startY) / fit.m_y.m_share : 0.0f, frameTime);
+		fireA = s_swipe.m_pressed;
+		fireB = s_swipe.m_held;
+		fireC = s_swipe.m_released;
+		stuntUp = s_swipe.m_direction == TouchSwipe::kDirection_Up;
+		stuntDown = s_swipe.m_direction == TouchSwipe::kDirection_Down;
+	}
+#endif
 	const bool share = scheme->GetInputAmount(eControlFunction_Share, pad, eControlButtonType_Pressed, 0) > 0.5f;
 	if (scheme->GetInputAmount(eControlFunction_LookBack, pad, eControlButtonType_Down, 0) > 0.5f)
 	{

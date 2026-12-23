@@ -45,7 +45,9 @@
 
 typedef std::vector<SlStringT<char> > SlStringVectorT;
 
+#if defined(_MSC_VER)
 template class std::_Tree<std::_Tset_traits<SlFileHandle*, std::less<SlFileHandle*>, std::allocator<SlFileHandle*>, false> >;
+#endif
 template class std::set<SlFileHandle*>;
 template class std::vector<SlStringT<char> >;   // _Tidy
 

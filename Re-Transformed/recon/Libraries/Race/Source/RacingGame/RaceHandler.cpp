@@ -1655,7 +1655,7 @@ void RaceHandler::InitGridPosition(Racer* racer, int slot, int maxStarts, int co
 
 void RaceHandler::SetInitialRaceState(int numRacers, int numLaps, float timeLimit)
 {
-	m_iNumLaps = g_GameConfig.m_debugOneLapRace != 0 ? 1 : numLaps;
+	m_iNumLaps = g_GameConfig.m_debugOneLapRace != 0 || getenv("SART_ONELAP") != 0 ? 1 : numLaps;  // (the variable: not in the original, a test)
 	m_fTimeLimit = timeLimit;
 	m_iNumActiveRacers = numRacers;
 	m_RaceTime.m_fEndTime = timeLimit;
@@ -2405,6 +2405,69 @@ void RaceHandler::ChangeNumberOfRacers(int count)
 	}
 }
 
+// the parts of a racer's HUD for its way of control (Setup; the port also when the player changes it on the way)
+static int s_shownControl[4];
+
+static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* instance)
+{
+	s_shownControl[racer->m_view & 3] = racer->m_pUser->m_controlOptions.GetActiveAltControl();
+	// the control layout flags of the racer's HUD
+	HUD::MsgParam layout(0x70000);
+	HUD::MsgParam altLayout(0);
+	if (racer->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Touch)
+	{
+		altLayout.m_int = 0x30000;
+		layout.m_int = 0x50000;
+	}
+	else if (racer->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Tilt)
+	{
+		altLayout.m_int = 0x50000;
+		layout.m_int = 0x30000;
+	}
+	::User* const user = racer->m_pUser;
+	if (user->m_controlOptions.m_advanced == 0)
+	{
+		layout.m_int |= 0x80000;
+	}
+	else if (user->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
+	{
+		altLayout.m_int |= 0x80000;
+	}
+	instance->HandleMessage(HUD::HUD_MSG_DISABLE_ELEMENTS, &layout, 1);
+	instance->HandleMessage(HUD::HUD_MSG_HIDE_ELEMENTS, &layout, 1);
+	instance->HandleMessage(HUD::HUD_MSG_ENABLE_ELEMENTS, &altLayout, 1);
+	instance->HandleMessage(HUD::HUD_MSG_SHOW_ELEMENTS, &altLayout, 1);
+}
+
+#ifdef __ANDROID__
+namespace HUD { void TabletObject_LeaveTouchLayout(unsigned int view); }
+extern "C" void h_Racing();  // (the app's phone test measures from here on)
+
+// not in the original: from touch to a game pad and back, as the player takes them
+static void RaceHandler_FollowControl()
+{
+	HUD::HUDManager* const hud = RaceHandler::m_pWorld != 0 ? RaceHandler::m_pWorld->m_pHUDManager : 0;
+	if (hud == 0 || RaceHandler::GetNumLocalHumanRacers() != 1)
+	{
+		return;
+	}
+	for (int i = 0; i < RaceHandler::m_iNumActiveRacers; ++i)
+	{
+		Racer* const racer = RaceHandler::GetCar(i);
+		if (racer == 0 || racer->m_pUser == 0 || racer->m_view > 3 || hud->m_instances[racer->m_view] == 0 ||
+			s_shownControl[racer->m_view] == racer->m_pUser->m_controlOptions.GetActiveAltControl())
+		{
+			continue;
+		}
+		RaceHandler_SetControlElements(racer, hud->m_instances[racer->m_view]);
+		if (s_shownControl[racer->m_view] == UserControlOptions::kAltControl_Pad)
+		{
+			HUD::TabletObject_LeaveTouchLayout(racer->m_view);
+		}
+	}
+}
+#endif
+
 // In the race (eRaceSituation_Racing) the profile's play time grows and a pause asked for before the race was
 // ready starts for the master player's racer; once set up (kSetupState_Ready) the world and the game modes update; then
 // the race state machine (of the handler), the director, the navigation, a pending setup refresh of every
@@ -2412,6 +2475,13 @@ void RaceHandler::ChangeNumberOfRacers(int count)
 // track preview camera toggle (the A button on pad channel 10) and the ticker messages.
 void RaceHandler::Update(float fastDt)
 {
+#ifdef __ANDROID__
+	if (m_eRaceSituation == eRaceSituation_Racing)
+	{
+		h_Racing();
+		RaceHandler_FollowControl();
+	}
+#endif
 	// Not in the original: at every tick (GameManager::OnUpdate; SeTickRate.h, the whole update at the tick rate),
 	// fastDt the tick's. The world's update runs at each (World::Update holds its parts still the 60 Hz tick's),
 	// and so does the rest of the race (SeTickRate::kPart_Race): the play time, the game types, the state machine (its
@@ -3681,32 +3751,7 @@ int RaceHandler::SetupGameWorld_Internal(bool immediately)
 				{
 					continue;
 				}
-				// the control layout flags of the racer's HUD
-				HUD::MsgParam layout(0x70000);
-				HUD::MsgParam altLayout(0);
-				if (racer->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Touch)
-				{
-					altLayout.m_int = 0x30000;
-					layout.m_int = 0x50000;
-				}
-				else if (racer->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Tilt)
-				{
-					altLayout.m_int = 0x50000;
-					layout.m_int = 0x30000;
-				}
-				::User* const user = racer->m_pUser;
-				if (user->m_controlOptions.m_advanced == 0)
-				{
-					layout.m_int |= 0x80000;
-				}
-				else if (user->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
-				{
-					altLayout.m_int |= 0x80000;
-				}
-				instance->HandleMessage(HUD::HUD_MSG_DISABLE_ELEMENTS, &layout, 1);
-				instance->HandleMessage(HUD::HUD_MSG_HIDE_ELEMENTS, &layout, 1);
-				instance->HandleMessage(HUD::HUD_MSG_ENABLE_ELEMENTS, &altLayout, 1);
-				instance->HandleMessage(HUD::HUD_MSG_SHOW_ELEMENTS, &altLayout, 1);
+				RaceHandler_SetControlElements(racer, instance);
 			}
 			m_pGameType->SetupGameModeUI(immediately);
 			if (!immediately)

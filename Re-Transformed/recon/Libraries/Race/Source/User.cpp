@@ -27,6 +27,8 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "SlInput/Common/SlInput.h"
 #include "SlInput/PcDx9/SlInput_Platform.h"
+#include "SlInput/Common/SlGamepadVirtual_Platform.h"
+#include "SlInput/Common/SlGamepadTouchTilt_Platform.h"
 #include "RaceNetworkManager.h"
 #include "VehicleAudioTweaks.h"
 #include <stdio.h>
@@ -401,6 +403,29 @@ void User::UpdateTutorials()
 
 int UserControlOptions::GetActiveAltControl()
 {
+#ifdef __ANDROID__
+	// Not in the original (there it is an option): the control player 1 used last, the touch screen until a game pad is
+	// used. The option can still ask for tilt; with more players on the screen each has a pad.
+	if (RaceHandler::m_pWorld != 0 && RaceHandler::GetNumLocalHumanRacers() > 1)
+	{
+		return kAltControl_Pad;
+	}
+	const SlInputDevice* const first = g_pInputDevices != 0 && g_pInputDevices->size() != 0 ? (*g_pInputDevices)[0] : 0;
+	const SlGamepadVirtual_Platform* const pad = static_cast<const SlGamepadVirtual_Platform*>(first);
+	if (pad != 0 && pad->m_lastUsedIsTouch == 0 && pad->m_pLastUsed != 0 && pad->m_pLastUsed != g_pTouchScreenDevice &&
+		pad->m_pLastUsed->GetType() == SlInputDeviceType_Gamepad && pad->m_pLastUsed->m_present != 0)
+	{
+		return kAltControl_Pad;
+	}
+	if (m_altControl == kAltControl_Tilt && IsTiltSensorAvailable())
+	{
+		return kAltControl_Tilt;
+	}
+	if (IsTouchScreenAvailable())
+	{
+		return kAltControl_Touch;
+	}
+#endif
 	int control = m_altControl;
 	if (RaceHandler::m_pWorld != 0 && RaceHandler::GetNumLocalHumanRacers() != 1)
 	{

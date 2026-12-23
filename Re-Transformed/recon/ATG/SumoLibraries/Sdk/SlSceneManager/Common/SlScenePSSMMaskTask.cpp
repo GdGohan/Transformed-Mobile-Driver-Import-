@@ -94,6 +94,26 @@ namespace
 			"float Shadow(float4 position, float bias, float4 m[3], float4 f[2])\n"
 			"{\n"
 			"	float z = dot(m[2], position) - bias;\n"
+			"#ifdef FOUR\n"  // (the same texels and weights as below, four read at once: FETCH4 gives those a half texel around, right top, left bottom, right bottom, left top)
+			"	float2 where = float2(dot(m[0], position), dot(m[1], position)) * f[0].xy;\n"
+			"	float2 corner = floor(where) + 0.5 - 2;\n"
+			"	float3 across = corner.x + float3(0, 2, 4) - where.x;\n"
+			"	float3 down = corner.y + float3(0, 2, 4) - where.y;\n"
+			"	float3 left = saturate(1 - across * across * f[1].x);\n"
+			"	float3 top = saturate(1 - down * down * f[1].x);\n"
+			"	across += 1;\n"
+			"	down += 1;\n"
+			"	float3 right = saturate(1 - across * across * f[1].x);\n"
+			"	float3 bottom = saturate(1 - down * down * f[1].x);\n"
+			"	right.z = 0;\n"
+			"	bottom.z = 0;\n"
+			"	float lit = 0;\n"
+			"	[unroll] for (int row = 0; row < 3; ++row)\n"
+			"		[unroll] for (int column = 0; column < 3; ++column)\n"
+			"			lit += dot(tex2D(shadowMap, (corner + float2(column, row) * 2) * f[0].zw) >= z,\n"
+			"				float4(right[column] * top[row], left[column] * bottom[row], right[column] * bottom[row], left[column] * top[row]));\n"
+			"	return lit / ((dot(left, 1) + dot(right, 1)) * (dot(top, 1) + dot(bottom, 1)));\n"
+			"#else\n"
 			"	float2 at = float2(dot(m[0], position), dot(m[1], position)) * f[0].xy;\n"
 			"	float4 x0 = floor(at.x) + 0.5 - (POINTS / 2) + float4(0, 1, 2, 3);\n"
 			"	float4 w0 = x0 - at.x;\n"
@@ -127,6 +147,7 @@ namespace
 			"		total += weight;\n"
 			"	}\n"
 			"	return sum / (total * (dot(w0, 1) + dot(w1, 1)));\n"
+			"#endif\n"
 			"}\n"
 			"float4 main(float3 v0 : TEXCOORD0, float3 v1 : TEXCOORD1) : COLOR0\n"
 			"{\n"
@@ -154,7 +175,11 @@ namespace
 		if (program == 0)
 		{
 			const char* const digits[] = { "0", "1", "2" };
-			const D3D_SHADER_MACRO macros[] = { { "KIND", digits[kind] }, { "PACKED", digits[packed] }, { "POINTS", wide != 0 ? "7" : "5" }, { 0, 0 } };
+			const D3D_SHADER_MACRO macros[] = { { "KIND", digits[kind] }, { "PACKED", digits[packed] }, { "POINTS", wide != 0 ? "7" : "5" },
+#ifdef __ANDROID__
+				{ packed == 0 && wide == 0 ? "FOUR" : 0, "1" },
+#endif
+				{ 0, 0 } };
 			ID3DBlob* code = 0;
 			ID3DBlob* errors = 0;
 			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, macros, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
@@ -219,6 +244,23 @@ namespace
 		}
 		context.m_pDevice->SetPixelShaderConstantF(9, constants, filters * 2);
 		context.m_pDevice->SetPixelShader(program);
+#ifdef __ANDROID__
+		if (!packed && wide == 0)
+		{
+			context.m_pDevice->SetSamplerState(2, D3DSAMP_MIPMAPLODBIAS, MAKEFOURCC('G', 'E', 'T', '4'));
+		}
+#endif
+	}
+
+	// after the draw: the shadow map read a texel at a time again
+	void SlShadowSmooth_Done(SlRenderContext& context)
+	{
+#ifdef __ANDROID__
+		context.m_pDevice->SetSamplerState(2, D3DSAMP_MIPMAPLODBIAS, MAKEFOURCC('G', 'E', 'T', '1'));
+		context.m_pDevice->SetSamplerState(2, D3DSAMP_MIPMAPLODBIAS, 0);
+#else
+		(void)context;
+#endif
 	}
 }
 
@@ -547,6 +589,7 @@ void SlScenePSSMMaskTask::RenderSplits(SlRenderContext& context)
 		material->Set(context, m_altDepth.Get() != 0 ? first * 2 + 17 : first * 2 + 2, 0);
 		SlShadowSmooth_Set(context, kSmooth_Split, m_altDepth.Get() != 0, shadowMap, &scales[i]);
 		m_hemiSphere->Draw(context);
+		SlShadowSmooth_Done(context);
 		material->Unset(context);
 		SlRenderStateManager::PopState(context, 1);
 		// the faded band: the sphere marked, its faded part taken away, then the band drawn
@@ -710,6 +753,7 @@ void SlScenePSSMMaskTask::RenderSplits(SlRenderContext& context)
 			material->Set(context, m_altDepth.Get() != 0 ? first + 20 : first + 5, 0);
 			SlShadowSmooth_Set(context, kSmooth_Blend, m_altDepth.Get() != 0, shadowMap, &scales[i]);
 			m_hemiSphere->Draw(context);
+			SlShadowSmooth_Done(context);
 			material->Unset(context);
 			SlRenderStateManager::PopState(context, 1);
 		}
@@ -865,6 +909,7 @@ void SlScenePSSMMaskTask::RenderSplits(SlRenderContext& context)
 			material->Set(context, pass, 0);
 			SlShadowSmooth_Set(context, shadowTask->m_useWorldSphere[i] != 0 ? kSmooth_Split : kSmooth_Fade, m_altDepth.Get() != 0, shadowMap, &scales[i]);
 			m_hemiSphere->Draw(context);
+			SlShadowSmooth_Done(context);
 			material->Unset(context);
 			SlRenderStateManager::PopState(context, 1);
 		}

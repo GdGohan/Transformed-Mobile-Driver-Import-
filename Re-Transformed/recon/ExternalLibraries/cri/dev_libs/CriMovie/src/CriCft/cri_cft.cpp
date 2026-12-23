@@ -528,6 +528,7 @@ extern "C"
 		int redStep = planes->m_pitch[2];
 		int blueStep = planes->m_pitch[1];
 		int outStep = stride;
+#if defined(_M_IX86)
 		__asm
 		{
 			mov edx, 0xff
@@ -841,6 +842,37 @@ L2:
 			jne L1
 			emms
 		}
+#else
+		// (the original is assembler: 8 chroma samples, two rows of 16 pixels, at a time)
+		do
+		{
+			for (int x = 0; x < halfWidth; x += 8)
+			{
+				for (int i = x; i < x + 8; ++i)
+				{
+					const short* const cb = reinterpret_cast<const short*>(&yccTable->m_blue[blue[i]]);
+					const short* const cr = reinterpret_cast<const short*>(&yccTable->m_red[red[i]]);
+					const unsigned char lumas[4] = { luma0[i * 2], luma0[i * 2 + 1], luma1[i * 2], luma1[i * 2 + 1] };
+					unsigned char* const pixels[4] = { out0 + i * 8, out0 + i * 8 + 4, out1 + i * 8, out1 + i * 8 + 4 };
+					for (int p = 0; p < 4; ++p)
+					{
+						const short* const y = reinterpret_cast<const short*>(&yccTable->m_luma[lumas[p]]);
+						for (int c = 0; c < 4; ++c)
+						{
+							const int value = static_cast<short>(y[c] + cb[c] + cr[c]) >> 6;
+							pixels[p][c] = static_cast<unsigned char>(value < 0 ? 0 : value > 255 ? 255 : value);
+						}
+					}
+				}
+			}
+			luma0 += lumaStep;
+			luma1 += lumaStep;
+			red += redStep;
+			blue += blueStep;
+			out0 += outStep;
+			out1 += outStep;
+		} while (--rows != 0);
+#endif
 	}
 
 	void cft_mmx_Ycc420plnToArgb8888UserTable(const CriCftYccPlanes* planes, const CriMvPlane* image, const CriCftTable* table, int pitch, int stride)
@@ -859,6 +891,7 @@ L2:
 		int redStep = planes->m_pitch[2];
 		int blueStep = planes->m_pitch[1];
 		int outStep = stride;
+#if defined(_M_IX86)
 		__asm
 		{
 			mov edx, 0xff
@@ -1232,6 +1265,37 @@ L2:
 			jne L1
 			emms
 		}
+#else
+		// (the original is assembler: 8 chroma samples, two rows of 16 pixels, at a time)
+		do
+		{
+			for (int x = 0; x < halfWidth; x += 8)
+			{
+				for (int i = x; i < x + 8; ++i)
+				{
+					const short* const cb = reinterpret_cast<const short*>(&yccTable->m_blue[blue[i]]);
+					const short* const cr = reinterpret_cast<const short*>(&yccTable->m_red[red[i]]);
+					const unsigned char lumas[4] = { luma0[i * 2], luma0[i * 2 + 1], luma1[i * 2], luma1[i * 2 + 1] };
+					unsigned char* const pixels[4] = { out0 + i * 8, out0 + i * 8 + 4, out1 + i * 8, out1 + i * 8 + 4 };
+					for (int p = 0; p < 4; ++p)
+					{
+						const short* const y = reinterpret_cast<const short*>(&yccTable->m_luma[lumas[p]]);
+						for (int c = 0; c < 4; ++c)
+						{
+							const int value = static_cast<short>(y[c] + cb[c] + cr[c]) >> 6;
+							pixels[p][c] = static_cast<unsigned char>(value < 0 ? 0 : value > 255 ? 255 : value);
+						}
+					}
+				}
+			}
+			luma0 += lumaStep;
+			luma1 += lumaStep;
+			red += redStep;
+			blue += blueStep;
+			out0 += outStep;
+			out1 += outStep;
+		} while (--rows != 0);
+#endif
 	}
 
 	// the converter the processor supports

@@ -1,3 +1,4 @@
+#include <math.h>
 #include "SeWindow_Tasks_Create.h"
 #include "SlRender/Common/SlRenderer.h"
 #include "SlSceneManager/Common/SlSceneCopyRenderTargetTask.h"
@@ -303,12 +304,30 @@ unsigned int SeWindowNode::GetSceneScale(SlRenderContext& context, const SlResPt
 	return target.Get() == g_SlDefaultColourTarget.Get() ? SlAntiAliasing::GetSceneScale(context, target->m_width, target->m_height) : 1;
 }
 
+#ifdef __ANDROID__
+// Not in the original: the host picks how large the scene is drawn, for a window on the screen, through the game's own target scale
+extern "C" int h_SceneScale();
+void SeWindowNode::PhoneSceneScale(const SlResPtr<SlTexture>& target)
+{
+	const int percent = target.Get() == g_SlDefaultColourTarget.Get() ? h_SceneScale() : 100;
+	m_settings.m_scaleTargets = percent != 100;
+	// (whole fours of pixels, a little over so that nothing is lost in the rounding: the half and quarter size steps then fit)
+	const float width = target->m_width * (m_rect.m_width / g_MouseRangeX);
+	const float height = target->m_height * (m_rect.m_height / g_MouseRangeY);
+	m_settings.m_targetScaleX = percent == 100 || width < 8.0f ? 1.0f : (floorf(width * percent / 400.0f + 0.5f) * 4.0f + 0.25f) / width;
+	m_settings.m_targetScaleY = percent == 100 || height < 8.0f ? 1.0f : (floorf(height * percent / 400.0f + 0.5f) * 4.0f + 0.25f) / height;
+}
+#endif
+
 void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 {
 	void* const memory = g_SlSceneAllocator.m_pAllocLow(sizeof(SlSceneTaskList), 16);
 	m_pTaskList = new (memory) SlSceneTaskList(50);
 
 	const SlResPtr<SlTexture> target = GetTargetTexture(context);
+#ifdef __ANDROID__
+	PhoneSceneScale(target);
+#endif
 	float scaleX = static_cast<float>(target->m_width) / g_MouseRangeX;
 	float scaleY = static_cast<float>(target->m_height) / g_MouseRangeY;
 	if (m_settings.m_scaleTargets != 0)
@@ -393,7 +412,11 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 	else
 	{
 		shadowSize = 512;
+#ifdef __ANDROID__
+		cascades = 3;  // not the original's 2: the light in one pass goes with three (SlSceneOnePass.cpp)
+#else
 		cascades = 2;
+#endif
 	}
 	if (m_settings.m_hasShadowQuality != 0)
 	{
@@ -466,6 +489,9 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 
 	m_copyToColourTask = SeWindow_CreateCopyRenderTargetTask();
 	m_copyToColourTask->Init(context, copy, colour);
+#ifdef __ANDROID__
+	m_copyToColourTask->m_renderTarget.m_depth = depth;  // not in the original: as the water after it, so the two are one pass
+#endif
 	m_pTaskList->Add(SlSceneRef<SlSceneTask>(m_copyToColourTask));
 
 	m_screenLastTask = SeWindow_CreateForwardRenderTask();

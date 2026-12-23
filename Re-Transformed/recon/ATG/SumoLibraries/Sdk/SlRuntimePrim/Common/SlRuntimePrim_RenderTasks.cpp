@@ -59,16 +59,28 @@ void SlRuntimePrimStreamPair::Lock(SlRenderContext& context)
 	}
 }
 
+#ifdef __ANDROID__
+// The game writes to a copy of a locked buffer there: only this much of it has to go to the real one (the buffers are
+// 24, 16 and 4 MB, nearly empty in most frames).
+extern "C" void h_BufferUsed(void* buffer, unsigned int bytes);
+#endif
+
 void SlRuntimePrimStreamPair::Unlock(SlRenderContext& context)
 {
 	if (m_locked != 0)
 	{
 		if (m_pIndices != 0)
 		{
+#ifdef __ANDROID__
+			h_BufferUsed(m_indexStream->m_platform.m_pIndexBuffer, m_indexCount * m_indexStream->m_indexSize);
+#endif
 			m_indexStream->m_platform.Unlock(context);
 		}
 		if (m_pVertices != 0)
 		{
+#ifdef __ANDROID__
+			h_BufferUsed(m_vertexStream->m_platform.m_pVertexBuffer, m_vertexCount * m_vertexStream->m_stride);
+#endif
 			m_vertexStream->m_platform.Unlock(context);
 		}
 		Forget();

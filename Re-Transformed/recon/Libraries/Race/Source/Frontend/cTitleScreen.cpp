@@ -416,6 +416,7 @@ void cTitleScreen::Finish()
 	{
 		// test run: a single race (all AI, see cStartGame::QuickRaceStart) instead of the main menu
 		SartTestHooks::AutoRaceChoice(&cSingleRaceTrackSelect::m_uiSelectedSR, &cSingleRaceTrackSelect::m_uiSelectedSRTrack);
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pButtonBar->TriggerOff();  // (the menus on the way would; it stayed on in the race)
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_mode = 1;  // quick race
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->AddScene("cStartGame", new ::cStartGame(), 3);
 		return;
@@ -582,10 +583,12 @@ void cTitleScreen::PreUpdate()
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pTouchHelperPtr->SetDefaultPadAndTracker();
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pTouchHelperPtr->Start();
 		cFrontEndScene::PlaySound(cFrontEndScene::kSound_LogoSpindown, OutputRouting_Main);
+#ifndef __ANDROID__  // (the port has no Steam, and saves without it)
 		if (!PartyManager::IsNetworkAvailableForAll(false) && !SartTestHooks::AutoTitle())
 		{
 			PopUpManager::ms_pSE_RTTI_SINGLETON->PostOpenRequest(Hash("kSTEAM_NOT_RUNNING"), 0, this, -1, 0, 0, -1, 1);
 		}
+#endif
 		NextState();
 	}
 }

@@ -15,7 +15,12 @@
 #include "GenHashTable_TextHashes.h"
 #include "GenHashTable_HUDHashes.h"
 #include "SlCore/Common/SlColourStatic.h"
+#include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include <math.h>
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
+#endif
 #include <stdio.h>
 
 namespace HUD
@@ -52,6 +57,48 @@ namespace HUD
 		delete m_delta;
 		delete m_text4;
 	}
+
+#ifdef __ANDROID__
+	// Not in the original: the iOS version's panel, whose bars for the laps are its lights, all green, yellow in the
+	// second lap and red in the last (here the character's head stands for each lap)
+	static bool TimeAttack_HasLights(unsigned int view)
+	{
+		return HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_WT].m_hashes[view]);
+	}
+
+	void HUDObject_GMTimeAttackWT::SetLightColour(unsigned int colour)
+	{
+		for (unsigned int i = 0; i < 3; ++i)
+		{
+			HUD_SetObjectColour(m_viewColumn, HUD::HUD_OBJ_TIME_ATTACK_WT_HEAD_1 + i, SlColour<0, 1, 2, 3>(colour));
+		}
+	}
+
+	void HUDObject_GMTimeAttackWT::Show(unsigned int flag)
+	{
+		HUDObject::Show(flag);
+		if (m_on == 0 || !TimeAttack_HasLights(m_viewColumn))
+		{
+			return;
+		}
+		SceneManager* const scenes = ToolSceneManager();
+		for (unsigned int i = 0; i < 3; ++i)
+		{
+			scenes->HideObject(g_HUDObjectNames[HUD::HUD_OBJ_STRIKE_1 + i].m_hashes[m_viewColumn], true);
+		}
+		const unsigned int total = g_HUDObjectNames[HUD::HUD_OBJ_TIME_CENTRAL_TOTAL_WT].m_hashes[m_viewColumn];
+		scenes->PlayObjectAnimByHash(total, HUDHash_ANIM_ON_END, HUDHash_ANIM_ON_END, PLAYBACK_LINEAR, true);
+		scenes->PlayObjectAnimByHash(g_HUDObjectNames[HUD::HUD_OBJ_POP_OUT].m_hashes[m_viewColumn], HUDHash_ANIM_ON_START, HUDHash_ANIM_ON_START, PLAYBACK_LINEAR, true);
+		// the panel keeps to the edge of a wider screen, but the difference and the message to the middle
+		HudOverlay::MoveTextFrames(g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn], -SiffScreenFit::First(SiffScreenFit::Current().m_x));
+		const unsigned int delta = g_HUDObjectNames[HUD::HUD_OBJ_TIME_CENTRAL_LAP_WT].m_hashes[m_viewColumn];
+		const CurrentKeyFrameState* const state = scenes->GetObjectState(delta);
+		if (state != 0 && (scenes->GetOverrideType(delta) & OverrideType_Position) == 0)
+		{
+			SetObjectOverride2(HUD::HUD_OBJ_TIME_CENTRAL_LAP_WT, state->m_x - SiffScreenFit::First(SiffScreenFit::Current().m_x), state->m_y);
+		}
+	}
+#endif
 
 	// the race time and the target time; the target is shown in red, or in the viewport colour once
 	// the time has gone past it
@@ -113,12 +160,21 @@ namespace HUD
 			const unsigned int timeAttackMessageTextWt = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn];
 			SceneManager* const textScenes = ToolSceneManager();
 			textScenes->ChangeTextObjectString(timeAttackMessageTextWt, HASH_LAP_2);
+#ifdef __ANDROID__
+			if (TimeAttack_HasLights(m_viewColumn))
+			{
+				SetLightColour(0xFF00FFFF);
+			}
+#endif
 			const unsigned int strike1 = g_HUDObjectNames[HUD::HUD_OBJ_STRIKE_1].m_hashes[m_viewColumn];
 			SceneManager* const showScenes = ToolSceneManager();
 			showScenes->ShowObject(strike1, true);
 			const unsigned int icon = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_WT_HEAD_2].m_hashes[m_viewColumn];
 			const unsigned int texture = m_targetIcon;
 			SceneManager* const textureScenes = ToolSceneManager();
+#ifdef __ANDROID__
+			if (!TimeAttack_HasLights(m_viewColumn))
+#endif
 			textureScenes->SetNewTexture(icon, texture);
 		}
 		else if (medal == 2)
@@ -126,12 +182,21 @@ namespace HUD
 			const unsigned int timeAttackMessageTextWt = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn];
 			SceneManager* const textScenes = ToolSceneManager();
 			textScenes->ChangeTextObjectString(timeAttackMessageTextWt, HASH_LAP_FINAL);
+#ifdef __ANDROID__
+			if (TimeAttack_HasLights(m_viewColumn))
+			{
+				SetLightColour(0xFF0000FF);
+			}
+#endif
 			const unsigned int strike2 = g_HUDObjectNames[HUD::HUD_OBJ_STRIKE_2].m_hashes[m_viewColumn];
 			SceneManager* const showScenes = ToolSceneManager();
 			showScenes->ShowObject(strike2, true);
 			const unsigned int icon = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_WT_HEAD_3].m_hashes[m_viewColumn];
 			const unsigned int texture = m_targetIcon;
 			SceneManager* const textureScenes = ToolSceneManager();
+#ifdef __ANDROID__
+			if (!TimeAttack_HasLights(m_viewColumn))
+#endif
 			textureScenes->SetNewTexture(icon, texture);
 		}
 		else if (medal == -1)
@@ -142,6 +207,12 @@ namespace HUD
 		const unsigned int timeAttackMessageTextWt = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn];
 		SceneManager* const showScenes = ToolSceneManager();
 		showScenes->ShowObject(timeAttackMessageTextWt, true);
+#ifdef __ANDROID__
+		if (TimeAttack_HasLights(m_viewColumn))  // (not in the original: the iOS version's slides in)
+		{
+			showScenes->PlayObjectAnimByHash(timeAttackMessageTextWt, Hash("TIMEATTACKMESSAGE_ON_START"), Hash("TIMEATTACKMESSAGE_ON_END"), PLAYBACK_LINEAR, true);
+		}
+#endif
 		m_messageTimer = 3.0f;
 	}
 
@@ -184,6 +255,13 @@ namespace HUD
 		ToolSceneManager()->HideObject(strike3, true);
 
 		m_targetIcon = target;
+#ifdef __ANDROID__
+		if (TimeAttack_HasLights(m_viewColumn))
+		{
+			SetLightColour(0xFF00FF00);
+			return;
+		}
+#endif
 
 		const unsigned int timeAttackWtHead1 = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_WT_HEAD_1].m_hashes[m_viewColumn];
 		ToolSceneManager()->SetNewTexture(timeAttackWtHead1, target);

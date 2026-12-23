@@ -1,3 +1,4 @@
+#include "Libraries/Race/Source/RacingGame/eDriveMode.h"
 #include "cGameDatabaseHelpers.h"
 #include "GPEventInfo.h"
 #include "Libraries/Race/Source/GameConfig.h"
@@ -169,6 +170,12 @@ static void SartTest_ListEvents()
 	if (fopen_s(&file, path, "w") != 0 || file == 0)
 	{
 		return;
+	}
+	for (unsigned int i = 0; i < GameDatabase::m_uNumRacers; ++i)
+	{
+		RacerInfo& racer = GameDatabase::m_pRacerInfo[i];
+		fprintf(file, "racer,%u,%s,%s,%08x,%08x,%08x\n", i, racer.m_pName != 0 ? racer.m_pName : "?", racer.m_pDisplayName != 0 ? racer.m_pDisplayName : "?",
+			racer.GetMiniMapIcon(eDriveMode_Car), racer.GetMiniMapIcon(eDriveMode_Boat), racer.GetMiniMapIcon(eDriveMode_Plane));
 	}
 	const std::vector<GPInfo*> cups = FeGameDatabaseHelpers::GetAllGPs();
 	for (unsigned int cup = 0; cup < cups.size(); ++cup)

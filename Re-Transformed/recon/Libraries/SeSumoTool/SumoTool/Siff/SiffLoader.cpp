@@ -15,7 +15,9 @@
 
 SiffLoader g_SiffLoader_ChunkHandlers;  // 0x00EC1F34
 
+#if defined(_MSC_VER)
 template class std::_Tree<std::_Tmap_traits<unsigned int, SiffChunkHandler*, std::less<unsigned int>, std::allocator<std::pair<const unsigned int, SiffChunkHandler*> >, false> >;
+#endif
 template class std::map<unsigned int, SiffChunkHandler*>;
 
 // SiffLoader_RegisterChunkHandler<T>(id)

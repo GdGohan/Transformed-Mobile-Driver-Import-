@@ -51,6 +51,7 @@ public:
 void SlUserDefaultMaterial_QueueRegister();  // 0x0060F380
 void SlUserDefaultMaterial_QueueUnregister();  // 0x0060F3A0
 void SlGamepadVirtual_SetGamepadDefaults(SlGamepadVirtual_Platform* pad, SlInputDevice* device);  // 0x0060FD10
+void SlGamepadVirtual_AddGamepadDefaults(SlGamepadVirtual_Platform* pad, SlInputDevice* device);  // 0x0060FD10
 int IsTouchScreenAvailable();  // 0x0060FF30
 
 int SlInput_IsPhysicalGamepad(SlInputDevice* device);  // 0x0060FFB0

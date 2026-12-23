@@ -20,6 +20,9 @@
 #include "SlMemory/Common/SlMemory.h"
 #include "SlSceneManager/PcDx9/SlTextureFormat.h"
 #include <string.h>
+#ifdef __ANDROID__
+#include "TouchPictures.h"
+#endif
 
 // a texture pack's records
 namespace Siff
@@ -436,6 +439,21 @@ ST_EmTextureManager::~ST_EmTextureManager()
 	m_packages.clear();
 }
 
+#ifdef __ANDROID__
+// Not in the original: the touch buttons' pictures come and go with the race HUD's pack (TouchPictures.h); 0 for another pack
+static char* TouchPicturesFor(const TexturePack* pack)
+{
+	for (unsigned int i = 0; i < pack->m_numTextures; ++i)
+	{
+		if (pack->m_textures[i].m_hash == TouchPictures::kHudPicture)
+		{
+			return TouchPictures::Pack();
+		}
+	}
+	return 0;
+}
+#endif
+
 void ST_EmTextureManager::RegisterTexturePack(char* data)
 {
 	const TexturePack* const pack = reinterpret_cast<const TexturePack*>(data);
@@ -467,6 +485,12 @@ void ST_EmTextureManager::RegisterTexturePack(char* data)
 			delete entry;
 		}
 	}
+#ifdef __ANDROID__
+	if (TouchPicturesFor(pack) != 0)
+	{
+		RegisterTexturePack(TouchPicturesFor(pack));
+	}
+#endif
 }
 
 void ST_EmTextureManager::UnregisterTexturePack(char* data)
@@ -496,6 +520,12 @@ void ST_EmTextureManager::UnregisterTexturePack(char* data)
 			m_textures.Erase(texture->m_hash);
 		}
 	}
+#ifdef __ANDROID__
+	if (TouchPicturesFor(pack) != 0)
+	{
+		UnregisterTexturePack(TouchPicturesFor(pack));
+	}
+#endif
 }
 
 ST_EmTextureEntry* ST_EmTextureManager::GetTexture(unsigned int hash) const

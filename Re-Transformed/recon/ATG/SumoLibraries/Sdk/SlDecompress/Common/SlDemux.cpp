@@ -163,7 +163,7 @@ int SlDecomp_Default_AllocateFunc(SlDecompBufferSetEl& element, unsigned int, un
 }
 
 // the demux takes its memory from the decompression allocator
-void* SlDemux::operator new(unsigned int size)
+void* SlDemux::operator new(size_t size)
 {
 	return g_SlDecompressAllocator.m_pAllocHigh(size, 4);
 }

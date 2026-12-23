@@ -30,6 +30,9 @@
 #include "HUDInstance.h"
 #include "VehicleAudioTweaks.h"
 #include <math.h>
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#endif
 
 namespace
 {
@@ -202,6 +205,12 @@ namespace HUD
 			}
 			item.m_state = HUD::HUDQueuedTextItem::kState_In;
 			item.m_target = (1.0f - fraction) * fabsf(start) + fraction;
+#ifdef __ANDROID__
+			if (HudOverlay::Has(widthObject))  // not in the original
+			{
+				item.m_target = HudOverlay::NoticeSlide(width);
+			}
+#endif
 			item.m_value = 0.0f;
 			SeAudio_WwiseManager::ms_pSE_RTTI_SINGLETON->Play2DSound(m_alertSound, 0, 0);
 			return;

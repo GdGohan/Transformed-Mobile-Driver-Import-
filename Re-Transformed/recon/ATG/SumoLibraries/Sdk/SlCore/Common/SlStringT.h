@@ -6,11 +6,15 @@ extern const char* g_pEmptyString;
 extern const wchar_t* g_pEmptyString16;
 
 // Tokenize's list: a std::vector of strings (declared here without <vector>)
+#if defined(_MSC_VER)
 namespace std
 {
 	template <class _Ty> class allocator;
 	template <class _Ty, class _Ax> class vector;
 }
+#else
+#include <vector>
+#endif
 
 // the engine's string functions
 template <typename T>

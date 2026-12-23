@@ -126,6 +126,15 @@ void Water13Renderable_OnUnregisterData()
 	}
 }
 
+#ifdef __ANDROID__
+// The game writes to a copy of a locked buffer there, and only the locked part of it goes to the real one. The sizes the
+// original locks these streams with are counts, not bytes: the whole streams are locked here, and before the unlock the
+// host is told how much was written (the vertices are 8 MB).
+extern "C" void h_BufferUsed(void* buffer, unsigned int bytes);
+static unsigned int s_simulationVerticesUsed;
+static unsigned int s_simulationIndicesUsed;
+#endif
+
 void WaterScene_DrawSimulation(WaterSimulationBatch* batch, unsigned int* indexCursor, void* vertices, const SlSimdMath::SlMatrix4& worldView, const SlSimdMath::SlMatrix4& frustum,
 	float depthRatio, unsigned int* vertexCursor, unsigned short* indices)
 {
@@ -145,14 +154,27 @@ void WaterScene_DrawSimulation(WaterSimulationBatch* batch, unsigned int* indexC
 	}
 	batch->m_vertexCount = *vertexCursor - batch->m_firstVertex;
 	batch->m_indexCount = *indexCursor - batch->m_firstIndex;
+#ifdef __ANDROID__
+	s_simulationVerticesUsed = *vertexCursor;
+	s_simulationIndicesUsed = *indexCursor;
+#endif
 }
 
 void WaterScene_LockSimulationStreams(SlRenderContext& context, void** vertices, unsigned short** indices)
 {
+#ifdef __ANDROID__
+	const unsigned int vertexBytes = 0;
+	const unsigned int indexBytes = 0;
+	s_simulationVerticesUsed = 0;
+	s_simulationIndicesUsed = 0;
+#else
+	const unsigned int vertexBytes = Water13Renderable_Platform::GetMostVertices();
+	const unsigned int indexBytes = Water13Renderable_Platform::GetMostIndices();
+#endif
 	SlVertexStreamLockResult vertexLock;
-	Water13Renderable_Platform::sm_pVertexStream.Get()->m_platform.Lock(context, 0, Water13Renderable_Platform::GetMostVertices(), &vertexLock);
+	Water13Renderable_Platform::sm_pVertexStream.Get()->m_platform.Lock(context, 0, vertexBytes, &vertexLock);
 	SlIndexStreamLockResult indexLock;
-	Water13Renderable_Platform::sm_pIndexStream.Get()->m_platform.Lock(context, 0, Water13Renderable_Platform::GetMostIndices(), &indexLock);
+	Water13Renderable_Platform::sm_pIndexStream.Get()->m_platform.Lock(context, 0, indexBytes, &indexLock);
 	*vertices = vertexLock.data;
 	*indices = static_cast<unsigned short*>(indexLock.data);
 }
@@ -160,6 +182,10 @@ void WaterScene_LockSimulationStreams(SlRenderContext& context, void** vertices,
 void WaterScene_UnlockSimulationStreams()
 {
 	SlVertexStream_Platform& vertexPlatform = Water13Renderable_Platform::sm_pVertexStream.Get()->m_platform;
+#ifdef __ANDROID__
+	h_BufferUsed(vertexPlatform.m_pVertexBuffer, s_simulationVerticesUsed * Water13Renderable_Platform::sm_pVertexStream->m_stride);
+	h_BufferUsed(Water13Renderable_Platform::sm_pIndexStream->m_platform.m_pIndexBuffer, s_simulationIndicesUsed * 2);
+#endif
 	if (vertexPlatform.m_pVertexBuffer != 0 && vertexPlatform.m_pVertexBuffer->Unlock() != 0)
 	{
 		SlDebugPrintf(SlDebugLevel_Info, "Vertex Stream %08x Failed To Unlock", vertexPlatform.m_pVertexBuffer);

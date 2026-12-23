@@ -27,6 +27,9 @@
 #include <math.h>
 #include <string.h>
 #include <new>
+#ifdef __ANDROID__
+#include <d3d9.h>
+#endif
 
 namespace
 {
@@ -335,6 +338,38 @@ void SlScenePSSMTask::RenderScene(SlRenderContext& context, SlSceneManager* mana
 	SlRenderer::SetRenderTarget(context, m_renderTarget, 0, 0);
 	SlRenderer::PushViewport(context, m_viewport);
 	SlRenderStateManager::PushState(context, m_renderState, 1);
+#ifdef __ANDROID__
+	// not in the original: the whole texture cleared at once before the first split, so a tiled chip needn't load what was in it
+	static unsigned int s_cleared = 0;  // the splits this holds for
+	if (split == 0)
+	{
+		bool whole = m_clear.m_flags == kClear_Depth;
+		for (unsigned int i = 0; i < static_cast<unsigned int>(m_cascadeCount); ++i)
+		{
+			whole = whole && m_splitDirty[i] != 0;
+		}
+		s_cleared = whole ? (1u << m_cascadeCount) - 1 : 0;
+	}
+	if ((s_cleared & (1u << split)) != 0)
+	{
+		s_cleared &= ~(1u << split);
+		if (split == 0)
+		{
+			IDirect3DDevice9* const device = context.m_pDevice;
+			D3DVIEWPORT9 band;
+			DWORD scissor = 0;
+			device->GetViewport(&band);
+			device->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissor);
+			const D3DVIEWPORT9 all = { 0, 0, m_shadowTexture->m_width, m_shadowTexture->m_height, 0.0f, 1.0f };
+			device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+			device->SetViewport(&all);
+			device->Clear(0, 0, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, m_clear.m_depth, 0);
+			device->SetViewport(&band);
+			device->SetRenderState(D3DRS_SCISSORTESTENABLE, scissor);
+		}
+	}
+	else
+#endif
 	SlRenderer_Platform::ClearRenderTarget(context, m_clear);
 	SlModelLibrary::SetViewMatrix(context, m_splitViews[split]);
 	SlModelLibrary::SetProjectionMatrix(context, m_splitProjections[split]);

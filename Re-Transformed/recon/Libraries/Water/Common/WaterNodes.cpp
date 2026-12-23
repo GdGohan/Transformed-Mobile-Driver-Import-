@@ -17,6 +17,13 @@
 #include <d3d9.h>
 #include <new>
 
+#ifdef __ANDROID__
+// The water's colour reads the depth beside its own pixel too (it bends what lies under it), and its depth pass writes that depth
+// right after. In one render pass a tiler may have the next tile finished already: the water then finds itself there. So here the
+// pass is ended (d3d9_device.cpp, SetStateSamplerState), and again when something reads the depth after that.
+static bool s_waterReadDepth = false;
+#endif
+
 void WaterRenderable_DrawColour(SlRenderContext& context, Water13Renderable* renderable)
 {
 	if (renderable->m_shader.Get() == 0)
@@ -31,6 +38,9 @@ void WaterRenderable_DrawColour(SlRenderContext& context, Water13Renderable* ren
 		SlRenderStateManager::PushState(context, state, 1);
 	}
 	renderable->m_shader->SetColourShader(context);
+#ifdef __ANDROID__
+	s_waterReadDepth = true;
+#endif
 	WaterScene_DrawSimulationBatch(context, &renderable->m_batch);
 	WaterReflections::Draw(context, &renderable->m_batch);  // not in the original
 	renderable->m_shader->UnSetColourShader(context);
@@ -54,6 +64,10 @@ void WaterRenderable_DrawDepth(SlRenderContext& context, Water13Renderable* rend
 		SlRenderStateManager::PushState(context, state, 1);
 	}
 	renderable->m_shader->SetDepthShader(context);
+#ifdef __ANDROID__
+	context.m_pDevice->SetSamplerState(6, D3DSAMP_MIPMAPLODBIAS, s_waterReadDepth ? MAKEFOURCC('W', 'T', 'R', 'E') : MAKEFOURCC('W', 'T', 'R', 'D'));
+	s_waterReadDepth = false;
+#endif
 	WaterScene_DrawSimulationBatch(context, &renderable->m_batch);
 	renderable->m_shader->UnSetDepthShader(context);
 	if (wireframe)

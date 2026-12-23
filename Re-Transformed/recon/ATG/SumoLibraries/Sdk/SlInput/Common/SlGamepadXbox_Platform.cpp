@@ -15,7 +15,9 @@
 #include "SlInput.h"
 #include "SlInputDevice.h"
 #include <windows.h>
+#if defined(_MSC_VER)
 #include <wbemidl.h>
+#endif
 #include <oleauto.h>
 #include <wchar.h>
 #include <stdio.h>
@@ -132,6 +134,9 @@ int SlGamepadXbox_Platform::Init(const void* instanceIn, int user)
 	const DIDEVICEINSTANCEA* const instance = static_cast<const DIDEVICEINSTANCEA*>(instanceIn);
 	m_name = instance->tszProductName;
 	m_userIndex = static_cast<DWORD>(user);
+#ifdef __ANDROID__
+	m_userIndex = instance->guidInstance.Data1 & 0xFF;  // (the count starts again at each enumeration, also with pads kept)
+#endif
 	m_instanceGuid = instance->guidInstance;
 	Add();
 	return 1;
@@ -139,6 +144,10 @@ int SlGamepadXbox_Platform::Init(const void* instanceIn, int user)
 
 int SlInput_IsXInputDevice(const GUID* productIn)
 {
+#if !defined(_MSC_VER)
+	// no Plug and Play to ask: the host shows its pads through XInput alone (their GUIDs: "PAD" and the user index)
+	return productIn->Data1 >> 8 == 0x504144;
+#else
 	const DWORD product = productIn->Data1;
 	IWbemLocator* locator = 0;
 	IEnumWbemClassObject* devices = 0;
@@ -231,6 +240,7 @@ int SlInput_IsXInputDevice(const GUID* productIn)
 		CoUninitialize();
 	}
 	return isXInput;
+#endif
 }
 
 // one motor (1 left, 0 right) at a strength from 0 to 1; any other motor value sets nothing

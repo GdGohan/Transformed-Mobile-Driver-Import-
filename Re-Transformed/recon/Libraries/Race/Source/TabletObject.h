@@ -17,6 +17,24 @@ public:
 	TabletObject(const char*, unsigned int, HUD::ObjectID, int, int, int, GenHashTable_HUDHashes, GenHashTable_HUDHashes, GenHashTable_HUDHashes, GenHashTable_HUDHashes);  // 0x00711ED0
 	void ShowTouchFeedback(int);  // 0x00712820
 	void ApplyPosition();  // 0x007129B0
+#ifdef __ANDROID__
+	bool ApplyTouchLayout(float);
+	void ShowArrows(bool);
+	virtual void Show(unsigned int) override;
+	virtual void Hide(unsigned int) override;
+	void SetPicture(int, unsigned int);
+	int MoveTo(float, float);
+
+	// the iOS version's movements (TouchLayout.h), in frames
+	float m_slide;  // of coming in
+	float m_red;  // of the press
+	float m_item;  // of the item's blue
+	float m_arrows;
+	unsigned int m_pictures[3];  // shown now: the ring's, the dome's, the sign's
+	bool m_touchLayout;
+	float m_movedX;  // from its place, to where the thumb came down
+	float m_movedY;
+#endif
 
 	int m_object2C; // +0x2C
 	int m_object30; // +0x30

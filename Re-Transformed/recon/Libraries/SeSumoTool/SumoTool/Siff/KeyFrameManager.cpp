@@ -1,4 +1,7 @@
 #include "KeyFrameManager.h"
+#ifdef __ANDROID__
+#include "HudOverlay.h"
+#endif
 
 // the table belongs to the load set's file: only forgotten
 KeyFrameManager::~KeyFrameManager()
@@ -14,6 +17,13 @@ KeyFrameManager::~KeyFrameManager()
 // returns the entry or 0.
 CKeyFrameEntry* KeyFrameManager::GetKeyFrameEntry(unsigned int hash) const
 {
+#ifdef __ANDROID__
+	CKeyFrameEntry* const overlay = HudOverlay::FindKeyFrames(hash);  // not in the original
+	if (overlay != 0)
+	{
+		return overlay;
+	}
+#endif
 	if (m_count > 0)
 	{
 		int high = m_count - 1;

@@ -1801,7 +1801,7 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 				if (count != 0)
 				{
 					SlVertexStreamLockResult lock;
-					g_SlModelLibrary_instanceStream->m_platform.Lock(context, 0, count * 24, &lock);
+					g_SlModelLibrary_instanceStream->m_platform.Lock(context, 0, count * 48, &lock);
 					SlSimdMath::SlVector4* out = static_cast<SlSimdMath::SlVector4*>(lock.data);
 					for (unsigned int i = 0; i < state.m_currentCount; ++i)
 					{
@@ -1841,7 +1841,7 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 				if (count != 0)
 				{
 					SlVertexStreamLockResult lock;
-					g_SlModelLibrary_instanceStream->m_platform.Lock(context, 0, count * 24, &lock);
+					g_SlModelLibrary_instanceStream->m_platform.Lock(context, 0, count * 48, &lock);
 					SlSimdMath::SlVector4* out = static_cast<SlSimdMath::SlVector4*>(lock.data);
 					for (unsigned int i = 0; i < state.m_currentCount; ++i)
 					{
@@ -1871,7 +1871,7 @@ void __fastcall SlModel_DrawMesh(SlRenderContext& context, SlModelDrawState& sta
 				if (state.m_pCurrent[i].m_visibility == SlModelVisibility_Crossing)
 				{
 					SlVertexStreamLockResult lock;
-					g_SlModelLibrary_instanceStream->m_platform.Lock(context, 0, 24, &lock);
+					g_SlModelLibrary_instanceStream->m_platform.Lock(context, 0, 48, &lock);
 					SlSimdMath::SlVector4* const out = static_cast<SlSimdMath::SlVector4*>(lock.data);
 					{
 						const SlSimdMath::SlMat transposed = SlSimdMath::Transpose(SlSimdMath::SlMat(state.m_pCurrent[i].m_nodeMatrix));

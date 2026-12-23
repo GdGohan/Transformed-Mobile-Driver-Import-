@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "SlSceneOnePass.h"
+#endif
 
 #include "SlSceneManager/Common/SlSceneCopyRenderTargetTask.h"
 #include "SlGI/Common/SlGIDeferredShadingTask.h"
@@ -163,6 +166,9 @@ void SeWindowNode::SetDeferredTaskTargets(SlRenderContext& context, SlResPtr<SlT
 	m_deferredShadingTask->SetTargets(context, SeWindowManager::ms_pSceneManager, gBuffer0, gBuffer1, gBuffer2, gBuffer3, depth, colour, shadowMask);
 	m_deferredGiTask->SetTargets(context, gBuffer0, gBuffer1, gBuffer2, gBuffer3, depth, colour, shadowMask, gi);
 	m_copyToColourTask->SetTargets(context, copy, colour);
+#ifdef __ANDROID__
+	m_copyToColourTask->m_renderTarget.m_depth = depth;  // not in the original: as the water after it, so the two are one pass
+#endif
 	m_unlitModelsTask->SetTargets(context, copy, depth);
 	m_fogTask->SetTargets(context, gBuffer0, depth, colour, copy);
 	if (m_bHasDOF && m_dofTask.Get() != 0)
@@ -207,6 +213,9 @@ void SeWindowNode::UpdateDeferredRenderTasks(SlRenderContext& context)
 	}
 
 	const SlResPtr<SlTexture> target = GetTargetTexture(context);
+#ifdef __ANDROID__
+	PhoneSceneScale(target);
+#endif
 	float scaleX = static_cast<float>(target->m_width) / g_MouseRangeX;
 	float scaleY = static_cast<float>(target->m_height) / g_MouseRangeY;
 	const unsigned int screenX = static_cast<unsigned int>(m_rect.m_left * scaleX);
@@ -640,6 +649,11 @@ void SeWindowNode::OnRenderDisplayList(SlRenderContext& context, void* data)
 		{
 			SlRenderer::ms_bRequestFlipH = 1;
 		}
+#ifdef __ANDROID__
+		const bool lit = !m_bUserTasks && m_bRenderDeferred;
+		SlSceneOnePass_Begin(lit ? m_pssmMaskTask.Get() : 0, lit ? m_deferredShadingTask.Get() : 0, lit ? m_deferredGiTask.Get() : 0, lit ? m_ssaoFogTask.Get() : 0);
+		SlSceneOnePass_BeginCopy(lit ? m_copyToColourTask.Get() : 0, lit ? m_screenLastTask.Get() : 0, lit ? m_targets[4].Get() : 0, lit ? m_targets[3].Get() : 0);
+#endif
 		if (!m_bUserTasks)
 		{
 			SeWindowManager::ms_pSceneManager->Process(context, m_bRenderDeferred ? m_pTaskList : m_pBaseTaskList);

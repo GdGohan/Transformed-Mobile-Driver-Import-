@@ -39,6 +39,12 @@
 #include "GamePause.h"
 #include "SeCore/Common/SeMessageManagerTypes.h"
 #include "VehicleAudioTweaks.h"
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/CStringGenerator.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/ObjectManager.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TextObject.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -54,6 +60,38 @@ namespace
 	const float kMirrorFlipTime = 0.21666667f;
 	const float kMirrorEndTime = 2.0f;
 }
+
+#ifdef __ANDROID__
+// Not in the original: the introduction as the iOS version has it (HudOverlay.h): a band with the track's logo and "TAP TO
+// CONTINUE" comes in from the left, and goes out to the right.
+static bool TrackIntro_IsIos()
+{
+	return HudOverlay::Has(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), HudOverlay::kScreen_Intro);
+}
+
+static void TrackIntro_ShowIos()
+{
+	if (!TrackIntro_IsIos())
+	{
+		return;
+	}
+	ToolSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\BUTTONS"), Hash("ANIM_ON_START"), Hash("ANIM_ON_END"), PLAYBACK_LINEAR, true);
+	const unsigned int tap = Hash("INLINE3_TRACK_INTRO\\TEXT_BUTTON_1");
+	CTextObject* const text = g_object_manager.GetTextObject(tap);
+	if (text != 0)
+	{
+		CSizedStringGen* const generator = new CSizedStringGen(256);
+		strncpy(generator->m_pBuffer, HudOverlay::TapText(text->m_pRecord->m_pString), 255);
+		generator->m_pBuffer[255] = 0;
+		text->CopyStringGenerator(generator);
+		delete generator;
+	}
+	if (Network_IsNetworkGame())
+	{
+		ToolSceneManager()->HideObject(tap, true);
+	}
+}
+#endif
 
 void GameState_ShowPreGameSequence::ShowTrackLogo() const
 {
@@ -78,6 +116,9 @@ void GameState_ShowPreGameSequence::ShowTrackLogo() const
 	cFrontEndScene::PlaySound(cFrontEndScene::kSound_TrackCharacterTitleOn, OutputRouting_Main);
 	EmSumoToolManager::ms_pSE_RTTI_SINGLETON->GetSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), Hash("AMIN_ON_START"), Hash("ANIM_ON_END"),
 		PLAYBACK_LINEAR, true);
+#ifdef __ANDROID__
+	TrackIntro_ShowIos();
+#endif
 }
 
 void GameState_ShowPreGameSequence::CreateTrackIntroScene()
@@ -343,7 +384,7 @@ void GameState_ShowPreGameSequence::OnUpdate()
 		{
 			if (m_timer.m_fElapsed > 1.0f &&
 				((cFrontEndManager::ms_pSE_RTTI_SINGLETON->GetControllerState(cFrontEndManager::m_MasterPlayerDevice) & cFrontEndManager::Button_Accept) != 0 ||
-					SartTestHooks::AutoRace() || SartTestHooks::AutoMenu() != 0))  // a test run skips the track intro as if accept were pressed
+					((SartTestHooks::AutoRace() || SartTestHooks::AutoMenu() != 0) && m_timer.m_fElapsed > SartTestHooks::IntroWait())))  // a test run skips the track intro as if accept were pressed
 			{
 				m_skip = 1;
 			}
@@ -359,7 +400,22 @@ void GameState_ShowPreGameSequence::OnUpdate()
 		{
 			cFrontEndScene::PlaySound(cFrontEndScene::kSound_Select, OutputRouting_Main);
 			m_confirmPlayed = true;
+#ifdef __ANDROID__
+			if (TrackIntro_IsIos())
+			{
+				ToolSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\BUTTONS"), Hash("ANIM_OFF_START"), Hash("ANIM_OFF_END"), PLAYBACK_LINEAR, true);
+				ToolSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), Hash("ANIM_OFF_START"), Hash("ANIM_OFF_END"), PLAYBACK_LINEAR, true);
+			}
+#endif
 		}
+#ifdef __ANDROID__
+		if (!m_introKilled && TrackIntro_IsIos() && ToolSceneManager()->IsSceneCreated(Hash("INLINE3_TRACK_INTRO")) &&
+			!ToolSceneManager()->IsObjectAnimFinished(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO")))
+		{
+			// on its way out
+		}
+		else
+#endif
 		if (!m_introKilled)
 		{
 			char name[64];

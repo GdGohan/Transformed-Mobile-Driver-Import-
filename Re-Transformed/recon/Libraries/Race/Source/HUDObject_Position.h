@@ -28,5 +28,9 @@ public:
 	unsigned int m_unknown6C; // +0x6C
 	int m_bUpdated; // +0x70
 	int m_bShown; // +0x74
+#ifdef __ANDROID__
+	void SetLapText(unsigned int lap);  // not in the original, as the next
+	unsigned int m_lap;
+#endif
 };
 }
