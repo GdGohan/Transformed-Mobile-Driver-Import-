@@ -8,6 +8,7 @@
 #include <vulkan/vulkan_android.h>
 #include <atomic>
 #include <cstring>
+#include <utility>
 
 namespace dxvk::wsi {
   // the display, as the activity reports it
@@ -46,6 +47,7 @@ namespace dxvk::wsi {
       auto* window = w ? *reinterpret_cast<ANativeWindow**>(w) : nullptr;
       if (width) *width = window ? uint32_t(ANativeWindow_getWidth(window)) : g_androidWidth.load();
       if (height) *height = window ? uint32_t(ANativeWindow_getHeight(window)) : g_androidHeight.load();
+      if (width && height && *height > *width) std::swap(*width, *height);  // (the picture lies on an upright screen: dxvk_presenter.cpp)
     }
     void resizeWindow(HWND, DxvkWindowState*, uint32_t, uint32_t) override { }
     void saveWindowState(HWND, DxvkWindowState*, bool) override { }

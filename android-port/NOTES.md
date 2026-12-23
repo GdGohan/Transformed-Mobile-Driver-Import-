@@ -253,5 +253,12 @@ Tijdens het kiezen van de map (een scherm van Android, onze activiteit is dan ge
 - **Save** (`SaveFile.java`): `ast_save.bin`, altijd 600064 bytes, dezelfde vorm als op de pc (Steam: `userdata/<nummer>/212480/remote`). Kop van vier getallen: som, versie 2, som van de gegevens, lengte. Inladen controleert lengte, versie en som, sluit eerst een spel dat nog openstaat, en bewaart de vervangen save als `save_before.bin`; terugzetten wisselt de twee om. Exporteren leest het bestand na het schrijven terug.
 - Getest in de emulator: geen save, beschadigde save, inladen, vervangen, terugzetten, exporteren (md5 gelijk), inladen met het spel open, en een pc-save in het spel zelf (licentie en sterren kloppen).
 
+### Altijd liggend, ook op een tablet (2026-12-23)
+- Telefoon: `sensorLandscape`; Android draait het scherm. Gefilmd in de emulator: na zwart meteen liggend, launcher en spel, beide apps.
+- Groot scherm (kleinste breedte vanaf 600 dp: tablet, uitgeklapte vouwtelefoon): Android negeert die vraag (`ignoreOrientationRequest`) en zou de app klein in het midden zetten. `Lying.java` vraagt daar `FULL_SENSOR`, en de app draait zijn beeld zelf een kwartslag als het scherm rechtop staat. Launcher: `MenuView` draait het canvas en de aanraking. Spel: DXVK (`dxvk_presenter.cpp`) geeft bij een rechtop oppervlak `preTransform = ROTATE_270` met breedte en hoogte verwisseld; Android draait dan bij het samenstellen, zonder extra stap. `SurfaceControl.setGeometry` (scheef) en `TextureView` (soms een half beeld) deugden niet.
+- Op schermen smaller dan 16:9 schaalt de launcher op de breedte (1280) in plaats van de hoogte.
+- Getest op 1200x1920 en 1536x2048, met draaien terwijl het spel loopt. Niet op een echte tablet.
+- De save-knoppen staan alleen in de eigen app: wat in de deelbare app wordt ingeladen gaat niet mee over.
+
 ### Geschiedenis in git
 Drie mappen met elk hun eigen geschiedenis, alleen op deze pc: `android-port` (branch `main`), `Re-Transformed` (branch `android`, bovenop de oorspronkelijke `enhanced`) en `third_party/dxvk` (branch `main`: eerst DXVK zoals opgehaald, dan onze wijzigingen). Na elke afgeronde wijziging vastleggen, in elke map waar iets veranderd is. Sleutels, spelbestanden, gebouwde bestanden en `paths.json` staan in `.gitignore`. `make_source.py` vergelijkt Re-Transformed met `origin/enhanced`, dus vastleggen verandert het bronpakket niet.

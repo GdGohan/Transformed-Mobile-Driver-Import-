@@ -2,12 +2,15 @@ package nl.sasrt;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -21,7 +24,8 @@ import java.util.ArrayList;
 /** The game's window, in a process of its own (LauncherActivity starts it with the chosen settings as "options"). The game itself runs on its own threads in the native library; this gives it the surface, the fingers and the pads. */
 public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private static boolean started;
-  private SurfaceView view;
+  private View view;
+  private boolean turned;  // the screen stands upright, and the picture lies on it (Lying)
   private File folder;
 
   static { System.loadLibrary("sasrt"); }
@@ -34,6 +38,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
+    Lying.ask(this);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     folder = getExternalFilesDir(null);
     if (getIntent().hasExtra("options") && new GameFiles(this).ready()) { showGame(); return; }
@@ -42,17 +47,22 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   }
 
   private void showGame() {
-    view = new SurfaceView(this);
-    view.getHolder().addCallback(this);
+    makeView();
+    // newer Android versions no longer send the back button as a key, and would leave the game
+    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (testing()) { stopTest(); return; } key(0x01, true); view.postDelayed(() -> key(0x01, false), 60); });
+    hideBars();
+  }
+  private Rect window() { return getWindowManager().getCurrentWindowMetrics().getBounds(); }
+  private boolean upright() { return Lying.large(this) && window().height() > window().width(); }
+  private void makeView() {
+    turned = upright();
+    SurfaceView made = new SurfaceView(this); made.getHolder().addCallback(this); view = made;
     // a thumb that steers from the edge is not the back gesture
-    view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(0, 0, r - l, b - t))));
+    view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t))));
     view.setFocusable(true);
     view.setFocusableInTouchMode(true);
     setContentView(view);
     view.requestFocus();
-    // newer Android versions no longer send the back button as a key, and would leave the game
-    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (testing()) { stopTest(); return; } key(0x01, true); view.postDelayed(() -> key(0x01, false), 60); });
-    hideBars();
   }
 
   private void hideBars() {
@@ -68,13 +78,20 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   @Override protected void onPause() { active(false); super.onPause(); if (testing() && !isFinishing()) stopTest(); }  // (a test that was left has nothing to say)
 
   // ---- the picture
+  @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+    super.onConfigurationChanged(c);
+    Lying.ask(this);
+    if (view != null && turned != upright()) makeView();
+  }
   @Override public void surfaceCreated(SurfaceHolder h) { }
   @Override public void surfaceChanged(SurfaceHolder h, int format, int width, int height) {
-    if (width < height) return;  // on its way to landscape
+    if (turned != height > width) return;  // on its way to landscape, or (turned) not upright yet
+    Surface on = h.getSurface();
+    if (turned) { int w = width; width = height; height = w; }  // (DXVK sees the same, and has Android turn the picture)
     String asked = getIntent().getStringExtra("options");  // (SASRT_FULLHZ=1, for measuring: the screen's own rate)
     java.util.regex.Matcher cap = java.util.regex.Pattern.compile("SART_FRAMECAP=(\\d+)").matcher(asked == null ? "" : asked);
-    if (asked == null || !asked.contains("SASRT_FULLHZ=1")) h.getSurface().setFrameRate(cap.find() ? Math.max(60, Integer.parseInt(cap.group(1))) : 60, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS);  // 60 a second goes evenly into 60 or 120 Hz, not into 144
-    surface(h.getSurface(), width, height, getDisplay().getRefreshRate());
+    if (asked == null || !asked.contains("SASRT_FULLHZ=1")) on.setFrameRate(cap.find() ? Math.max(60, Integer.parseInt(cap.group(1))) : 60, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS);  // 60 a second goes evenly into 60 or 120 Hz, not into 144
+    surface(on, width, height, getDisplay().getRefreshRate());
     if (started) return;
     started = true;
     try {
@@ -122,8 +139,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
       boolean down = (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && i == which;
       boolean up = cancel || (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) && i == which;
       fingers[i * 4] = e.getPointerId(i) + 1;
-      fingers[i * 4 + 1] = Math.round(e.getX(i));
-      fingers[i * 4 + 2] = Math.round(e.getY(i));
+      fingers[i * 4 + 1] = Math.round(turned ? e.getY(i) : e.getX(i));
+      fingers[i * 4 + 2] = Math.round(turned ? view.getWidth() - e.getX(i) : e.getY(i));
       fingers[i * 4 + 3] = down ? 2 | 8 : up ? 4 : 1 | 8;
     }
     touch(fingers, n);

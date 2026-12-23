@@ -44,6 +44,7 @@ final class MenuView extends View {
   private final Path path = new Path();
   private final RectF box = new RectF();
   private float vw, unit, above, left, right;
+  private boolean turned;  // the screen stands upright, and the picture lies on it (Lying)
   private int page = HOME;
   private long since;
   boolean making;  // (instead of the copying: the app with the player's own icon)
@@ -118,15 +119,17 @@ final class MenuView extends View {
   private void answer(int i) { Sound.make(Sound.ASK_OFF); Asked a = asked; asked = null; focus = page == SETTINGS ? at() : 0; invalidate(); if (a.does.length > i && a.does[i] != null) a.does[i].run(); }
 
   // ---- drawing
-  @Override protected void onSizeChanged(int w, int h, int ow, int oh) { unit = Math.min(h / 720f, w / 1280f); if (unit == 0) return; vw = w / unit; above = (h / unit - 720) / 2; }
+  @Override protected void onSizeChanged(int w, int h, int ow, int oh) { turned = h > w; if (turned) { int k = w; w = h; h = k; } unit = Math.min(h / 720f, w / 1280f); if (unit == 0) return; vw = w / unit; above = (h / unit - 720) / 2; }
   @Override protected void onDraw(Canvas c) {
     if (unit == 0) return;
     android.view.DisplayCutout cut = getRootWindowInsets() == null ? null : getRootWindowInsets().getDisplayCutout();
-    left = Math.max(64, cut == null ? 0 : cut.getSafeInsetLeft() / unit + 24); right = vw - Math.max(64, cut == null ? 0 : cut.getSafeInsetRight() / unit + 24);
+    int one = cut == null ? 0 : turned ? cut.getSafeInsetTop() : cut.getSafeInsetLeft(), other = cut == null ? 0 : turned ? cut.getSafeInsetBottom() : cut.getSafeInsetRight();
+    left = Math.max(64, one == 0 ? 0 : one / unit + 24); right = vw - Math.max(64, other == 0 ? 0 : other / unit + 24);
     if (fling.computeScrollOffset()) { scroll = clamp(fling.getCurrY()); postInvalidateOnAnimation(); }
     float t = Math.min(1, (System.nanoTime() - since) / 2.2e8f), in = 1 - (1 - t) * (1 - t) * (1 - t);
     if (t < 1) postInvalidateOnAnimation();
     c.save();
+    if (turned) { c.translate(getWidth(), 0); c.rotate(90); }
     c.scale(unit, unit); c.translate(0, above);
     background(c);
     last = items; items = new ArrayList<>();
@@ -500,7 +503,7 @@ final class MenuView extends View {
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
     if (unit == 0) return true;
-    float x = e.getX() / unit, y = e.getY() / unit - above;
+    float x = (turned ? e.getY() : e.getX()) / unit, y = (turned ? getWidth() - e.getX() : e.getY()) / unit - above;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         pad = false; fling.abortAnimation(); downX = x; downY = y; downScroll = scroll; dragging = false; held = true; pressed = System.nanoTime() < resting ? null : under(x, y);
@@ -511,7 +514,7 @@ final class MenuView extends View {
         if (dragging) scroll = clamp(downScroll + downY - y); else if (pressed != null && !pressed.r.contains(x, y)) pressed = null;
         break;
       case MotionEvent.ACTION_UP:
-        if (dragging) { speed.addMovement(e); speed.computeCurrentVelocity(1000); fling.fling(0, (int) scroll, 0, (int) (-speed.getYVelocity() / unit), 0, 0, (int) lowest(), (int) Math.ceil(most)); }
+        if (dragging) { speed.addMovement(e); speed.computeCurrentVelocity(1000); fling.fling(0, (int) scroll, 0, (int) ((turned ? speed.getXVelocity() : -speed.getYVelocity()) / unit), 0, 0, (int) lowest(), (int) Math.ceil(most)); }
         else if (pressed != null) { Item t = pressed; for (int i = 0; i < items.size(); i++) if (items.get(i).r.equals(t.r)) focus = i;  // (where a pad goes on from)
           helpKept = t.help.isEmpty() ? null : t.help; if (t.side != null) { if (x >= t.arrows && x < t.lower) t.side.accept(-1); else if (x > t.higher) t.side.accept(1); else Sound.make(Sound.NAVIGATE); } else  // (only the arrows change something; elsewhere a touch explains it)
           if (t.go != null) { performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); int was = page; press(t); if (page != was) helpKept = null; } }

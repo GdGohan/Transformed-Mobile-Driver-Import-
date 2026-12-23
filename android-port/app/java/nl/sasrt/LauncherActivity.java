@@ -12,6 +12,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import java.io.IOException;
+import java.util.Locale;
 
 /** The app's start: choosing how the game looks and runs, the phone's test, the player's files, and the start of the game itself. */
 public class LauncherActivity extends Activity implements MenuView.Host {
@@ -25,6 +26,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
+    Lying.ask(this);
     MenuView.spun = 0;
     files = new GameFiles(this);
     if (!Own.is(this) && !files.ready() && Own.installed(this, Own.MINE)) { handOver(); return; }  // (the shared app has done its work)
@@ -38,10 +40,11 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     Updater.look(getApplicationContext(), r -> later.post(() -> { update = r; menu.update = r; menu.invalidate(); }), none -> { });
   }
   private Updater.Release update;
+  private String built;  // the language and the screen that the menu was made for
   /** Makes the screen, in the chosen language. */
   private void build() {
     Options.chooseWords(this);
-    options = new Options(this, getDisplay());
+    options = new Options(this, Lying.screen(this)); built = Locale.getDefault() + Lying.size(this);
     try { menu = new MenuView(this, this, options, files); } catch (IOException e) { throw new RuntimeException(e); }
     menu.update = update;
     setContentView(menu);
@@ -50,6 +53,8 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override public void languageChanged() { boolean pad = menu.pad(); build(); menu.showLanguages(pad); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) {  // (the phone's language may be another one now)
     super.onConfigurationChanged(c);
+    Lying.ask(this);
+    if (built.equals(Locale.getDefault() + Lying.size(this))) return;  // (only turned)
     if (menu.copying != null || menu.looking != null || menu.asking()) return;
     int page = menu.page();
     build();
