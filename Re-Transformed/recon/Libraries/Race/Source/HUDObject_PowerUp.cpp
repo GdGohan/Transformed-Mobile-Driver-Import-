@@ -15,6 +15,10 @@
 #include "Libraries/Race/Source/RacingGame/WeaponType.h"
 #include "VehicleAudioTweaks.h"
 #include "GenHashTable_TextHashes.h"
+#ifdef __ANDROID__
+#include "TouchLayout.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/OverrideType.h"
+#endif
 
 namespace HUD
 {
@@ -171,6 +175,39 @@ namespace HUD
 		return changed;
 	}
 
+#ifdef __ANDROID__
+	// Not in the original: with the touch layout the number of shots is the iOS version's badge, in its place (TouchLayout.h)
+	static bool g_touchCount = false;
+	static unsigned int g_count = 0;
+	static void PowerUp_PlaceCount(unsigned int view, bool touch)
+	{
+		const unsigned int count = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_MULTIPLE].m_hashes[view];
+		CurrentKeyFrameState* const state = ToolSceneManager()->GetObjectState(count);
+		if (state == 0)
+		{
+			return;
+		}
+		const unsigned int kept = ToolSceneManager()->GetOverrideType(count) & ~OverrideType_Position;
+		state->m_x = touch ? TouchLayout::kCountX : TouchLayout::kCountOwnX;
+		state->m_y = touch ? TouchLayout::kCountY : TouchLayout::kCountOwnY;
+		ToolSceneManager()->SetOverrideType(count, static_cast<OverrideType>(kept | (touch ? OverrideType_Position : 0)));
+	}
+	void PowerUp_UseTouchCount(unsigned int view, bool touch)
+	{
+		const unsigned int count = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_MULTIPLE].m_hashes[view];
+		if (touch != g_touchCount && g_count >= 2)
+		{
+			const unsigned int own[] = { DESC_Mult_x2, DESC_Mult_x3, DESC_Mult_x4, DESC_Mult_x5, DESC_Mult_x6, DESC_Mult_x7, DESC_Mult_x8, DESC_Mult_x9 };
+			ToolSceneManager()->SetNewTexture(count, touch ? TouchLayout::kPicture_Count + g_count : own[g_count - 2]);
+		}
+		if (touch || g_touchCount)
+		{
+			PowerUp_PlaceCount(view, touch);
+		}
+		g_touchCount = touch;
+	}
+#endif
+
 	void HUDObject_PowerUp::ChangeMultTexture(HUD::ObjectID object, unsigned int multiplier)
 	{
 		unsigned int texture;
@@ -191,6 +228,10 @@ namespace HUD
 			return;
 		}
 		}
+#ifdef __ANDROID__
+		g_count = multiplier;
+		texture = g_touchCount ? TouchLayout::kPicture_Count + multiplier : texture;
+#endif
 		const unsigned int textured = g_HUDObjectNames[static_cast<unsigned int>(object)].m_hashes[m_viewColumn];
 		ToolSceneManager()->SetNewTexture(textured, texture);
 	}

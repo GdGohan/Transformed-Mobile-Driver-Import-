@@ -6,6 +6,11 @@
 #ifdef __ANDROID__
 #include "GenHashTable_GameHashes.h"
 #include "GameInfo.h"
+#include "Inventory.h"
+#include "ServiceList.h"
+#include "GenHashTable_ServiceHashes.h"
+#include <stdio.h>
+#include <string.h>
 #endif
 #include "Libraries/SeSumoTool/SumoToolEm/ST_EmSumoToolManager.h"
 #include "Libraries/Race/Source/RacingGame/Message.h"
@@ -79,6 +84,31 @@ namespace HUD
 	}
 
 #ifdef __ANDROID__
+	// Not in the original, a test (SART_GIVE=weapon,shots;weapon,shots...): the player gets each of these items in turn, three seconds each
+	static void HUDManager_Give(float deltaTime)
+	{
+		static const char* const s_list = getenv("SART_GIVE");
+		static const char* s_next = s_list;
+		static float s_wait = 0.0f;
+		Racer* const racer = s_list != 0 && RaceHandler::m_eRaceSituation == eRaceSituation_Racing ? RaceHandler::GetCarForViewport(0) : 0;
+		Inventory* const inventory = racer != 0 ? static_cast<Inventory*>(racer->m_services.GetService(ServiceHash_INVENTORY)) : 0;
+		if (inventory == 0 || (s_wait -= deltaTime) > 0.0f)
+		{
+			return;
+		}
+		s_wait = 3.0f;
+		int weapon = 0;
+		int shots = 0;
+		if (sscanf(s_next, "%d,%d", &weapon, &shots) != 2)
+		{
+			return;
+		}
+		s_next = strchr(s_next, ';') != 0 ? strchr(s_next, ';') + 1 : s_list;
+		inventory->RemoveWeapon(0);
+		inventory->ClearEmptySlot();
+		inventory->AddWeapon(weapon, shots, 0, 0, 0);
+	}
+
 	// Not in the original, a test (SART_HUDTEST): the race HUD's messages one after the other, from the start of a race on
 	static void HUDManager_Test(HUDManager* manager, float deltaTime)
 	{
@@ -139,6 +169,7 @@ namespace HUD
 	{
 #ifdef __ANDROID__
 		HUDManager_Test(this, deltaTime);
+		HUDManager_Give(deltaTime);
 #endif
 		for (unsigned int i = 0; i < kMaxInstances; ++i)
 		{

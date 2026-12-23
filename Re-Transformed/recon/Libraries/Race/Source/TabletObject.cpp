@@ -184,10 +184,13 @@ namespace HUD
 		}
 	}
 
+	void PowerUp_UseTouchCount(unsigned int view, bool touch);  // HUDObject_PowerUp.cpp
+
 	// a game pad took over: the item display and the star bar go back to their own places, and the display to its own ring
 	void TabletObject_LeaveTouchLayout(unsigned int view)
 	{
 		SceneManager* const scenes = ToolSceneManager();
+		PowerUp_UseTouchCount(view, false);
 		for (unsigned int i = 0; i < kDisplayCount; ++i)
 		{
 			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[view];
@@ -350,6 +353,7 @@ namespace HUD
 			SetObjectOverride8(kDisplays[i], scale, scale);
 			SumoTool_ShowBesideArea(display);
 		}
+		PowerUp_UseTouchCount(m_viewColumn, true);
 		// the display's own ring is the button's here
 		const unsigned int back = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[m_viewColumn];
 		const CObjectEntry* const ring = scenes->GetSumoObject(back);

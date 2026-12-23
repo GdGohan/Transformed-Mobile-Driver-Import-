@@ -29,7 +29,7 @@ namespace TouchLayout
 		{ HUD::HUD_OBJ_TABLET_STEERING, false, true, 0.211f, 0.172f, 0.3453f, 0.0524f, 0.0930f, 185.0f, -0.711f },
 		{ HUD::HUD_OBJ_TABLET_ACCELERATION, true, true, 0.200f, 0.178f, 0.3453f, 0.0336f, 0.0583f, 91.9f, 0.719f },
 		{ HUD::HUD_OBJ_TABLET_WEAPON, true, true, 0.414f, 0.3193f, 0.1876f, 0.0329f, 0.0583f, 91.9f, 0.712f },
-		{ HUD::HUD_OBJ_WEAPON_V2, true, true, 0.414f, 0.3193f, 0.1568f, 1.1140f, 0.1611f, 100.0f, 0.712f },
+		{ HUD::HUD_OBJ_WEAPON_V2, true, true, 0.414f, 0.3207f, 0.1784f, 1.1141f, 0.1548f, 174.0f, 0.712f },  // (the item's picture fills the ring there)
 		// the all star's picture, with the stars around it (the Windows version shows it in the item display's middle too)
 		{ HUD::HUD_OBJ_STARBAR_V2, true, true, 0.414f, 0.3193f, 0.1568f, 1.1143f, 0.1618f, 100.0f, 0.712f },
 		{ HUD::HUD_OBJ_TABLET_PAUSE, true, false, 0.0987f, 0.0926f, 0.1773f, 0.0290f, 0.0513f, 77.0f, 0.508f },
@@ -44,6 +44,12 @@ namespace TouchLayout
 	const float kMoveTop = 0.4f;
 	const float kMoveLeast = 0.01f;
 
+	// how many shots are left: a badge on the ring's upper right, in the item display's group (there it is under the item on the right)
+	const float kCountX = 1.1258f;
+	const float kCountY = 0.0389f;
+	const float kCountOwnX = 1.1242f;
+	const float kCountOwnY = 0.1750f;
+
 	const float kArrowsWidth = 0.1084f / 0.1574f;  // of their height
 
 	// the pictures (android-port/touch_ios.py)
@@ -56,7 +62,8 @@ namespace TouchLayout
 		kPicture_Pause = 0x70550400,
 		kPicture_ArrowsUp = 0x70550500,  // 30 pictures of 5 frames each, over and over
 		kPicture_ArrowsDown = 0x70550600,
-		kPicture_None = 0x70550700
+		kPicture_None = 0x70550700,
+		kPicture_Count = 0x70550700  // + 2 to 9
 	};
 	const float kFrameRate = 60.0f;
 	const float kChangeFrames = 10.0f;  // to go red and back, for an item's blue to come, and to slide in
