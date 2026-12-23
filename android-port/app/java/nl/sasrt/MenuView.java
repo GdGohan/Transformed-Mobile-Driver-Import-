@@ -287,7 +287,7 @@ final class MenuView extends View {
       reset(c, right - 18 - half, right - 18, say("RESET TO OPTIMIZED"), tuned, say(t == null ? "This needs the phone test first" : "Resets this level, with a resolution that stays smooth on your phone, even when it is hot"), () -> { if (t == null) host.test(); else options.optimize(t, l); invalidate(); });
     }
     list.set(pl + 4, languages ? 174 : 236, right - 4, 620);
-    most = Math.max(0, n * (rh + 8) + 12 - list.height()); scroll = clamp(scroll); float y = list.top + (languages ? 10 : 4) - scroll, r = right - (most > 0 ? 28 : 18);
+    most = Math.max(0, n * (rh + 8) + 12 - list.height()); scroll = clamp(scroll); float y = list.top + (languages ? 10 : 4) - scroll, r = right - (most > 0 ? 40 : 18);
     c.save(); c.clipRect(list);
     for (int i = 0; i < n; i++, y += rh + 8) {
       final int k = i;
@@ -299,9 +299,7 @@ final class MenuView extends View {
     }
     if (!framed.isEmpty()) edge(c, framed);
     c.restore();
-    if (most > 0) {
-      float whole = list.height() + most; parts.scroll(c, right - 28, list.top + 2, list.bottom - 6, scroll / whole, (scroll + list.height()) / whole);
-    }
+    if (most > 0) parts.scroll(c, right - 36, list.top + 2, (list.height() - 8) / 451, scroll / most);
     button(c, right - 250, 46, right, 98, say("PHONE TEST"), false, say("Let your phone drive a short race to find the best level"), () -> show(TEST));  // (last: the levels are found by their number)
   }
   private final RectF framed = new RectF();  // (the glowing edge goes over what is next to it)
@@ -400,7 +398,7 @@ final class MenuView extends View {
       if (s.charAt(0) == '>') { din(c, s.substring(1), x, y, 18.5f, 0, 0xff91f1fc); continue; }
       int two = s.indexOf('\t'); din(c, two < 0 ? s : s.substring(0, two), x, y, 18.5f, 0, Color.WHITE); if (two >= 0) din(c, s.substring(two + 1), x + 323, y, 18.5f, 0, Color.WHITE);
     }
-    float at = Math.max(0, scroll) / most * .92f; parts.scroll(c, right, 60, 660, at, at + .08f);  // (as small as the bar's knob can be)
+    parts.scroll(c, right - 12, 149, 1, scroll / most);  // (as large and as high as on the game's own pages)
   }
 
   // the game's files: where they come from, and whether they are there

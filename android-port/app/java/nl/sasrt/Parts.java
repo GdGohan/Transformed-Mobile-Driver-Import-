@@ -30,10 +30,6 @@ final class Parts {
     if (a > z) { a = l + (r - l) * left / (left + right); z = a; }
     piece(c, b, 0, 0, left, h, l, t, a, e); piece(c, b, left, 0, w - right, h, a, t, z, e); piece(c, b, w - right, 0, w, h, z, t, r, e);
   }
-  private void tall(Canvas c, String name, float l, float t, float b, float k, int end) {
-    Bitmap p = all.get(name); int w = p.getWidth(), h = p.getHeight(); float r = l + w * k;
-    piece(c, p, 0, 0, w, end, l, t, r, t + end * k); piece(c, p, 0, end, w, h - end, l, t + end * k, r, b - end * k); piece(c, p, 0, h - end, w, h, l, b - end * k, r, b);
-  }
   private void middle(Canvas c, String name, float x, float y, float high, int alpha) {
     Bitmap b = all.get(name); float w = high * b.getWidth() / b.getHeight() / 2; paint.setAlpha(alpha); piece(c, b, 0, 0, b.getWidth(), b.getHeight(), x - w, y - high / 2, x + w, y + high / 2); paint.setAlpha(255);
   }
@@ -90,5 +86,9 @@ final class Parts {
     c.save(); c.clipRect(l, t, l + (r - l) * part, t + 58 * k); wide(c, "line_lit", l, t, r, k, 6, 6); c.restore();
   }
   void knob(Canvas c, float x, float y, float k) { middle(c, "knob", x, y, 58 * k, 255); }
-  void scroll(Canvas c, float l, float t, float b, float a, float z) { float k = .62f; tall(c, "scroll", l, t, b, k, 40); tall(c, "scroll_pill", l + 6 * k, t + 26 + a * (b - t - 52), t + 26 + z * (b - t - 52), k, 14); }
+  /** The menus' scroll bar with its top left at l t, k times as large: a picture of 32 x 451 that the game never stretches, with a knob that goes 332 down (at: 0 the top, 1 the end). */
+  void scroll(Canvas c, float l, float t, float k, float at) {
+    Bitmap b = all.get("scroll"), p = all.get("scroll_pill"); float x = l + 6 * k, y = t + (40 + 332 * Math.max(0, Math.min(1, at))) * k;
+    piece(c, b, 0, 0, b.getWidth(), b.getHeight(), l, t, l + b.getWidth() * k, t + b.getHeight() * k); piece(c, p, 0, 0, p.getWidth(), p.getHeight(), x, y, x + p.getWidth() * k, y + p.getHeight() * k);
+  }
 }
