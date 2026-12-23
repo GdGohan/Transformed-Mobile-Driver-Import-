@@ -415,7 +415,7 @@ final class MenuView extends View {
     String s = looking != null ? looking : problem != null ? problem : can ? "" : there && ios ? mute ? say("The game is ready. Only the speech (%s) is still missing: choose your PC version again. Only what is missing is copied.", Options.gameLanguageName(language)) : say("The game is ready. There is nothing to do.") : say("Choose both. What you chose stays as it is.");
     tint(problem != null && looking == null ? GOLD : Color.WHITE); din.wrap(c, s, m, can && looking == null ? 526 : 548, half * 2 - 20, 17, 26, 1, text);
     if (can && looking == null) button(c, m - 230, problem == null ? 526 : 572, m + 230, problem == null ? 588 : 628, say("START COPYING"), true, say("Copies what the game needs and gets everything ready"), host::take);
-    if (looking == null) {  // (last: the first thing here is choosing the files)
+    if (looking == null && Own.is(getContext())) {  // (last: the first thing here is choosing the files; not in the shared app, whose progress does not go over)
       button(c, right - 532, 46, right - 272, 98, say("EXPORT SAVE"), false, say("Puts your progress in a file, for another device or the PC version"), host::exportSave);
       button(c, right - 260, 46, right, 98, say("LOAD SAVE"), false, say("Takes your progress from such a file, also from the PC version"), host::importSave);
     }
