@@ -123,6 +123,7 @@ def part(anchor, group, more):   # the draws of one button, in place
     walk(I(group)); return [q for q in L if q[1] in inside]
 def ring(L, name): q = next(q for q in L if q[1] == I(name)); return (*middle(q), abs(q[5][3])*q[4])
 
+MULT = [0x452f2a61, 0x51290439, 0x5eddfa73, 0xf7e2f11c, 0x37f4c378, 0x8f2b810e, 0x61b2ccc4, 0x7c3ef963]   # the pictures "x2" to "x9"
 pics = {}   # name -> premultiplied picture
 jobs = {}   # name -> what bake makes it from
 def button(kind, anchor, group, surround, start, frames, size, more={}, extra=None):
@@ -139,7 +140,15 @@ def textures(group):
     walk(I(group)); return r
 def bars(a):   # the pause sign is text in the scene: two bars, as measured on a picture of the game
     n = a.shape[0]; y, x = np.mgrid[0:n*3, 0:n*3]; X, Y = (x+.5)/3/n-.5, (y+.5)/3/n-.5; m = ((abs(abs(X)-.073) < .038) & (abs(Y) < .155)).reshape(n, 3, n, 3).mean((1, 3))[..., None]; return a*(1-m)+255*m
+def badges():   # how many shots are left: white on a blue disc with a white edge. Its own pictures are 30 x 22 pixels; the same at eight times that, with the Windows version's numbers in it, which are the same ones
+    P = hud_ios.Pc(); n = 8; y, x = np.mgrid[0:22*n*3, 0:30*n*3]; r = np.hypot((x+.5)/3/n-15, (y+.5)/3/n-11); part = lambda m: m.reshape(22*n, 3, 30*n, 3).mean((1, 3))[..., None]
+    disc = part(r < 10.9); fill = part(r < 8.75); back = (disc-fill)*np.array([240, 242, 243, 243.])+fill*np.array([23, 51, 78, 212.])
+    for k in range(2, 10):
+        name = 0x70550700+k; a = P.picture(MULT[k-2]); a = np.concatenate([a[..., :3]*(a[..., 3:4]/255), a[..., 3:4]], -1); ys, xs = np.where((a[..., 3] > 128) & (a[..., 0] > 120)); x0, x1, y0, y1 = xs.min(), xs.max()+1, ys.min(), ys.max()+1
+        s = (x1-x0)/(13.8*n); X = (np.arange(30*n)+.5-15*n)*s+(x0+x1)/2-.5; Y = (np.arange(22*n)+.5-11.4*n)*s+(y0+y1)/2-.5; ok = ((X > 0) & (X < a.shape[1]-1))[None, :, None]*((Y > 0) & (Y < a.shape[0]-1))[:, None, None]; X = X.clip(0, a.shape[1]-1.01); Y = Y.clip(0, a.shape[0]-1.01)
+        i, j = Y.astype(int), X.astype(int); fy, fx = (Y-i)[:, None, None], (X-j)[None, :, None]; at = lambda di, dj: a[i+di][:, j+dj]; g = ((at(0, 0)*(1-fx)+at(0, 1)*fx)*(1-fy)+(at(1, 0)*(1-fx)+at(1, 1)*fx)*fy)*ok; pics[name] = back*(1-g[..., 3:4]/255)+g
 def make():
+    badges()
     button(DRIFT, 'ANCHOR_BOTTOMRIGHT', 'DRIFT', 'DRIFT_SURROUND', 460, 10, 368)
     button(PAUSE, 'ANCHOR_TOPRIGHT', 'PAUSE', 'PAUSE_SURROUND', 20, 10, 180, extra=bars)
     # the steering wheel: its area, and the knob (0 blue to 10 red) cut to the Windows knob's square
