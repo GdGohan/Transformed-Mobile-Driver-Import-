@@ -5,6 +5,7 @@
 // wheel bottom left, one big button for drift, brake and stunts bottom right, the item button beside it, pause top right.
 // It has no look back button and no stunt button of its own, and its paid All-Star button is left out.
 #include "HUDObjectID.h"
+#include "Libraries/Race/Source/RacingGame/WeaponType.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 
 namespace TouchLayout
@@ -29,6 +30,8 @@ namespace TouchLayout
 		{ HUD::HUD_OBJ_TABLET_ACCELERATION, true, true, 0.200f, 0.178f, 0.3453f, 0.0336f, 0.0583f, 91.9f, 0.719f },
 		{ HUD::HUD_OBJ_TABLET_WEAPON, true, true, 0.414f, 0.3193f, 0.1876f, 0.0329f, 0.0583f, 91.9f, 0.712f },
 		{ HUD::HUD_OBJ_WEAPON_V2, true, true, 0.414f, 0.3193f, 0.1568f, 1.1140f, 0.1611f, 100.0f, 0.712f },
+		// the all star's picture, with the stars around it (the Windows version shows it in the item display's middle too)
+		{ HUD::HUD_OBJ_STARBAR_V2, true, true, 0.414f, 0.3193f, 0.1568f, 1.1143f, 0.1618f, 100.0f, 0.712f },
 		{ HUD::HUD_OBJ_TABLET_PAUSE, true, false, 0.0987f, 0.0926f, 0.1773f, 0.0290f, 0.0513f, 77.0f, 0.508f },
 		// the arrows over and under the item button, on the Windows version's unused forward and backward buttons
 		{ HUD::HUD_OBJ_TABLET_WEAPON_FORWARD, true, true, 0.414f, 0.4887f, 0.1742f, 0.0329f, 0.0583f, 91.9f, 0.712f },
@@ -109,6 +112,18 @@ namespace TouchLayout
 			return true;
 		}
 		return false;
+	}
+
+	// whether the item button shows its arrows with this item: as the iOS version, not with one that cannot be aimed
+	inline bool HasArrows(int weapon)
+	{
+		switch (weapon)
+		{
+		case kWPN_ALLSTAR: case kWPN_BOOST: case kWPN_SHIELD: case kWPN_MINE_ALLSTAR: case kWPN_BLAST: case kWPN_BLAST_ALLSTAR:
+		case KWPN_1ST_PLACE_ATTACK: case kWPN_SUPER_GLOVE:
+			return false;
+		}
+		return true;
 	}
 
 	// the buttons the iOS version does not have

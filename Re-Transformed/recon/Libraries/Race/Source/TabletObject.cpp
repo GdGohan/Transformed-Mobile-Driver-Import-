@@ -42,7 +42,10 @@ namespace HUD
 	{
 		const unsigned int kTexture_Pressed = DESC_Bubble_Cyan;
 #ifdef __ANDROID__
-		float g_displayPlace[4];  // the item display's own place and scale, while the touch layout has it elsewhere
+		// what shows the item: the item display, and for the all star the star bar
+		const HUD::ObjectID kDisplays[] = { HUD::HUD_OBJ_WEAPON_V2, HUD::HUD_OBJ_STARBAR_V2 };
+		const unsigned int kDisplayCount = sizeof(kDisplays) / sizeof(kDisplays[0]);
+		float g_displayPlaces[kDisplayCount][4];  // their own places and scales, while the touch layout has them elsewhere
 #endif
 	}
 
@@ -181,23 +184,29 @@ namespace HUD
 		}
 	}
 
-	// a game pad took over: the item display goes back to its own place and ring
+	// a game pad took over: the item display and the star bar go back to their own places, and the display to its own ring
 	void TabletObject_LeaveTouchLayout(unsigned int view)
 	{
 		SceneManager* const scenes = ToolSceneManager();
-		const unsigned int display = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_V2].m_hashes[view];
-		CurrentKeyFrameState* const state = scenes->GetObjectState(display);
-		const unsigned int kept = scenes->GetOverrideType(display);
-		if (state == 0 || (kept & OverrideType_Position) == 0)
+		for (unsigned int i = 0; i < kDisplayCount; ++i)
 		{
-			return;
+			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[view];
+			CurrentKeyFrameState* const state = scenes->GetObjectState(display);
+			const unsigned int kept = scenes->GetOverrideType(display);
+			if (state == 0 || (kept & OverrideType_Position) == 0)
+			{
+				continue;
+			}
+			state->m_x = g_displayPlaces[i][0];
+			state->m_y = g_displayPlaces[i][1];
+			state->m_scaleX = g_displayPlaces[i][2];
+			state->m_scaleY = g_displayPlaces[i][3];
+			scenes->SetOverrideType(display, static_cast<OverrideType>(kept & ~(OverrideType_Position | OverrideType_Scale)));
+			if (kDisplays[i] == HUD::HUD_OBJ_WEAPON_V2)
+			{
+				scenes->ShowObject(g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[view], true);
+			}
 		}
-		state->m_x = g_displayPlace[0];
-		state->m_y = g_displayPlace[1];
-		state->m_scaleX = g_displayPlace[2];
-		state->m_scaleY = g_displayPlace[3];
-		scenes->SetOverrideType(display, static_cast<OverrideType>(kept & ~(OverrideType_Position | OverrideType_Scale)));
-		scenes->ShowObject(g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[view], true);
 	}
 
 	// the steering wheel's middle goes to where a thumb came down, inside the iOS version's bounds (TouchLayout.h); 1 when it moved
@@ -313,7 +322,7 @@ namespace HUD
 		SetPicture(0, TouchLayout::kPicture_Item + (launcher == 0 ? 0 : blue < 10 ? (blue < 1 ? 1 : blue) : 10 + red));
 		SetPicture(1, TouchLayout::kPicture_None);
 		unsigned int forwards = 1;
-		const bool bothWays = launcher != 0 && RaceHandler::m_pWorld->m_pWeaponManager->GetWeaponDefaultDirection(
+		const bool bothWays = launcher != 0 && TouchLayout::HasArrows(launcher->m_weaponType) && RaceHandler::m_pWorld->m_pWeaponManager->GetWeaponDefaultDirection(
 			static_cast<WeaponType>(static_cast<int>(launcher->m_weaponType)),
 			static_cast<WeaponSurfaceTypes>(WeaponHelpers::GetSurfaceTypeFromDriveMode(racer)), racer, forwards) != 0;
 		m_arrows = bothWays ? m_arrows + frames : 0.0f;
@@ -322,27 +331,31 @@ namespace HUD
 			m_arrows -= TouchLayout::kArrowFrames;
 		}
 		ShowArrows(shown && bothWays);
-		if (TouchLayout::Get(HUD::HUD_OBJ_WEAPON_V2, &x, &y, &scale, slide))
+		for (unsigned int i = 0; i < kDisplayCount; ++i)
 		{
-			const unsigned int display = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_V2].m_hashes[m_viewColumn];
+			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[m_viewColumn];
 			const CurrentKeyFrameState* const state = scenes->GetObjectState(display);
-			if (state != 0 && (scenes->GetOverrideType(display) & OverrideType_Position) == 0)
+			if (state == 0 || !TouchLayout::Get(kDisplays[i], &x, &y, &scale, slide))
 			{
-				g_displayPlace[0] = state->m_x;
-				g_displayPlace[1] = state->m_y;
-				g_displayPlace[2] = state->m_scaleX;
-				g_displayPlace[3] = state->m_scaleY;
+				continue;
 			}
-			SetObjectOverride2(HUD::HUD_OBJ_WEAPON_V2, x, y);
-			SetObjectOverride8(HUD::HUD_OBJ_WEAPON_V2, scale, scale);
-			SumoTool_ShowBesideArea(g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_V2].m_hashes[m_viewColumn]);
-			// the display's own ring is the button's here
-			const unsigned int back = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[m_viewColumn];
-			const CObjectEntry* const ring = scenes->GetSumoObject(back);
-			if (ring != 0 && ring->m_shown != 0)
+			if ((scenes->GetOverrideType(display) & OverrideType_Position) == 0)
 			{
-				scenes->HideObject(back, true);
+				g_displayPlaces[i][0] = state->m_x;
+				g_displayPlaces[i][1] = state->m_y;
+				g_displayPlaces[i][2] = state->m_scaleX;
+				g_displayPlaces[i][3] = state->m_scaleY;
 			}
+			SetObjectOverride2(kDisplays[i], x, y);
+			SetObjectOverride8(kDisplays[i], scale, scale);
+			SumoTool_ShowBesideArea(display);
+		}
+		// the display's own ring is the button's here
+		const unsigned int back = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[m_viewColumn];
+		const CObjectEntry* const ring = scenes->GetSumoObject(back);
+		if (ring != 0 && ring->m_shown != 0)
+		{
+			scenes->HideObject(back, true);
 		}
 		return true;
 	}
