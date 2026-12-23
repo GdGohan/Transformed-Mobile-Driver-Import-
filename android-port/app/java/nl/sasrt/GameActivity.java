@@ -116,6 +116,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   @Override public boolean onTouchEvent(MotionEvent e) {
     if (view == null || testing()) return super.onTouchEvent(e);
     int action = e.getActionMasked(), which = e.getActionIndex(), n = Math.min(e.getPointerCount(), 10);
+    if (action == MotionEvent.ACTION_DOWN) view.requestUnbufferedDispatch(e);  // every movement at once: Android saves them up for the screen's beat, which made the stick hitch
     boolean cancel = action == MotionEvent.ACTION_CANCEL;
     for (int i = 0; i < n; i++) {
       boolean down = (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && i == which;

@@ -106,7 +106,8 @@ Gelezen uit `ReadControl` van het iOS-programma (0x3271d0). De eerste versie nam
 De ster komt niet uit de itemweergave (`HUD_OBJ_WEAPON_V2`) maar uit `HUD_OBJ_STARBAR_V2`. Beide hebben op Windows hetzelfde midden, dus de indeling zet ze samen op de itemknop. Items zonder richting (All-Star, boost, schild, blast, handschoen en de aanval van de eerste plaats) hebben geen pijltjes, zoals `HUDObject_TabletWeapon::SetPrimaryWeapon` op iOS (0x45278c).
 
 ### De knop van de stick
-Hij werd in de spelstap van 60 Hz gezet en gaat nu bij elk getekend beeld naar de nieuwste plek van de vinger (`GameStatePlayGame_KnobFrameUpdate`, `SlTouchPad_Platform::GetNewestPosition`). Het sturen zelf blijft in de spelstap. Op de emulator (10 tot 20 beelden per seconde) is het verschil niet te meten.
+Hij werd in de spelstap van 60 Hz gezet en gaat nu bij elk getekend beeld naar de nieuwste plek van de vinger (`GameStatePlayGame_KnobFrameUpdate`, `SlTouchPad_Platform::GetNewestPosition`). Het sturen zelf blijft in de spelstap. Dat alleen hielp nauwelijks. De echte oorzaak van het haperen: Android bundelt de vingerbewegingen op de maat van het scherm (ongeveer 60 per seconde), en dat loopt soms niet gelijk met het getekende beeld.
+`GameActivity.onTouchEvent` vraagt daarom bij elke aanraking `requestUnbufferedDispatch`. Gemeten op de telefoon met een gelijkmatige veeg, rond 570 beelden: eerst 16 keer stil en 16 sprongen, met de nieuwste plek per beeld 14 en 15, met directe doorgifte 0 en 3.
 
 ## Touchbesturing: techniek
 - Auto-gas zit in de originele code: `BehaviourHuman::AssistPedals` met `m_steerAssist` (standaard 1.0 bij touch en kantelen).
