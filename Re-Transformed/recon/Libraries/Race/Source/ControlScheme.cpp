@@ -20,6 +20,10 @@
 #include <string.h>
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 #include <float.h>
+#ifdef __ANDROID__
+#include "StuntSwipe.h"
+#include "SeCore/Common/SeClockManager.h"
+#endif
 
 // The control scheme lists: six, made on first use, two per layout (index >> 1: the standard
 // controls, then the two alternative ones; index & 1: the advanced controls flag). A pad's list
@@ -117,7 +121,7 @@ ControlMappingTemplate g_ControlMappings_AltControl2[19] =
 	{ eControlFunction_StuntUp,{ ControlMapping(ControlTouchSlider(536, 537, 0, 0, kAxis_Vertical), 0) } },
 	{ eControlFunction_StuntDown,{ ControlMapping(ControlTouchSlider(536, 537, 0, 0, kAxis_Vertical), 1) } },
 #ifdef __ANDROID__
-	// as the iOS version: a stunt is a short swipe on the drift button (TouchLayout.h)
+	// as the iOS version: a stunt is a flick on the drift button (StuntSwipe.h, which has the distance it takes)
 	{ eControlFunction_StuntLeft,{ ControlMapping(ControlTouchDial(527, 0, 0, kPi, kQuarterPi, 0.12f)) } },
 	{ eControlFunction_StuntRight,{ ControlMapping(ControlTouchDial(527, 0, 0, 0.0f, kQuarterPi, 0.12f)) } },
 	{ eControlFunction_StuntBack,{ ControlMapping(ControlTouchDial(527, 0, 0, -kHalfPi, kQuarterPi, 0.12f)) } },
@@ -330,14 +334,15 @@ static float ControlTouchButton_Read(const ControlTouchButton* button, const SlT
 #ifdef __ANDROID__
 // Not in the original: the touch in progress that began on a shown model, or 0. The original's dials follow the touch
 // that began furthest left, so a stunt could not be done while the other thumb steers.
-const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model)
+static bool ControlTouch_IsOnModel(float x, float y, int model)
 {
 	const CObjectEntry* const object = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[model].m_hashes[0]);
-	if (object == 0 || object->m_shown == 0)
-	{
-		return 0;
-	}
-	const float shift = (object->m_pScene->m_transforms[3].m_matrix[4] - 1.0f) * 0.5f * object->m_pScene->m_transforms[2].m_matrix[4];
+	return object != 0 && object->m_shown != 0 && object->IsPointInsideObject(x / 1000.0f, y / 1000.0f -
+		(object->m_pScene->m_transforms[3].m_matrix[4] - 1.0f) * 0.5f * object->m_pScene->m_transforms[2].m_matrix[4]);
+}
+
+const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model)
+{
 	for (unsigned int i = 0; i < pad->m_eventCounts[kList_Active]; ++i)
 	{
 		const SlTouch* const touch = pad->GetTouch(pad->GetDragRange(i), 0);
@@ -348,12 +353,38 @@ const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model)
 		float startX = touch->m_startX;
 		float startY = touch->m_startY;
 		ControlTouch_ToHud(&startX, &startY);
-		if (object->IsPointInsideObject(startX / 1000.0f, startY / 1000.0f - shift))
+		if (ControlTouch_IsOnModel(startX, startY, model))
 		{
 			return touch;
 		}
 	}
 	return 0;
+}
+
+// the flick on the drift button, which the stunts' dials read; updated once with the scheme's touches
+static StuntSwipe s_stuntSwipe;
+
+static void ControlTouch_UpdateStuntSwipe(const SlTouchPad* pad)
+{
+	const int model = HUD::HUD_OBJ_ACCELERATION_POINTER;
+	const SlTouch* const touch = ControlTouch_FindOnModel(pad, model);
+	if (touch == 0)
+	{
+		s_stuntSwipe.End();
+		return;
+	}
+	float x = touch->m_x;
+	float y = touch->m_y;
+	ControlTouch_ToHud(&x, &y);
+	if (!s_stuntSwipe.Follows(touch->m_startId))
+	{
+		float startX = touch->m_startX;
+		float startY = touch->m_startY;
+		ControlTouch_ToHud(&startX, &startY);
+		s_stuntSwipe.Begin(touch->m_startId, startX, startY);
+	}
+	s_stuntSwipe.Update(x, y, ControlTouch_IsOnModel(s_stuntSwipe.m_startX, s_stuntSwipe.m_startY, model),
+		SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime);
 }
 #endif
 
@@ -363,19 +394,10 @@ static float ControlTouchDial_Read(const ControlTouchDial* control, const SlSing
 {
 	HUD::HUDInstance* const hud = RaceHandler::m_pWorld->m_pHUDManager->m_instances[0];
 #ifdef __ANDROID__
-	SlSingleTouchTracker own;
-	const SlTouch* const ownTouch = ControlTouch_FindOnModel(pad, control->m_model);
-	own.m_events = ownTouch != 0 ? SlSingleTouchTracker::kEvent_Dragging : 0;
-	if (ownTouch != 0)
+	if (control->m_model == HUD::HUD_OBJ_ACCELERATION_POINTER)
 	{
-		own.m_startX = ownTouch->m_startX;
-		own.m_startY = ownTouch->m_startY;
-		own.m_dragX = ownTouch->m_x;
-		own.m_dragY = ownTouch->m_y;
-		ControlTouch_ToHud(&own.m_startX, &own.m_startY);
-		ControlTouch_ToHud(&own.m_dragX, &own.m_dragY);
+		return s_stuntSwipe.IsTowards(control->m_angle, control->m_angleRange) ? 1.0f : 0.0f;
 	}
-	tracker = &own;
 #endif
 	if ((tracker->m_events & SlSingleTouchTracker::kEvent_Dragging) == 0)
 	{
@@ -841,6 +863,9 @@ void ControlScheme::UpdateTouchTrackers(SlGamepad* pad)
 	{
 		m_cameraTracker.Update(touchPad, rightId);
 	}
+#ifdef __ANDROID__
+	ControlTouch_UpdateStuntSwipe(touchPad);
+#endif
 }
 
 ControlScheme::ControlScheme()
