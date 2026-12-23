@@ -30,6 +30,10 @@
 #include "Libraries/SeSumoTool/SumoTool/Siff/SceneManager.h"
 #include "SeCore/Common/SeClockManager.h"
 #include "SecondaryScreenManager.h"
+#ifdef __ANDROID__
+#include "SlInput/Common/SlTouchPad_Platform.h"
+extern SlTouchPad_Platform* g_SlInput_Platform_touchPad;
+#endif
 #include "SlInput/Common/SlGamepad.h"
 #include "SlInput/Common/SlTouchPad.h"
 #include "User.h"
@@ -108,6 +112,107 @@ void GameState_PlayGame::OnExit()
 	SecondaryScreenManager::ms_pSE_RTTI_SINGLETON->SetCloneRenderList(0, 0xFFFFFFFF);
 }
 
+// the knob follows the touch, kept inside three quarters of the stick's ellipse
+static void GameStatePlayGame_KnobFollowsTouch(HUD::HUDManager* hud, unsigned int view, SlGamepad* gamepad, const CObjectEntry* map, bool newest)
+{
+	const SiffTransform& size = map->m_pScene->m_transforms[3];   // name guessed
+	float stickX = -1.0f;
+	float stickY = -1.0f;
+	float radiusX = -1.0f;
+	float radiusY = -1.0f;
+	const HUD::MsgParam stick[4] = { HUD::MsgParam(&stickX), HUD::MsgParam(&stickY), HUD::MsgParam(&radiusX), HUD::MsgParam(&radiusY) };
+	hud->HandleMessage(HUD::HUD_MSG_TABLET_STEERING_RANGE, view, stick, 4);
+	if (stickX == -1.0f && stickY == -1.0f && radiusX == -1.0f && radiusY == -1.0f)
+	{
+		return;
+	}
+	radiusX = static_cast<float>(radiusX * kKnobReach);
+	radiusY = static_cast<float>(radiusY * kKnobReach);
+	if (gamepad->m_touchConnected == 0 || gamepad->m_pTouchPads[0] == 0)
+	{
+		return;
+	}
+	const SlTouch* touch = 0;
+	{
+		float least = FLT_MAX;
+		for (unsigned int i = 0; i < gamepad->m_pTouchPads[0]->m_eventCounts[3]; ++i)
+		{
+			const SlTouch* const candidate = gamepad->m_pTouchPads[0]->GetTouch(gamepad->m_pTouchPads[0]->GetDragRange(i), 0);
+			if (candidate != 0 && candidate->m_startX < least)
+			{
+				least = candidate->m_startX;
+				touch = candidate;
+			}
+		}
+	}
+	if (touch == 0)
+	{
+		return;
+	}
+	float touchedX = touch->m_x;
+	float touchedY = touch->m_y;
+#ifdef __ANDROID__
+	if (newest && gamepad->m_pTouchPads[0] == g_SlInput_Platform_touchPad)
+	{
+		g_SlInput_Platform_touchPad->GetNewestPosition(touch->m_startId, &touchedX, &touchedY);
+	}
+#endif
+	float hudX = static_cast<float>(touchedX / kTouchUnits);
+	float hudY = static_cast<float>(touchedY / kTouchUnits);
+	SiffScreenFit::PointFromScreen(&hudX, &hudY);  // not in the original
+	const float touchX = hudX;
+	const float touchY = static_cast<float>(hudY - ((size.m_matrix[4] - 1.0f) * 0.5f * map->m_pScene->m_transforms[2].m_matrix[4]));
+	const float offsetX = touchX - stickX;
+	const float offsetY = touchY - stickY;
+	SlSimdMath::SlVec offset(offsetX, offsetY, 0.0f, 1.0f);
+#ifdef __ANDROID__
+	// inside the range's circle (an ellipse in the screen's units)
+	const float outX = offsetX / radiusX;
+	const float outY = offsetY / radiusY;
+	const float distance = sqrtf(outX * outX + outY * outY);
+	const float reach = 1.0f;
+#else
+	const float angle = static_cast<float>(atan2f(offsetX, offsetY) + kQuarterTurn);
+	const float edgeY = sinf(angle) * radiusY;
+	const float edgeX = cosf(angle) * radiusX;
+	const float reach = sqrtf(edgeX * edgeX + edgeY * edgeY);
+	const float distance = SlSimdMath::Sqrt(SlSimdMath::LengthSq3(offset)).X();
+#endif
+	if (distance > reach)
+	{
+		offset = offset * SlSimdMath::SlVec::Splat(reach / distance);
+	}
+	SlSimdMath::SlVector4 clamped;
+	offset.Store(clamped);
+	const HUD::MsgParam knob[2] = { HUD::MsgParam(clamped.X() + stickX), HUD::MsgParam(clamped.Y() + stickY) };
+	hud->HandleMessage(HUD::HUD_MSG_TABLET_STEERING_SET_STICK, view, knob, 2);
+}
+
+#ifdef __ANDROID__
+// Not in the original: the knob goes to the finger's newest place at each display frame, before the HUD's update there
+// (World_FrameUpdate). It was set at the 60 Hz tick only, which shows a place twice now and then and skips the next.
+static bool s_knobFollows[32];  // by racer: whether the last update had the knob under the finger
+
+void GameStatePlayGame_KnobFrameUpdate()
+{
+	if (RaceHandler::m_pWorld == 0)
+	{
+		return;
+	}
+	for (int i = 0; i < RaceHandler::m_iNumActiveRacers && i < 32; ++i)
+	{
+		Racer* const racer = s_knobFollows[i] ? RaceHandler::GetCar(i) : 0;
+		SlGamepad* const gamepad = racer != 0 ? racer->GetGamepad() : 0;
+		const CObjectEntry* const map = racer != 0 ?
+			ToolSceneManager()->GetSumoObject(g_HUDObjectNames[HUD::HUD_OBJ_TABLET_STEERING].m_hashes[racer->m_view]) : 0;
+		if (map != 0 && gamepad != 0)
+		{
+			GameStatePlayGame_KnobFollowsTouch(RaceHandler::m_pWorld->m_pHUDManager, racer->m_view, gamepad, map, true);
+		}
+	}
+}
+#endif
+
 // The race bookkeeping, then the steering stick of everybody local on the tablet's alternative control.
 void GameState_PlayGame::BaseUpdate()
 {
@@ -122,6 +227,12 @@ void GameState_PlayGame::BaseUpdate()
 	HUD::HUDManager* const hud = RaceHandler::m_pWorld->m_pHUDManager;
 	for (int i = 0; i < RaceHandler::m_iNumActiveRacers; ++i)
 	{
+#ifdef __ANDROID__
+		if (i < 32)
+		{
+			s_knobFollows[i] = false;
+		}
+#endif
 		Racer* const racer = RaceHandler::GetCar(i);
 		if (racer == 0 || racer->m_control == EControlType_AI || racer->m_control == EControlType_RemoteAI || racer->m_control == EControlType_Remote)
 		{
@@ -139,69 +250,13 @@ void GameState_PlayGame::BaseUpdate()
 			racer->GetControlScheme()->GetInputAmount(eControlFunction_SteerLeft, racer->GetGamepad(), eControlButtonType_Down, 0) != 0.0f)
 		{
 			m_steeringIdleTime = 0.0f;
-			// the knob follows the touch, kept inside three quarters of the stick's ellipse
-			float stickX = -1.0f;
-			float stickY = -1.0f;
-			float radiusX = -1.0f;
-			float radiusY = -1.0f;
-			const HUD::MsgParam stick[4] = { HUD::MsgParam(&stickX), HUD::MsgParam(&stickY), HUD::MsgParam(&radiusX), HUD::MsgParam(&radiusY) };
-			hud->HandleMessage(HUD::HUD_MSG_TABLET_STEERING_RANGE, view, stick, 4);
-			if (stickX == -1.0f && stickY == -1.0f && radiusX == -1.0f && radiusY == -1.0f)
-			{
-				continue;
-			}
-			radiusX = static_cast<float>(radiusX * kKnobReach);
-			radiusY = static_cast<float>(radiusY * kKnobReach);
-			if (gamepad->m_touchConnected == 0 || gamepad->m_pTouchPads[0] == 0)
-			{
-				continue;
-			}
-			const SlTouch* touch = 0;
-			{
-				float least = FLT_MAX;
-				for (unsigned int i = 0; i < gamepad->m_pTouchPads[0]->m_eventCounts[3]; ++i)
-				{
-					const SlTouch* const candidate = gamepad->m_pTouchPads[0]->GetTouch(gamepad->m_pTouchPads[0]->GetDragRange(i), 0);
-					if (candidate != 0 && candidate->m_startX < least)
-					{
-						least = candidate->m_startX;
-						touch = candidate;
-					}
-				}
-			}
-			if (touch == 0)
-			{
-				continue;
-			}
-			float hudX = static_cast<float>(touch->m_x / kTouchUnits);
-			float hudY = static_cast<float>(touch->m_y / kTouchUnits);
-			SiffScreenFit::PointFromScreen(&hudX, &hudY);  // not in the original
-			const float touchX = hudX;
-			const float touchY = static_cast<float>(hudY - ((size.m_matrix[4] - 1.0f) * 0.5f * map->m_pScene->m_transforms[2].m_matrix[4]));
-			const float offsetX = touchX - stickX;
-			const float offsetY = touchY - stickY;
-			SlSimdMath::SlVec offset(offsetX, offsetY, 0.0f, 1.0f);
+			GameStatePlayGame_KnobFollowsTouch(hud, view, gamepad, map, false);
 #ifdef __ANDROID__
-			// inside the range's circle (an ellipse in the screen's units)
-			const float outX = offsetX / radiusX;
-			const float outY = offsetY / radiusY;
-			const float distance = sqrtf(outX * outX + outY * outY);
-			const float reach = 1.0f;
-#else
-			const float angle = static_cast<float>(atan2f(offsetX, offsetY) + kQuarterTurn);
-			const float edgeY = sinf(angle) * radiusY;
-			const float edgeX = cosf(angle) * radiusX;
-			const float reach = sqrtf(edgeX * edgeX + edgeY * edgeY);
-			const float distance = SlSimdMath::Sqrt(SlSimdMath::LengthSq3(offset)).X();
-#endif
-			if (distance > reach)
+			if (i < 32)
 			{
-				offset = offset * SlSimdMath::SlVec::Splat(reach / distance);
+				s_knobFollows[i] = true;
 			}
-			SlSimdMath::SlVector4 clamped;
-			offset.Store(clamped);
-			const HUD::MsgParam knob[2] = { HUD::MsgParam(clamped.X() + stickX), HUD::MsgParam(clamped.Y() + stickY) };
-			hud->HandleMessage(HUD::HUD_MSG_TABLET_STEERING_SET_STICK, view, knob, 2);
+#endif
 			continue;
 		}
 		if (gamepad->m_touchConnected == 0 || gamepad->m_pTouchPads[0] == 0)

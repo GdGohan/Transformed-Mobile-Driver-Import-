@@ -52,6 +52,9 @@ void World::PreUpdate(float dt)
 }
 
 void RacerMarkers_FrameUpdate(float dt);  // RacerMarkerService.cpp
+#ifdef __ANDROID__
+void GameStatePlayGame_KnobFrameUpdate();  // GameStatePlayGame.cpp
+#endif
 
 // Not in the original: the HUD is the draw group's (SeTickRate::g_hudPerFrame). Its update runs at each display
 // frame, by the time the frame shows (its clock moved on by the world updates' steps), after the racers' markers are
@@ -73,6 +76,9 @@ static void World_FrameUpdate()
 	}
 	const float dt = g_World_hudClock.Frame();
 	RacerMarkers_FrameUpdate(dt);
+#ifdef __ANDROID__
+	GameStatePlayGame_KnobFrameUpdate();
+#endif
 	const float step = g_World_hudClock.m_step;
 	// whole steps, to the nearest: a frame about a step long (its offset from the tick wobbles a little from frame to
 	// frame) is one update, a frame two steps long (30 fps) two

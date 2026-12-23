@@ -410,6 +410,41 @@ void SlTouchPad_Platform::UpdateTouchDatabase()
 	}
 }
 
+#ifdef __ANDROID__
+// Not in the original: where a touch in progress is by the newest input queued since the last update, which the next one
+// takes in; x and y stay as they are when there is none.
+void SlTouchPad_Platform::GetNewestPosition(unsigned int id, float* x, float* y)
+{
+	for (unsigned int m = 0; m < m_mapped; ++m)
+	{
+		if (m_recordIds[m] != id)
+		{
+			continue;
+		}
+		g_SlTouchPad_Platform_queueLock.Lock();
+		for (unsigned int b = static_cast<unsigned int>(g_SlTouchPad_Platform_queue.size()); b-- > 0;)
+		{
+			const SlTouchInputBatch* const batch = g_SlTouchPad_Platform_queue[b];
+			for (unsigned int j = 0; j < batch->m_count; ++j)
+			{
+				const TOUCHINPUT& input = batch->m_inputs[j];
+				if (static_cast<int>(input.dwID) == m_windowsIds[m])
+				{
+					float at[2] = { *x, *y };
+					Transform(at, static_cast<float>(input.x), static_cast<float>(input.y));
+					*x = at[0];
+					*y = at[1];
+					g_SlTouchPad_Platform_queueLock.Unlock();
+					return;
+				}
+			}
+		}
+		g_SlTouchPad_Platform_queueLock.Unlock();
+		return;
+	}
+}
+#endif
+
 // a WM_TOUCH message's points queued (in client coordinates) and its handle closed
 void SlTouchPad_Platform::QueueTouchInput(unsigned int count, void* handleIn)
 {

@@ -15,6 +15,9 @@ public:
 	SlTouchPad_Platform();  // 0x00612C00
 	static void SetScreenSize(unsigned int, unsigned int);  // 0x00612CC0
 	static void QueueTouchInput(unsigned int, void*);  // 0x00613720
+#ifdef __ANDROID__
+	void GetNewestPosition(unsigned int id, float* x, float* y);  // not in the original
+#endif
 
 	char m_unknownDC[0x4];
 	unsigned int m_isFirstUpdate; // +0xE0  Guessed: the name.
