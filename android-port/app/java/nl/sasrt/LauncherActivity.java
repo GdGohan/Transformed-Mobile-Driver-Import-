@@ -163,7 +163,10 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private void run(String settings) {
     if (starting) return;
     starting = true;
-    // a game that still runs has its old settings: it goes first
+    stopped(() -> { startActivity(new Intent(this, GameActivity.class).putExtra("options", settings)); later.postDelayed(() -> starting = false, 1500); });  // (a game that still runs has its old settings)
+  }
+  /** Does this once the game does not run any more. */
+  private void stopped(Runnable then) {
     ActivityManager m = getSystemService(ActivityManager.class);
     int[] tries = {0};
     Runnable[] go = {null};
@@ -171,8 +174,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       boolean there = false;
       if (m.getRunningAppProcesses() != null) for (ActivityManager.RunningAppProcessInfo p : m.getRunningAppProcesses()) if (p.processName.endsWith(":game")) { there = true; if (tries[0] == 0) android.os.Process.killProcess(p.pid); }
       if (there && tries[0]++ < 40) { later.postDelayed(go[0], 50); return; }
-      startActivity(new Intent(this, GameActivity.class).putExtra("options", settings));
-      later.postDelayed(() -> starting = false, 1500);
+      then.run();
     };
     go[0].run();
   }
@@ -228,6 +230,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override public void chooseFile() { choosing = true; startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS), 2); }
   @Override protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == 4 || request == 5) { if (result == RESULT_OK && data != null && data.getData() != null) { if (request == 4) exported(data.getData()); else imported(data.getData()); } return; }
     if (request == 3) {
       Runnable go = allowed; allowed = null;
       if (getPackageManager().canRequestPackageInstalls()) { if (go != null) go.run(); }
@@ -271,6 +274,52 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     awake(false);
     menu.copying = null; menu.fetching = false; menu.problem = wrong; if (menu.slot != null) menu.slot.leave(); menu.rest();
     if (wrong == null) { build(); menu.rest(); menu.show(MenuView.HOME); sendAway(); } else menu.show(MenuView.FILES);
+  }
+
+  // ---- the player's progress, as a file (SaveFile)
+  private void tell(String title, String text) { if (!isDestroyed()) menu.ask(title, text, new String[] {say("OK")}); }
+  @Override public void exportSave() {
+    if (!new SaveFile(this).there()) { tell(say("EXPORT SAVE"), say("There is no progress on this phone yet.")); return; }
+    choosing = true;
+    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, SaveFile.NAME).putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS), 4);
+  }
+  private void exported(Uri to) {
+    new Thread(() -> {
+      String wrong = null;
+      try { new SaveFile(this).export(this, to); } catch (IOException | RuntimeException e) { wrong = say("That did not work: %s", e.getMessage()); }
+      String end = wrong != null ? wrong : say("Your progress is in the file. Load it on another phone with LOAD SAVE.");
+      later.post(() -> tell(say("EXPORT SAVE"), end));
+    }).start();
+  }
+  @Override public void importSave() {
+    if (!new SaveFile(this).kept()) { chooseSave(); return; }
+    menu.ask(say("LOAD SAVE"), say("Choose a file, or go back to the progress you had before you last loaded one."), new String[] {say("CHOOSE FILE"), say("GET PREVIOUS ONE BACK"), say("BACK")}, this::chooseSave, () -> replace(null));
+  }
+  private void chooseSave() {
+    choosing = true;
+    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS), 5);
+  }
+  private void imported(Uri from) {
+    new Thread(() -> {
+      byte[] d = null; String wrong = null;
+      try { d = SaveFile.read(this, from); if (d == null) wrong = say("This file is not a save of this game, or it is damaged. A save is called %s.", SaveFile.NAME); } catch (IOException | RuntimeException e) { wrong = say("That did not work: %s", e.getMessage()); }
+      byte[] got = d; String end = wrong;
+      later.post(() -> {
+        if (isDestroyed()) return;
+        if (end != null) { tell(say("LOAD SAVE"), end); return; }
+        if (!new SaveFile(this).there()) { replace(got); return; }
+        menu.ask(say("LOAD SAVE"), say("This takes the place of the progress on this phone. You can get that back later with the same button."), new String[] {say("LOAD"), say("BACK")}, () -> replace(got));
+      });
+    }).start();
+  }
+  /** This save, or without one the kept one. The game must not run then: it would write its own over it. */
+  private void replace(byte[] d) {
+    stopped(() -> new Thread(() -> {
+      String wrong = null;
+      try { SaveFile s = new SaveFile(this); if (d == null) s.back(); else s.take(d); } catch (IOException | RuntimeException e) { wrong = say("That did not work: %s", e.getMessage()); }
+      String end = wrong != null ? wrong : say("Your progress is loaded. It is there when you start the game.");
+      later.post(() -> tell(say("LOAD SAVE"), end));
+    }).start());
   }
 
   // ---- a new version of the app

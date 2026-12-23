@@ -5,7 +5,7 @@ import pathlib, re, subprocess, sys, zipfile, zlib
 import numpy as np
 import paths
 HERE = pathlib.Path(__file__).resolve().parent; APK = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else HERE/'build/apk/sasrt.apk'; bad = []
-GOOD = r'AndroidManifest\.xml|classes\.dex|resources\.arsc|res/(xml|drawable|mipmap-anydpi-v26)/[\w-]+\.xml|res/drawable-nodpi-v4/own_icon\.png|assets/own_manifest\.bin|lib/arm64-v8a/(libsasrt|libdxvk_d3d9)\.so|assets/(licenses\.txt|game\.macho|game\.macho\.map|holes\.bin|own/shaders/[0-9a-f]{16}\.cso)|META-INF/[\w./-]+'
+GOOD = r'AndroidManifest\.xml|classes\.dex|resources\.arsc|res/(xml|drawable|mipmap-anydpi-v26)/[\w-]+\.xml|res/drawable-nodpi-v4/own_icon\.png|assets/own_manifest\.bin|lib/arm64-v8a/(libsasrt|libdxvk_d3d9)\.so|assets/(licenses\.txt|credits\.txt|game\.macho|game\.macho\.map|holes\.bin|own/shaders/[0-9a-f]{16}\.cso)|META-INF/[\w./-]+'
 N = 64; M = np.array([0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9, 0x27D4EB2F165667C5, 0x85EBCA77C2B2AE63, 0xFF51AFD7ED558CCD, 0xC4CEB9FE1A85EC53, 0x9FB21C651E98DF25], np.uint64)
 def marks(b, step):   # one number for each piece of 64 bytes, a piece every so many bytes; pieces with hardly anything in them left out
     b = np.frombuffer(b, np.uint8)

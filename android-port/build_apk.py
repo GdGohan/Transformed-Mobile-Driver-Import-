@@ -40,6 +40,7 @@ with zipfile.ZipFile(W/'base.apk', 'a') as z:
     z.write(W/'classes.dex', 'classes.dex', zipfile.ZIP_DEFLATED)
     for f in (PORT/'build/host/libsasrt.so', PORT/'build/dxvk/libdxvk_d3d9.so'): run(NDK/'llvm-strip.exe', '--strip-unneeded', '-o', W/f.name, f); z.write(W/f.name, f'lib/arm64-v8a/{f.name}', zipfile.ZIP_STORED)
     z.writestr('assets/own_manifest.bin', OWN, zipfile.ZIP_DEFLATED)
+    z.write(PORT/'app/assets/credits.txt', 'assets/credits.txt', zipfile.ZIP_DEFLATED)
     z.writestr('assets/licenses.txt', licenses(), zipfile.ZIP_DEFLATED)
     for f in sorted((PORT/'build/shaders').glob('*.cso')): z.write(f, f'assets/own/shaders/{f.name}', zipfile.ZIP_DEFLATED)  # (make_shaders.py)
     for f in (PORT/'build/share_image/game.macho', PORT/'build/share_image/holes.bin', PORT/'build/game.macho.map'): z.write(f, f'assets/{f.name}', zipfile.ZIP_DEFLATED)  # (take_out.py)

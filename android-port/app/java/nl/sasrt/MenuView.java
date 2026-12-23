@@ -28,8 +28,8 @@ import java.util.function.IntConsumer;
 /** The start screen, in the style of the game's own menus: its background, logo, medals, icons and letters, its slanted tabs and glowing edges.
  * Everything is laid out in units of a 720th of the screen's height. */
 final class MenuView extends View {
-  interface Host { void play(); void test(); void chooseFolder(); void chooseFile(); void take(); void update(); void leave(); void languageChanged(); void turnMusic(); }
-  static final int HOME = 0, SETTINGS = 1, TEST = 2, FILES = 3;
+  interface Host { void play(); void test(); void chooseFolder(); void chooseFile(); void take(); void update(); void leave(); void languageChanged(); void turnMusic(); void exportSave(); void importSave(); }
+  static final int HOME = 0, SETTINGS = 1, TEST = 2, FILES = 3, CREDITS = 4;
   private static final int CYAN = 0xff19d3ff, SOFT = 0xffb9dcf5, GOLD = 0xffffc42e;
 
   private static final class Item { final RectF r = new RectF(); String help = "", sound = Sound.SELECT; Runnable go; IntConsumer side; float arrows, lower, higher; boolean list; float shift; }
@@ -91,7 +91,7 @@ final class MenuView extends View {
 
   // ---- pages
   int page() { return page; }
-  void show(int p) { if (plain) p = FILES; if (p != page) Sound.make(p == HOME ? Sound.PAGE_OFF : Sound.PAGE); page = p; host.turnMusic(); helpKept = null; focus = p == SETTINGS ? options.chosen : 0; languages = false; scroll = 0; fling.abortAnimation(); since = System.nanoTime(); invalidate(); }
+  void show(int p) { if (plain) p = FILES; if (p != page) Sound.make(p == HOME ? Sound.PAGE_OFF : Sound.PAGE); page = p; host.turnMusic(); helpKept = null; focus = p == SETTINGS ? options.chosen : 0; languages = false; scroll = p == CREDITS ? ABOVE : 0; still = 0; pace = 1; fling.abortAnimation(); awake(p == CREDITS); since = System.nanoTime(); invalidate(); }
   Object ask(String title, String text, String[] buttons, Runnable... does) { Sound.make(Sound.ASK); asked = new Asked(); asked.title = title; asked.text = text; asked.buttons = buttons; asked.does = does; focus = 0; since = System.nanoTime(); invalidate(); return asked; }
   /** Whether this question is still there. */
   boolean asks(Object question) { return asked == question; }
@@ -112,7 +112,7 @@ final class MenuView extends View {
     if (page == HOME || plain || copying != null) return copying != null || looking != null;
     int from = page;
     Sound.make(Sound.BACK);
-    show(from == TEST ? SETTINGS : HOME); if (page == HOME) focus = from == FILES ? 2 : 1;
+    show(from == TEST ? SETTINGS : HOME); if (page == HOME) focus = from == CREDITS ? 4 : from == FILES ? 2 : 1;
     return true;
   }
   private void answer(int i) { Sound.make(Sound.ASK_OFF); Asked a = asked; asked = null; focus = page == SETTINGS ? at() : 0; invalidate(); if (a.does.length > i && a.does[i] != null) a.does[i].run(); }
@@ -133,7 +133,7 @@ final class MenuView extends View {
     boolean over = asked != null;
     c.save();
     if (!over) { c.translate((1 - in) * 46, 0); }
-    if (page == HOME) home(c); else if (page == SETTINGS) graphics(c); else if (page == TEST) test(c); else files(c);
+    if (page == HOME) home(c); else if (page == SETTINGS) graphics(c); else if (page == TEST) test(c); else if (page == CREDITS) credits(c); else files(c);
     c.restore();
     if (over) { items = new ArrayList<>(); question(c, in); }
     if (focus >= items.size()) focus = Math.max(0, items.size() - 1);
@@ -220,6 +220,7 @@ final class MenuView extends View {
     float w = (right - left) / 4;
     for (int i = 0; i < 4; i++) tab(c, left + w * i, 520, w - 6, names[i], icons[i], i == 0, helps[i], does[i]);
     if (update != null) image(c, star, ball[0] + 26, ball[1] - 26, 34, 255);  // (there is a new one: by the last tab)
+    button(c, right - 220, 46, right, 98, say("CREDITS"), false, say("Who made this app and the game"), () -> show(CREDITS));
     din(c, say("Version %s", Updater.version(getContext())), right, 700, 13, 2, SOFT);
   }
   static long spun;  // when the logo came in; 0: it still has to
@@ -370,6 +371,38 @@ final class MenuView extends View {
     din(c, processor ? say("The processor sets the pace here: a lower level does not make it faster.") : say("Frames a second in the heaviest races, estimated from the test."), (l + pr) / 2, 600, 14.5f, 1, processor ? GOLD : SOFT);
   }
 
+  // the credits: as those of the game (its movie of them), whose names stand in assets/credits.txt, with the makers of this version before them
+  private static final float ABOVE = -560, LINE = 31.46f, RATE = 120;  // (how far below its place the first line comes in; the movie's lines are that far apart, and go that far in a second)
+  private static final long REST = 3_000_000_000L;
+  private String[] names;
+  private long still, rolled;  // until when it does not go on by itself, after the player moved it
+  private float pace;
+  private boolean held, stays;
+  private void awake(boolean on) { if (stays != on) { stays = on; post(() -> setKeepScreenOn(on)); } }
+  private String[] names() {
+    StringBuilder s = new StringBuilder(">" + say("Android version") + "\nJustMLC\n\n>Re-Transformed\nTyaap\n\n\n");
+    try (java.io.InputStream in = getContext().getAssets().open("credits.txt")) { s.append(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)); } catch (IOException e) { throw new RuntimeException(e); }
+    return s.toString().split("\n");  // (a heading has a > before it, as in the iOS version's own list; a second column a tab)
+  }
+  private void credits(Canvas c) {
+    if (names == null) names = names();
+    most = 110 + (names.length - 1) * LINE - 360;  // (the last line ends in the middle)
+    long now = System.nanoTime(); float dt = Math.min(.1f, (now - rolled) / 1e9f); rolled = now;
+    if (held || !fling.isFinished()) { still = now + REST; pace = 0; }
+    else if (now >= still && asked == null) { pace = Math.min(1, pace + dt / .6f); scroll = Math.min(most, scroll + RATE * pace * dt); }
+    awake(scroll < most);
+    if (scroll < most) postInvalidateOnAnimation();
+    paint.setShader(new LinearGradient(0, 0, vw * .62f, 0, 0xd9000010, 0x00000010, Shader.TileMode.CLAMP)); c.drawRect(-60, 0, vw, 720, paint); paint.setShader(null);
+    float high = Math.min(300, (right - left) * .27f), x = left + 104; image(c, logo, right - 40 - high * logo.getWidth() / logo.getHeight() / 2, 340, high, 255);
+    for (int i = Math.max(0, (int) ((scroll - 110) / LINE)); i < names.length; i++) {
+      float y = 110 + i * LINE - scroll; if (y > 745) break;
+      String s = names[i]; if (s.isEmpty()) continue;
+      if (s.charAt(0) == '>') { din(c, s.substring(1), x, y, 18.5f, 0, 0xff91f1fc); continue; }
+      int two = s.indexOf('\t'); din(c, two < 0 ? s : s.substring(0, two), x, y, 18.5f, 0, Color.WHITE); if (two >= 0) din(c, s.substring(two + 1), x + 323, y, 18.5f, 0, Color.WHITE);
+    }
+    float at = Math.max(0, scroll) / most * .92f; parts.scroll(c, right, 60, 660, at, at + .08f);  // (as small as the bar's knob can be)
+  }
+
   // the game's files: where they come from, and whether they are there
   private void files(Canvas c) {
     if (copying != null) { if (plain) simple(c); else copying(c); return; }
@@ -381,6 +414,10 @@ final class MenuView extends View {
     String s = looking != null ? looking : problem != null ? problem : can ? "" : there && ios ? mute ? say("The game is ready. Only the speech (%s) is still missing: choose your PC version again. Only what is missing is copied.", Options.gameLanguageName(language)) : say("The game is ready. There is nothing to do.") : say("Choose both. What you chose stays as it is.");
     tint(problem != null && looking == null ? GOLD : Color.WHITE); din.wrap(c, s, m, can && looking == null ? 526 : 548, half * 2 - 20, 17, 26, 1, text);
     if (can && looking == null) button(c, m - 230, problem == null ? 526 : 572, m + 230, problem == null ? 588 : 628, say("START COPYING"), true, say("Copies what the game needs and gets everything ready"), host::take);
+    if (looking == null) {  // (last: the first thing here is choosing the files)
+      button(c, right - 532, 46, right - 272, 98, say("EXPORT SAVE"), false, say("Puts your progress in a file, for another phone or the PC version"), host::exportSave);
+      button(c, right - 260, 46, right, 98, say("LOAD SAVE"), false, say("Takes your progress from such a file, also from the PC version"), host::importSave);
+    }
   }
   private void source(Canvas c, float l, float r, String name, String about, boolean chosen, boolean there) {
     panel(c, l, 122, r, 490, name);
@@ -431,6 +468,7 @@ final class MenuView extends View {
       parts.back(c, cx, cy, 35, down(n) || aimed(n));
       x = left + 84;
     }
+    if (page == CREDITS) return;
     line.setColor(0x99a9c3ee); line.setStrokeWidth(1.4f); c.drawLine(x, 646, right, 646, line);
     String s = pressed != null ? pressed.help : focus < items.size() ? items.get(pad ? focus : page == SETTINGS ? at() : 0).help : "";
     fitted(c, din, helpKept != null && !pad ? helpKept : s, x, 676, 17, right - x, 0, Color.WHITE);
@@ -455,7 +493,8 @@ final class MenuView extends View {
   private float downX, downY, downScroll;
   private boolean dragging;
   private String helpKept;
-  private float clamp(float y) { return Math.max(0, Math.min(most, y)); }
+  private float lowest() { return page == CREDITS ? ABOVE : 0; }
+  private float clamp(float y) { return Math.max(lowest(), Math.min(most, y)); }
   private static void press(Item t) { if (t.sound != null) Sound.make(t.sound); t.go.run(); }
   private Item under(float x, float y) {
     for (int i = items.size() - 1; i >= 0; i--) { Item t = items.get(i); if (t.r.contains(x, y) && (!t.list || list.contains(x, y))) return t; }
@@ -466,21 +505,21 @@ final class MenuView extends View {
     float x = e.getX() / unit, y = e.getY() / unit;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
-        pad = false; fling.abortAnimation(); downX = x; downY = y; downScroll = scroll; dragging = false; pressed = System.nanoTime() < resting ? null : under(x, y);
+        pad = false; fling.abortAnimation(); downX = x; downY = y; downScroll = scroll; dragging = false; held = true; pressed = System.nanoTime() < resting ? null : under(x, y);
         speed = VelocityTracker.obtain(); speed.addMovement(e); break;
       case MotionEvent.ACTION_MOVE:
         if (speed != null) speed.addMovement(e);
-        if (!dragging && page == SETTINGS && asked == null && most > 0 && list.contains(downX, downY) && Math.abs(y - downY) > 12) { dragging = true; pressed = null; }
+        if (!dragging && asked == null && (page == CREDITS || page == SETTINGS && most > 0 && list.contains(downX, downY)) && Math.abs(y - downY) > 12) { dragging = true; pressed = null; }
         if (dragging) scroll = clamp(downScroll + downY - y); else if (pressed != null && !pressed.r.contains(x, y)) pressed = null;
         break;
       case MotionEvent.ACTION_UP:
-        if (dragging) { speed.addMovement(e); speed.computeCurrentVelocity(1000); fling.fling(0, (int) scroll, 0, (int) (-speed.getYVelocity() / unit), 0, 0, 0, (int) Math.ceil(most)); }
+        if (dragging) { speed.addMovement(e); speed.computeCurrentVelocity(1000); fling.fling(0, (int) scroll, 0, (int) (-speed.getYVelocity() / unit), 0, 0, (int) lowest(), (int) Math.ceil(most)); }
         else if (pressed != null) { Item t = pressed; for (int i = 0; i < items.size(); i++) if (items.get(i).r.equals(t.r)) focus = i;  // (where a pad goes on from)
           helpKept = t.help.isEmpty() ? null : t.help; if (t.side != null) { if (x >= t.arrows && x < t.lower) t.side.accept(-1); else if (x > t.higher) t.side.accept(1); else Sound.make(Sound.NAVIGATE); } else  // (only the arrows change something; elsewhere a touch explains it)
           if (t.go != null) { performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); int was = page; press(t); if (page != was) helpKept = null; } }
         // falls through
       case MotionEvent.ACTION_CANCEL:
-        pressed = null; if (speed != null) { speed.recycle(); speed = null; } break;
+        pressed = null; held = false; if (speed != null) { speed.recycle(); speed = null; } break;
       default: break;
     }
     invalidate();
@@ -495,6 +534,7 @@ final class MenuView extends View {
     if (dx == 0 && dy == 0 && !go) return super.onKeyDown(code, e);
     if (System.nanoTime() < resting) return true;
     if (!pad) { pad = true; if (!go) { invalidate(); return true; } }
+    if (page == CREDITS && dy != 0 && asked == null) { fling.startScroll(0, (int) scroll, 0, (int) (clamp(scroll + dy * 190) - scroll), 220); invalidate(); return true; }
     if (items.isEmpty()) return true;
     Item now = items.get(Math.min(focus, items.size() - 1));
     if (go) { if (e.getRepeatCount() == 0) { if (now.go != null) press(now); } }
