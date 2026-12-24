@@ -113,6 +113,7 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\TouchButtons.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\HUDTests.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobileOptions.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GameDataLoader.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\AnimSequenceManager.cpp" />
@@ -285,6 +286,7 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptions.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsController.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsCredits.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsMobile.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyMenu.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyPlayMiniGameModeSelect.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyPlayTrackSelect.cpp" />
@@ -767,6 +769,7 @@
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsAudio.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsController.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsCredits.h" />
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsMobile.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyMenu.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyPlayChooseNetType.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyPlayDiffSelect.h" />
@@ -824,6 +827,7 @@
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameMusicCB.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GamePause.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.h" />
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobileOptions.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameState_Idle.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameState_LoadGameData.h" />

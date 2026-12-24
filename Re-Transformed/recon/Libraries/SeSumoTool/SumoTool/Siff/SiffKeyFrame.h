@@ -322,7 +322,15 @@ public:
 		Siff::KeyFrame::GouraudKeyFrameData* m_pGouraudFrames;
 	};
 	unsigned short m_count;
-	unsigned short m_pad0A;
+	union
+	{
+		unsigned short m_pad0A;
+		struct
+		{
+			unsigned char m_pad0ALow;
+			unsigned char m_restFrame; // +0x0B not in the original: the number of the frame at rest and 1, or 0 (ScreenEdges.h)
+		};
+	};
 	float m_width; // +0x0C
 	float m_height; // +0x10
 };

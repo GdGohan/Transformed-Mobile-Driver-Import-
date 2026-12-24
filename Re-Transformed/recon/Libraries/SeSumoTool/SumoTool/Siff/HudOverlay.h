@@ -46,6 +46,8 @@ namespace HudOverlay
 
 	// a load set got an object library: its parts go to the screen's edges, and the file's objects in front of it
 	void ObjectsLoaded(const Siff::Object::Header* library, SiffLoadSet* loadSet);
+	// whether these are the race HUD's objects
+	bool IsRaceHud(const Siff::Object::Header* library);
 	// the load set's fonts are in, its textures before them
 	void FontsLoaded(SiffLoadSet* loadSet);
 	// a load set goes: the file's objects and fonts leave with it

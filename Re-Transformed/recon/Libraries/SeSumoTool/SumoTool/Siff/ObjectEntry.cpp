@@ -432,6 +432,7 @@ CObjectEntry::CObjectEntry()
 	m_transform.m_matrix[4] = 1.0f;
 	m_pNextChild = 0;
 	m_besideArea = false;  // not in the original
+	m_side = 0;  // not in the original
 	BaseInit(0);
 }
 

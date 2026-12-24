@@ -53,6 +53,22 @@ namespace SiffScreenFit
 		return ForAspect(SeWindowManager_GetDefaultAspect());
 	}
 
+	// The screens of the mobile (iOS) version, in the file with this name (MobilePauseScenes.h), are made for 4:3, and its 16:9
+	// screen shows somewhat more of their width: how much of a screen's width stands for how much of the 16:9 area's. A wide
+	// screen shows the 16:9 picture; on a less wide one they are as large as they fit, on 4:3 whole.
+	const char* const kMobileFile = "pause_ios";
+
+	inline float MobileScale()
+	{
+		const float kWidth = 1024.0f;
+		const float kPhoneWidth = 1136.0f;
+		const float kPhoneHeight = 640.0f;
+		const float aspect = SeWindowManager_GetDefaultAspect();
+		const float phoneAspect = kPhoneWidth / kPhoneHeight;
+		const float scale = kWidth / (kPhoneHeight * (aspect < phoneAspect ? aspect : phoneAspect));
+		return scale < 1.0f ? scale : 1.0f;
+	}
+
 	// of a view of this size (in the screen's 0..1 units): a view's HUD hangs from the view's corner in the screen's scale,
 	// and its area is in the middle of the view
 	inline Fit ForView(float width, float height)

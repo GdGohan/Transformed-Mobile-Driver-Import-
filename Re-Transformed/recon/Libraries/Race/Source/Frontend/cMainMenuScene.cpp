@@ -14,7 +14,7 @@
 #include "cMainMenuScene.h"
 #include "cMatchMakingMenu.h"
 #include "cMenuHelper.h"
-#include "cOptions.h"
+#include "cOptionsMobile.h"
 #include "cPartyPlayChooseNetType.h"
 #include "cProgressUnlockHelpers.h"
 #include "cTitleScreen.h"
@@ -215,9 +215,8 @@ void cMainMenuScene::Finish()
 			name = "cPartyPlayChooseNetType";
 			break;
 		case kEntry_Options:
-			scene = new (kMemAlloc) cOptions();
-			name = "cOptions";
-			break;
+			cOptionsMobile::AddOptionsScene();  // not in the original: cOptions, or the mobile version's
+			return;
 		default:
 			return;
 		}

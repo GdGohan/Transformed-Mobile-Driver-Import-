@@ -150,5 +150,6 @@ static CObjectEntry::ActiveListNode*& GetPrevious(CObjectEntry::ActiveListNode* 
 	char m_locked; // +0x130
 	bool m_paused; // +0x131
 	bool m_besideArea; // +0x132 (padding in the original) shown beside the 16:9 area too (SiffScreenFit.h)
+	unsigned char m_side; // +0x133 (padding in the original) its row and 1 in the table of ScreenEdges.cpp, or 0
 	CObjectEntry* m_pNextChild; // +0x134
 };

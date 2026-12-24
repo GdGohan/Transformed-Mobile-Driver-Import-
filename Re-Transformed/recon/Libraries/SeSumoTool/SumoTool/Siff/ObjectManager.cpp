@@ -18,6 +18,7 @@
 #include "QuickLookupManager.h"
 #ifdef __ANDROID__
 #include "HudOverlay.h"
+#include "ScreenEdges.h"
 #endif
 #include <new>
 
@@ -277,6 +278,7 @@ void ObjectManager::CreateObject(unsigned int id, const SiffLoadSet* loadSet, bo
 	object->m_key = id;
 #ifdef __ANDROID__
 	object->m_besideArea = object->m_besideArea || HudOverlay::IsAtSide(id);  // not in the original
+	ScreenEdges::SetSide(object, id);  // not in the original
 #endif
 	m_tree.Insert(object);
 	QuickLookupManager quickLookup;

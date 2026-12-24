@@ -24,6 +24,7 @@
 #include "Libraries/SeSumoTool/SumoTool/Siff/GroupObject.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffKeyFrame.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/ScreenEdges.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/CScissorObject.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/TextureObject.h"
 #include "SeRender/Common/SeTexture.h"
@@ -339,7 +340,7 @@ namespace
 		bool m_upright;
 		bool m_axes[2];          // the axes the area ends on before the screen does
 		float m_alpha;
-		float m_corners[4][2];   // in parts of the area
+		float m_corners[4][2];   // in parts of the area, with the object at rest
 	};
 
 	const unsigned int kFadeCells = 12;  // a graded quad's cells along each axis
@@ -407,7 +408,8 @@ SiffScreenFit::Fit SiffScreenFit::ForDrawnWindow()
 // from edge to edge is made to reach the screen's edges: a background, a shade, a fade or a bar across the screen. A
 // picture of the whole area's size grows in both directions, so that it keeps its shape. A plain band across the area that
 // touches an edge with its long side (the menus' shades, a bar sliding in) reaches the screen's edge there too. What else
-// is drawn beside the area is faded out, unless the object is for the whole screen.
+// is drawn beside the area is faded out, unless the object is for the whole screen. All of this goes by where the object is
+// at rest (ScreenEdges.h), so that nothing changes while it slides.
 static QuadFade SiffRendererEm_FitQuad(float (&corners)[4][2], const SiffRenderQuad& quad, const CObjectEntry& object)
 {
 	QuadFade fade;
@@ -426,17 +428,19 @@ static QuadFade SiffRendererEm_FitQuad(float (&corners)[4][2], const SiffRenderQ
 	// (the quad worked on in parts of the area, 0..1: a split screen view's is half the size)
 	const SiffScreenFit::Axis axes[2] = { { fit.m_x.m_share, 1.0f }, { fit.m_y.m_share, 1.0f } };
 	const float sizes[2] = { fit.m_x.m_size, fit.m_y.m_size };
+	const ScreenEdges::Offset fromRest = ScreenEdges::FromRest(&object);
+	const float offsets[2] = { fit.m_x.m_share != 1.0f ? fromRest.m_x : 0.0f, fit.m_y.m_share != 1.0f ? fromRest.m_y : 0.0f };
 	const float smaller = fit.m_x.m_share < fit.m_y.m_share ? fit.m_x.m_share : fit.m_y.m_share;
 	float low[2];
 	float high[2];
 	bool across[2];
 	for (int axis = 0; axis < 2; ++axis)
 	{
-		low[axis] = corners[0][axis] / sizes[axis];
+		low[axis] = corners[0][axis] / sizes[axis] - offsets[axis];
 		high[axis] = low[axis];
 		for (int corner = 0; corner < 4; ++corner)
 		{
-			const float value = corners[corner][axis] / sizes[axis];
+			const float value = corners[corner][axis] / sizes[axis] - offsets[axis];
 			fade.m_corners[corner][axis] = value;
 			low[axis] = value < low[axis] ? value : low[axis];
 			high[axis] = value > high[axis] ? value : high[axis];
@@ -504,7 +508,7 @@ static QuadFade SiffRendererEm_FitQuad(float (&corners)[4][2], const SiffRenderQ
 		{
 			const float from = fade.m_corners[corner][axis];
 			const float value = moved ? (from < middle ? newLow : newHigh) : from;
-			corners[corner][axis] = SiffScreenFit::ToScreen(value, axes[axis]) * sizes[axis];
+			corners[corner][axis] = SiffScreenFit::ToScreen(value + offsets[axis], axes[axis]) * sizes[axis];
 		}
 	}
 	return fade;
@@ -890,6 +894,7 @@ void __fastcall SiffRendererEm_RenderString(Siff::Object::TextObject* text, int,
 		const bool anywhere = ShownBesideArea(object);
 		const bool fadeX = screenFit.m_x.m_share != 1.0f && !anywhere;
 		const bool fadeY = screenFit.m_y.m_share != 1.0f && !anywhere;
+		const ScreenEdges::Offset fromRest = ScreenEdges::FromRest(object);
 		while (string != 0)
 		{
 			if (*string == 0)
@@ -988,8 +993,9 @@ void __fastcall SiffRendererEm_RenderString(Siff::Object::TextObject* text, int,
 								high = corners[corner][axis] > high ? corners[corner][axis] : high;
 							}
 							const float size = axis == 0 ? screenFit.m_x.m_size : screenFit.m_y.m_size;
-							low /= size;
-							high /= size;
+							const float offset = axis == 0 ? fromRest.m_x : fromRest.m_y;
+							low = low / size - offset;
+							high = high / size - offset;
 							shown *= SiffScreenFit::InsideShare(low, high) * SiffScreenFit::BesideFade((low + high) * 0.5f);
 						}
 					}

@@ -70,10 +70,12 @@ namespace HudOverlay
 			int m_down;
 		};
 
+		const unsigned int kPlaceGroup = 0x1162C9AE;
+
 		const Edge kEdges[] =
 		{
 			{ 0x03D3FD72, -1, -1 },  // BATTLE_RACE
-			{ 0x1162C9AE, -1, -1 },  // POS_GROUP
+			{ kPlaceGroup, -1, -1 },  // POS_GROUP
 			{ 0xFB685D53, -1, -1 },  // POS_GROUP_RING
 			{ 0x93AA63F9, -1, -1 },  // LAP_GROUP
 			{ 0x48B1DA0B, -1, -1 },
@@ -349,6 +351,11 @@ namespace HudOverlay
 		{
 			PutInFront(library, loadSet, i);
 		}
+	}
+
+	bool IsRaceHud(const Siff::Object::Header* library)
+	{
+		return FindEntry(library, kPlaceGroup) != 0;
 	}
 
 	void FontsLoaded(SiffLoadSet* loadSet)

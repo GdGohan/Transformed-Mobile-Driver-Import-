@@ -1,7 +1,13 @@
 #include "MobilePauseScenes.h"
 
 #ifdef __ANDROID__
+#include "ErrorHandlingManager.h"
+#include "RaceNetworkManager.h"
 #include "ToolSceneManager.h"
+#include "Libraries/Race/Source/Frontend/cFrontEndScene.h"
+#include "Libraries/Race/Source/Frontend/cTouchAreaList.h"
+#include "Libraries/Race/Source/Frontend/cTouchMenuHelper.h"
+#include "Libraries/Race/Source/RacingGame/cFrontEndManager.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SceneManager.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffLoader.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
@@ -42,8 +48,6 @@ namespace
 
 	const float kWidth = 1024.0f;
 	const float kHeight = 768.0f;
-	const float kPhoneWidth = 1136.0f; // the iOS version's 16:9 screen shows this much across, and cuts the height off
-	const float kPhoneHeight = 640.0f;
 
 	char* ReadFile(const char* name, unsigned int& size)
 	{
@@ -107,17 +111,7 @@ namespace
 
 	void Link(char* data, const Part& part, SiffLoadSet* loadSet)
 	{
-		g_SiffLoader_ChunkHandlers.LinkFile(data + part.m_data, part.m_dataSize, data + part.m_relocations, part.m_relocationsSize, false, loadSet, "pause_ios");
-	}
-
-	// How much of a screen's width stands for how much of the 16:9 area's. A wide screen shows the iOS version's 16:9 picture;
-	// on a less wide one the screens are as large as they fit, on 4:3 whole.
-	float GetScale()
-	{
-		const float aspect = SeWindowManager_GetDefaultAspect();
-		const float phoneAspect = kPhoneWidth / kPhoneHeight;
-		const float scale = kWidth / (kPhoneHeight * (aspect < phoneAspect ? aspect : phoneAspect));
-		return scale < 1.0f ? scale : 1.0f;
+		g_SiffLoader_ChunkHandlers.LinkFile(data + part.m_data, part.m_dataSize, data + part.m_relocations, part.m_relocationsSize, false, loadSet, SiffScreenFit::kMobileFile);
 	}
 }
 
@@ -159,7 +153,7 @@ namespace MobilePauseScenes
 		{
 			return;
 		}
-		const float across = GetScale();
+		const float across = SiffScreenFit::MobileScale();
 		const float down = across * kHeight / kWidth * SiffScreenFit::kDesignAspect;
 		float* const fit = entry->m_transforms[2].m_matrix;
 		fit[0] = across;
@@ -184,6 +178,44 @@ namespace MobilePauseScenes
 		if (ToolSceneManager()->IsSceneCreated(scene))
 		{
 			ToolSceneManager()->KillScene(scene);
+		}
+	}
+
+	void Play(unsigned int object, unsigned int from, unsigned int to, bool withChildren)
+	{
+		ToolSceneManager()->PlayObjectAnimByHash(object, from, to, PLAYBACK_LINEAR, withChildren);
+	}
+
+	void PlaySound(int sound)
+	{
+		cFrontEndScene::PlaySound(sound, OutputRouting_Main);
+	}
+
+	void ClearAreas()
+	{
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pTouchAreaList->Clear();
+	}
+
+	void AddArea(unsigned int object, unsigned int area)
+	{
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pTouchAreaList->AddArea(object, area, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown);
+	}
+
+	void StartTouch(ITouchMenu* listener)
+	{
+		cTouchMenuHelper* const touch = cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pTouchHelperPtr;
+		touch->SetDefaultPadAndTracker();
+		touch->m_pListener = listener;
+		touch->Start();
+	}
+
+	void StopTouch(ITouchMenu* listener)
+	{
+		cTouchMenuHelper* const touch = cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pTouchHelperPtr;
+		if (touch->m_pListener == listener)
+		{
+			touch->m_pListener = 0;
+			ClearAreas();
 		}
 	}
 
@@ -227,7 +259,7 @@ namespace MobilePauseScenes
 
 	float FromAreaX(float x)
 	{
-		return ((x - 0.5f) / GetScale() + 0.5f) * kWidth;
+		return ((x - 0.5f) / SiffScreenFit::MobileScale() + 0.5f) * kWidth;
 	}
 }
 #endif

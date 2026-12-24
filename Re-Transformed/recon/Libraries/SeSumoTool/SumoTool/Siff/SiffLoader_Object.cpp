@@ -4,16 +4,25 @@
 #include "SiffLoader.h"
 #include "ObjectDefManager.h"
 #ifdef __ANDROID__
+#include <string.h>
 #include "HudOverlay.h"
+#include "ScreenEdges.h"
+#include "SiffScreenFit.h"
 #endif
 
-void ObjectLoader::Link(char* data, unsigned int, bool, void* loadSet, const char*) const
+void ObjectLoader::Link(char* data, unsigned int, bool, void* loadSet, const char* name) const
 {
 	if (loadSet != 0)
 	{
 		static_cast<SiffLoadSet*>(loadSet)->m_objectDefs.RegisterObjectDefLibrary(reinterpret_cast<Siff::Object::Header*>(data), static_cast<SiffLoadSet*>(loadSet));
 #ifdef __ANDROID__
-		HudOverlay::ObjectsLoaded(reinterpret_cast<Siff::Object::Header*>(data), static_cast<SiffLoadSet*>(loadSet));  // not in the original
+		const Siff::Object::Header* const library = reinterpret_cast<Siff::Object::Header*>(data);  // not in the original
+		HudOverlay::ObjectsLoaded(library, static_cast<SiffLoadSet*>(loadSet));
+		if (!HudOverlay::IsRaceHud(library))
+		{
+			const bool isMobile = name != 0 && strcmp(name, SiffScreenFit::kMobileFile) == 0;
+			ScreenEdges::ObjectsLoaded(library, static_cast<SiffLoadSet*>(loadSet), isMobile ? SiffScreenFit::MobileScale() : 1.0f);
+		}
 #endif
 	}
 }

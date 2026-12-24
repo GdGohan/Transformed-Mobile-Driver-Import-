@@ -117,6 +117,9 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobileOptions.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -631,6 +634,9 @@
       <Filter>Source\Frontend</Filter>
     </ClCompile>
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsCredits.cpp">
+      <Filter>Source\Frontend</Filter>
+    </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsMobile.cpp">
       <Filter>Source\Frontend</Filter>
     </ClCompile>
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyMenu.cpp">
@@ -2073,6 +2079,9 @@
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsCredits.h">
       <Filter>Source\Frontend</Filter>
     </ClInclude>
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cOptionsMobile.h">
+      <Filter>Source\Frontend</Filter>
+    </ClInclude>
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\Frontend\cPartyMenu.h">
       <Filter>Source\Frontend</Filter>
     </ClInclude>
@@ -2242,6 +2251,9 @@
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobileOptions.h">
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.h">

@@ -6,8 +6,8 @@
 #include "Libraries/Race/Source/RacingGame/c3dManager.h"
 #include "Libraries/Race/Source/RacingGame/cFrontEndManager.h"
 #include "cMouseMenuHelper.h"
-#include "cOptions.h"
 #include "cOptionsCredits.h"
+#include "cOptionsMobile.h"
 #include "cTouchAreaList.h"
 #include "cTouchMenuHelper.h"
 #include "cWorldTourChapterSelect.h"
@@ -107,8 +107,8 @@ void cOptionsCredits::Finish()
 	}
 	else
 	{
-		scene = new cOptions();
-		name = "cOptions";
+		cOptionsMobile::AddOptionsScene();  // not in the original: cOptions, or the mobile version's
+		return;
 	}
 	cFrontEndManager::ms_pSE_RTTI_SINGLETON->AddScene(name, scene, kSceneTransition);
 }

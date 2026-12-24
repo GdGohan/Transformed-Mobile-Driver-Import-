@@ -105,6 +105,7 @@
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SceneManager.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ScissorObject.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\HudOverlay.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ScreenEdges.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Font.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_KeyFrame.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Object.cpp" />
