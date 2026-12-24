@@ -166,3 +166,22 @@ namespace AK
 		}
 	} // namespace StreamMgr
 } // namespace AK
+
+// ---- Wwise's sum of a name, which the game's own tables have too: FNV-1 of the name in lower case. (The host has the
+// one for names in bytes, h_SndHash.)
+
+unsigned long AK::SoundEngine::GetIDFromString(const wchar_t* name)
+{
+	const unsigned long kStart = 2166136261u, kPrime = 16777619u;
+	unsigned long sum = kStart;
+	for (; *name; ++name)
+	{
+		unsigned letter = *name;
+		if (letter >= 'A' && letter <= 'Z')
+		{
+			letter += 'a' - 'A';
+		}
+		sum = sum * kPrime ^ (unsigned char)letter;
+	}
+	return sum;
+}

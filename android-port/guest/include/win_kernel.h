@@ -151,7 +151,7 @@ extern "C"
 	BOOL SetWaitableTimer(HANDLE, const LARGE_INTEGER*, LONG, void*, LPVOID, BOOL);
 	BOOL CancelWaitableTimer(HANDLE);
 
-	// (guest/src/rt_win.cpp)
+	// (guest/src/runtime/windows.cpp)
 	void InitializeCriticalSection(LPCRITICAL_SECTION);
 	void DeleteCriticalSection(LPCRITICAL_SECTION);
 	void EnterCriticalSection(LPCRITICAL_SECTION);
@@ -160,8 +160,8 @@ extern "C"
 	void ReleaseSRWLockExclusive(PSRWLOCK);
 }
 
-// ---- numbers that several threads change. guest/src/rt_win.cpp has five of these as ordinary functions too, for the
-// files of the game that have them from its own SlInterlocked.h instead.
+// ---- numbers that several threads change. guest/src/runtime/windows.cpp has five of these as ordinary functions too,
+// for the files of the game that have them from its own SlInterlocked.h instead.
 
 // clang-format off
 #define SL_INTERLOCKED(Type, Suffix) \

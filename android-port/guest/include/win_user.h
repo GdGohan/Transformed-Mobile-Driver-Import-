@@ -1,5 +1,5 @@
 // user32 and a little of gdi32: windows, their messages, keys, the mouse, touch and the screen. Part of windows.h.
-// The host has one window, as large as the screen (host/user.cpp).
+// The host has one window, as large as the screen (host/windows/user.cpp).
 #pragma once
 #include "win_types.h"
 

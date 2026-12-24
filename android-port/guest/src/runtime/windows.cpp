@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <chrono>
 
-// ---- the host's part (host/kernel_threads.cpp, host/kernel_system.cpp)
+// ---- the host's part (host/windows/kernel_threads.cpp, host/windows/kernel_system.cpp)
 
 extern "C"
 {

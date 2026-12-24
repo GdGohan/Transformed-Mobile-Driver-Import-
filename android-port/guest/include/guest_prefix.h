@@ -146,7 +146,7 @@ inline errno_t _itoa_s(int value, char (&to)[N], int radix)
 	return _itoa_s(value, to, N, radix);
 }
 
-// ---- wide text (guest/src/rt_text.cpp)
+// ---- wide text (guest/src/runtime/text_functions.cpp)
 
 extern "C"
 {

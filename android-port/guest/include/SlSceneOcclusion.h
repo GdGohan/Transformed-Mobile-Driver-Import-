@@ -1,5 +1,5 @@
-// Not in the original: a quicker program for the occlusion (guest/src/SlSceneOcclusion.cpp), in place of the one that
-// the material has just set. Called by the game's SlSceneSSAOTask.cpp.
+// Not in the original: a quicker program for the occlusion (guest/src/scene/SlSceneOcclusion.cpp), in place of the one
+// that the material has just set. Called by the game's SlSceneSSAOTask.cpp.
 #pragma once
 
 class SlRenderContext;

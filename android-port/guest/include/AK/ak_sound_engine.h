@@ -1,5 +1,5 @@
 // AK::SoundEngine and what belongs to it: playing sounds. Each function passes its call on to the host (ak_host.h);
-// what calls back into the game is in guest/src/rt_sound.cpp. Part of ak_min.h.
+// what calls back into the game is in guest/src/runtime/sound.cpp. Part of ak_min.h.
 #pragma once
 #include "ak_types.h"
 #include "ak_host.h"
@@ -44,7 +44,7 @@ namespace AK
 
 	namespace SoundEngine
 	{
-		// ---- what is in rt_sound.cpp
+		// ---- what is in guest/src/runtime/sound.cpp
 
 		// The game has one function for everything it wants to be told, so one is kept: the last that was given.
 		extern AkCallbackFunc g_eventCallback;
@@ -107,7 +107,7 @@ namespace AK
 			return h_SndHash(name);
 		}
 
-		AkUInt32 GetIDFromString(const AkOSChar*); // (guest/src/rt_left_out.cpp)
+		AkUInt32 GetIDFromString(const AkOSChar*); // (guest/src/runtime/sound.cpp)
 
 		// ---- banks
 

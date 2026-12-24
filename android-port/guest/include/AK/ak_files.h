@@ -156,7 +156,7 @@ namespace AK
 		inline AkDeviceID CreateDevice(const AkDeviceSettings&, IAkLowLevelIOHook*) { return AK_INVALID_DEVICE_ID; }
 		inline AKRESULT DestroyDevice(AkDeviceID) { return AK_Success; }
 
-		// ---- the language of the speech: SetCurrentLanguage does something (guest/src/rt_sound.cpp)
+		// ---- the language of the speech: SetCurrentLanguage does something (guest/src/runtime/sound.cpp)
 
 		typedef void (*AkLanguageChangeHandler)(const AkOSChar*, void*);
 		AKRESULT SetCurrentLanguage(const AkOSChar*);

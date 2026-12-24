@@ -1,4 +1,4 @@
-// The programs for the graphics chip of SlSceneOnePass.cpp, in HLSL. Only that file includes this one.
+// The programs for the graphics chip that light the scene, in HLSL. Only SlSceneLightPrograms.cpp includes this one.
 //
 // Not a byte of the texts may change on its own: the phone has no compiler for them. scripts/shader_variants.py and
 // scripts/make_shaders.py compile them beforehand for each setting below, and on the phone they are found by a sum of
@@ -17,17 +17,17 @@ Vertex main(Vertex i) { return i; }
 	//   VOLUMES  1: with the ambient light volumes
 	//   HEIGHT   1: with the fog near the ground
 	//   BROAD    the filter of the shadow. 0: a narrow one; 1: a wide one, each pixel for itself; 2: a wide one, four pixels
-	//            together; 3: a wide one at half size (Shared in SlSceneOnePass.cpp)
+	//            together; 3: a wide one at half size (enum class ShadowFilter in SlSceneLightPrograms.h)
 	//   TEST     for measuring, with parts left out or changed. 1: no shadow; 3: a narrower filter; 4: nothing but the
 	//            coordinates; 6: whoever looks for itself does so in both splits; 7: no limit on looking together;
 	//            8 and 9: less of the filter
 	//
-	// What the corners give (TEXCOORD0 to 2, SlSceneOnePass.cpp):
+	// What the corners give (TEXCOORD0 to 2, MakeCorners in SlSceneLightPass.cpp):
 	//   at        the texture coordinate, and the view ray at depth 1
 	//   shadeRay  that ray turned into the first split's shadow texture
 	//   cell      ... into the light volumes, and its height in the world
 	//
-	// Where the textures are (enum Stage in SlSceneOnePass.cpp):
+	// Where the textures are (enum Stage in SlSceneLightPrograms.h):
 	//   s6   halfMap       the shadow at half size, and 1 / the depth it was worked out at
 	//   s8   depthMap
 	//   s9   shadowMap
@@ -37,7 +37,7 @@ Vertex main(Vertex i) { return i; }
 	//   s13  occlusionMap
 	//   s14, s15, s7       the three light volumes
 	//
-	// The constants (enum Constant in SlSceneOnePass.cpp):
+	// The constants (enum Constant in SlSceneLightPrograms.h):
 	//   c0   depthTint     far / (far - near), -near * far / (far - near)
 	//   c1   sunDirection
 	//   c2   sunColour
@@ -99,7 +99,7 @@ float4 pitches : register(c32);
 )hlsl"
 	// ---- How much sun a point gets, by one of the splits: the share of the texels within reach that are farther from the
 	// sun than the point, nearer ones counting for more. uvz: the place on the shadow map and the depth there; weight:
-	// 1 / the reach squared. One read gives four texels (kReadFour in SlSceneOnePass.cpp).
+	// 1 / the reach squared. One read gives four texels (kReadFour in SlSceneLightPass.cpp).
 	//
 	// The middle and the corners are read first: all lit or all dark, and the four between them are not looked at. The part
 	// after the else is for a reach under two texels: the four nearest each way are all that count.

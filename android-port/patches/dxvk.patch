@@ -60,7 +60,7 @@ index bfaaa22..c8ffb12 100644
                                | VK_ACCESS_TRANSFER_WRITE_BIT
                                | VK_ACCESS_SHADER_READ_BIT;
 diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
-index 6de0072..716f03e 100644
+index 6de0072..d82bcaa 100644
 --- a/src/d3d9/d3d9_device.cpp
 +++ b/src/d3d9/d3d9_device.cpp
 @@ -1,4 +1,9 @@
@@ -165,7 +165,7 @@ index 6de0072..716f03e 100644
 +      return D3D_OK;
 +    }
 +
-+    // Android port: the scene's picture read back in stage 6 (SlSceneOnePass.cpp, "the copy of the scene"): from here on seen
++    // Android port: the scene's picture read back in stage 6 (SlSceneLazyCopy.cpp): from here on seen
 +    // (W) or, at the first draw that reads it, made (L); E: was it read?
 +    if (unlikely(Type == D3DSAMP_MIPMAPLODBIAS && (Value & 0xffffff) == (MAKEFOURCC('S', 'C', 'N', 0)))) {
 +      if (char(Value >> 24) == 'E') { m_sceneWatch = 0; return m_sceneRead ? S_FALSE : D3D_OK; }
@@ -375,14 +375,14 @@ index 11fb4ac..97ba116 100644
        mapping.Format = (mapping.Aspect & VK_IMAGE_ASPECT_STENCIL_BIT) ? VK_FORMAT_D32_SFLOAT_S8_UINT : VK_FORMAT_D32_SFLOAT;
  
 diff --git a/src/d3d9/d3d9_format.h b/src/d3d9/d3d9_format.h
-index 5a92d4f..df5981f 100644
+index 5a92d4f..dbf9c48 100644
 --- a/src/d3d9/d3d9_format.h
 +++ b/src/d3d9/d3d9_format.h
 @@ -234,6 +234,8 @@ namespace dxvk {
  
      bool m_isExtended;
  
-+    bool m_dxtAsAstc;  // Android port: phone chips have ASTC in place of DXT; host/astc.cpp makes the blocks
++    bool m_dxtAsAstc;  // Android port: phone chips have ASTC in place of DXT; host/d3d9/astc.cpp makes the blocks
 +
      bool m_d24s8Support;
      bool m_d16s8Support;
@@ -993,7 +993,7 @@ index 0ac710c..f96ddd6 100644
        result |= VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT;
      
 diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
-index 0720e78..a749bac 100644
+index 0720e78..0bd5686 100644
 --- a/src/dxvk/dxvk_device_info.cpp
 +++ b/src/dxvk/dxvk_device_info.cpp
 @@ -1,3 +1,4 @@
@@ -1008,7 +1008,7 @@ index 0720e78..a749bac 100644
 +
 +#ifdef DXVK_WSI_ANDROID
 +#include "vk_compat.h"
-+#define ANDROID_OPTIONAL false  // done by host/vk_compat.cpp when missing
++#define ANDROID_OPTIONAL false  // done by host/dxvk/vk_compat.cpp when missing
 +#else
 +#define ANDROID_OPTIONAL true
 +#endif
@@ -1207,14 +1207,14 @@ index 544eb14..fb8ebba 100644
    /// Format lookup table
    extern const std::array<DxvkFormatInfo, DxvkFormatCount> g_formatInfos;
 diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
-index 31c1164..3734247 100644
+index 31c1164..3aad081 100644
 --- a/src/dxvk/dxvk_memory.cpp
 +++ b/src/dxvk/dxvk_memory.cpp
 @@ -232,6 +232,13 @@ namespace dxvk {
      viewInfo.subresourceRange.baseArrayLayer = key.layerIndex;
      viewInfo.subresourceRange.layerCount = key.layerCount;
  
-+    // Android port: the ASTC pictures (host/astc.h) hold 8 bits a channel. Unpacked to those rather than to half floats,
++    // Android port: the ASTC pictures (host/d3d9/astc.h) hold 8 bits a channel. Unpacked to those rather than to half floats,
 +    // the default, they take half the room in a phone chip's texture cache. SASRT_ASTC8=0 leaves it out.
 +    static const bool astc8 = [] { const char* e = getenv("SASRT_ASTC8"); return !e || *e != '0'; }();
 +    VkImageViewASTCDecodeModeEXT decode = { VK_STRUCTURE_TYPE_IMAGE_VIEW_ASTC_DECODE_MODE_EXT, &usage, VK_FORMAT_R8G8B8A8_UNORM };
@@ -1368,14 +1368,14 @@ index efb0e41..2273dce 100644
      VkFormat fallback = VK_FORMAT_UNDEFINED;
  
 diff --git a/src/dxvk/dxvk_queue.cpp b/src/dxvk/dxvk_queue.cpp
-index dbbdbec..03471cf 100644
+index dbbdbec..faee4c8 100644
 --- a/src/dxvk/dxvk_queue.cpp
 +++ b/src/dxvk/dxvk_queue.cpp
 @@ -1,6 +1,10 @@
  #include "dxvk_device.h"
  #include "dxvk_queue.h"
  
-+// Android port: the graphics chip's idle time so far in microseconds, for host/scene_scale.cpp
++// Android port: the graphics chip's idle time so far in microseconds, for host/d3d9/scene_scale.cpp
 +static std::atomic<uint64_t> g_sasrtGpuIdle = { 0u };
 +extern "C" __attribute__((visibility("default"))) uint64_t SasrtGpuIdle() { return g_sasrtGpuIdle.load(); }
 +

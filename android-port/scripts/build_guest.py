@@ -61,7 +61,7 @@ def sources(name_filter=''):
             path = pathlib.Path(project.parent / name.replace('\\', '/')).resolve()
             if path.exists() and (with_data_layouts or not LEFT_OUT.search(path.as_posix())):
                 found[path] = True
-    for path in (PORT / 'guest/src').glob('*.cpp'):
+    for path in (PORT / 'guest/src').rglob('*.cpp'):
         found[path] = True
     return list(found)
 

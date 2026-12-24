@@ -3,7 +3,7 @@
 //
 // There is no Steam on the phone. The game hears that it runs, that its player is not logged on, and that there are no
 // friends, lobbies, voices, leaderboards or bought extras. Only the remote storage does something: it keeps the save
-// game on the device (guest/src/steam_storage.cpp).
+// game on the device (guest/src/runtime/steam_storage.cpp).
 #pragma once
 #include <stddef.h>
 
@@ -352,7 +352,7 @@ struct RemoteStorageDownloadUGCResult_t
 
 struct ISteamRemoteStorage
 {
-	// the save game (guest/src/steam_storage.cpp)
+	// the save game (guest/src/runtime/steam_storage.cpp)
 	bool FileWrite(const char* name, const void* data, int32 size);
 	int32 FileRead(const char* name, void* data, int32 size); // gives how much was read
 	bool FileExists(const char* name);

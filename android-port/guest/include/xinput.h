@@ -1,4 +1,4 @@
-// A stand-in for <xinput.h>: game pads. The host fills it from Android's (host/input.cpp).
+// A stand-in for <xinput.h>: game pads. The host fills it from Android's (host/windows/input.cpp).
 #pragma once
 #include "windows.h"
 

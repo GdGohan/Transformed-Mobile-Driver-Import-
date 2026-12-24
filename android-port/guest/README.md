@@ -10,7 +10,7 @@ Steam and x86, and a handful of source files.
 
 ## From a source file to code on the phone
 
-1. `scripts/build_guest.py` takes the list of files from Re-Transformed's Visual Studio projects and adds `src/*.cpp`.
+1. `scripts/build_guest.py` takes the list of files from Re-Transformed's Visual Studio projects and adds those in `src/`.
    A few files are left out (`LEFT_OUT` in the script, and the table below).
 2. Clang compiles each to ARM64 code **with pointers and longs of 4 bytes**. The game's data files and structures count
    on that size, so nothing in them has to be converted. Android's own compiler target has 8 bytes; the one that gives
@@ -50,27 +50,29 @@ Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 
 | File | What it is |
 |---|---|
-| `rt_text.cpp` | the C library's `printf`, `scanf`, `strtok`, `rand` and `qsort`, as Visual C++ has them. Functions with `...` pass their arguments in another way in the guest than in the host, so they can't be the host's |
-| `rt_win.cpp` | locks, counting between threads, and what the C++ compiler and library ask for |
-| `rt_sound.cpp` | the part of the Wwise stand-in that calls back into the game |
+| **`runtime/`** | **what the game expects of Visual C++, Windows and other libraries** |
+| `text_functions.cpp`, `text_format.cpp`, `text_scan.cpp` | the C library's `printf`, `scanf`, `strtok`, `rand` and `qsort`, as Visual C++ has them. Functions with `...` pass their arguments in another way in the guest than in the host, so they can't be the host's |
+| `windows.cpp` | locks, counting between threads, and what the C++ compiler and library ask for |
+| `direct_input.cpp` | DirectInput: a keyboard and the game pads |
+| `sound.cpp` | the part of the Wwise stand-in that calls back into the game |
 | `steam_storage.cpp` | the save game, as a file on the device |
 | `inline_bodies.cpp` | functions that Visual C++ makes in some other file than where clang wants them |
-| `SlSceneOnePass.cpp`, `SlSceneOnePassShaders.h` | added: the light of the scene drawn in one pass instead of four, which a phone's graphics chip needs |
-| `SlSceneOcclusion.cpp` | added: a quicker program for the shade in corners |
+| **`scene/`** | **added to the game's drawing, and called from there** |
+| `SlSceneOnePass.cpp` | the light of the scene drawn in one pass instead of four, which a phone's graphics chip needs. The work is in `SlSceneLightPass.cpp`, with the programs of `SlSceneLightPrograms.cpp` and `SlSceneLightShaders.h` |
+| `SlSceneLazyCopy.cpp` | the copy of the scene for the water, made only in frames that need it |
+| `SlSceneOcclusion.cpp` | a quicker program for the shade in corners |
+| **`replaced/`** | **what stands in for files of the game that cannot work here; see the table below** |
 
-The two that are added are called from the game's own drawing code in Re-Transformed. The texts of their programs may not
-change by a byte without `scripts/shader_variants.py` and `scripts/make_shaders.py` after it, as they are compiled
-beforehand and found by a sum of the text.
+The texts of the programs in `scene/` may not change by a byte without `scripts/shader_variants.py` and
+`scripts/make_shaders.py` after it, as they are compiled beforehand and found by a sum of the text.
 
-These files of the game are replaced:
+These files of the game are left out, and those in `replaced/` stand in for them:
 
 | Left out | Why | Instead |
 |---|---|---|
-| `SlRenderProbe.cpp` | measures Direct3D by changing x86 code | `render_probe.cpp`, does nothing |
-| `SlCallStack.cpp` | walks an x86 stack | `callstack.cpp`, does nothing |
-| `CriSmpMvSoundPc.cpp`, `m2vamc`, `m2vaprd`, `dct/` | the movies' sound and x86 picture decoder | `rt_left_out.cpp`, empty: the host plays the movies |
-| `DataConvert/`, `DataLayouts` | turns data files into the layout of a 64-bit build | `rt_plain.cpp`, does nothing: pointers have 32 bits here |
-| `SlDisplayVrr.cpp`, `SlFrameLatency.cpp` | pace frames for PC screens and drivers | `rt_plain.cpp`, does nothing |
-| `SlDxvk.cpp` | starts the DXVK that is linked into the PC version | `rt_plain.cpp`: the host's Direct3D 9 is DXVK already |
-
-`rt_left_out.cpp` also has DirectInput (a keyboard and the pads) and one small function of Wwise.
+| `SlRenderProbe.cpp` | measures Direct3D by changing x86 code | the same name |
+| `SlCallStack.cpp` | walks an x86 stack | the same name |
+| `SlDisplayVrr.cpp`, `SlFrameLatency.cpp` | pace frames for PC screens and drivers | the same names |
+| `SlDxvk.cpp` | starts the DXVK that is linked into the PC version | the same name: the host's Direct3D 9 is DXVK already |
+| `DataConvert/`, `DataLayouts` | turns data files into the layout of a 64-bit build | `DataConvert.cpp`: pointers have 32 bits here |
+| `CriSmpMvSoundPc.cpp`, `m2vamc`, `m2vaprd`, `dct/` | the movies' sound and x86 picture decoder | `CriMovie.cpp`: the host plays the movies |

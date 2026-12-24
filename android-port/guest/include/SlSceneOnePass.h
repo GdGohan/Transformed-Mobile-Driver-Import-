@@ -1,6 +1,6 @@
 // Not in the original: the shadow mask, the sun, the ambient volumes, the occlusion and the fog drawn as one quad
 // instead of each as its own pass over the whole screen, and the copy of the scene for the water left out where it can
-// be. How and why is in guest/src/SlSceneOnePass.cpp.
+// be. How and why is in guest/src/scene/SlSceneOnePass.cpp.
 #pragma once
 
 class SlRenderContext;

@@ -1,70 +1,13 @@
-// What the game needs of parts that are left out: DirectInput, the sound and the picture decoder of the movies (the
-// host plays those), and one function of Wwise. What is missing altogether, the loader reports.
+// DirectInput: a keyboard, and the game pads that the host knows of. The game goes through these to find out which
+// devices there are; what a pad does it then reads through XInput. There is no mouse.
 #include <dinput.h>
 
-// ---- DirectInput's descriptions of what a device says: only their addresses are used
+// The descriptions of what a device says: only their addresses are used.
 
 extern "C"
 {
 	extern const DIDATAFORMAT c_dfDIKeyboard = {}, c_dfDIMouse2 = {}, c_dfDIJoystick2 = {};
 }
-
-// ---- the movies: tables of the x86 decoder (m2vamc, m2vaprd), and CriSmpMvSoundPc.cpp
-
-extern "C"
-{
-	void* g_mpvmc_Table[256];
-	void* g_mpvmc_IdctTable[256];
-}
-
-struct CriSmpMvSound;
-struct _criheap_struct;
-_criheap_struct* g_criSmpMv_Heap;
-
-CriSmpMvSound* criSmpMvSoundPc_Create()
-{
-	return 0;
-}
-
-void criSmpMvSoundPc_Initialize() {}
-
-void criSmpMvSound_FinalizeDevice() {}
-
-void criSmpMvSound_InitializeDevice() {}
-
-// ---- Wwise's sum of a name, which the game's own tables have too: FNV-1 of the name in lower case
-
-namespace AK
-{
-	namespace SoundEngine
-	{
-		template <class Letter>
-		static unsigned long Hash(const Letter* name)
-		{
-			const unsigned long kStart = 2166136261u, kPrime = 16777619u;
-			unsigned long sum = kStart;
-			for (; *name; ++name)
-			{
-				unsigned letter = *name;
-				if (letter >= 'A' && letter <= 'Z')
-				{
-					letter += 'a' - 'A';
-				}
-				sum = sum * kPrime ^ (unsigned char)letter;
-			}
-			return sum;
-		}
-
-		// (names in bytes: h_SndHash, in the host)
-		unsigned long GetIDFromString(const wchar_t* name)
-		{
-			return Hash(name);
-		}
-	} // namespace SoundEngine
-} // namespace AK
-
-// ---- DirectInput itself: a keyboard, and the game pads that the host knows of. The game goes through these to find
-// out which devices there are; what a pad does it then reads through XInput. There is no mouse.
 
 extern "C"
 {

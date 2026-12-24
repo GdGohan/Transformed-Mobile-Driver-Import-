@@ -1,5 +1,6 @@
-// A stand-in for <dinput.h>, DirectInput 8: what the game's input code names. guest/src/rt_left_out.cpp has the
-// devices: a keyboard whose keys the host keeps, and one for each game pad, which the game then reads through XInput.
+// A stand-in for <dinput.h>, DirectInput 8: what the game's input code names. guest/src/runtime/direct_input.cpp has
+// the devices: a keyboard whose keys the host keeps, and one for each game pad, which the game then reads through
+// XInput.
 #pragma once
 #include "unknwn.h"
 
@@ -75,8 +76,8 @@ typedef struct DIJOYSTATE2
 	LONG rglFSlider[2];
 } DIJOYSTATE2;
 
-// ---- the interfaces. Not all of their functions are here, and so not in Microsoft's order: only rt_left_out.cpp makes
-// them
+// ---- the interfaces. Not all of their functions are here, and so not in Microsoft's order: only direct_input.cpp
+// makes them
 
 struct IDirectInputDevice8A : IUnknown
 {

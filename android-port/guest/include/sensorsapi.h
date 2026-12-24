@@ -1,5 +1,5 @@
 // A stand-in for <sensorsapi.h> and <portabledeviceapi.h>, the Windows Sensor API, as the game's steering by tilting
-// uses it. On Android the host answers with the phone's own sensors (host/tilt.cpp).
+// uses it. On Android the host answers with the phone's own sensors (host/app/tilt.cpp).
 #pragma once
 #include "unknwn.h"
 #include "propkeydef.h"
@@ -68,7 +68,7 @@ struct PROPVARIANT
 	};
 };
 
-extern "C" HRESULT PropVariantClear(PROPVARIANT*); // (guest/src/rt_win.cpp)
+extern "C" HRESULT PropVariantClear(PROPVARIANT*); // (guest/src/runtime/windows.cpp)
 
 static inline void PropVariantInit(PROPVARIANT* value)
 {

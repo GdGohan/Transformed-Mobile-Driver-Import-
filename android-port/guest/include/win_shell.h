@@ -16,7 +16,7 @@ extern "C"
 
 	HRESULT SHGetFolderPathA(HWND, int, HANDLE, DWORD, LPSTR);
 	HRESULT SHGetFolderPathW(HWND, int, HANDLE, DWORD, LPWSTR);
-	BOOL PathAppendW(LPWSTR, LPCWSTR); // (guest/src/rt_win.cpp)
+	BOOL PathAppendW(LPWSTR, LPCWSTR); // (guest/src/runtime/windows.cpp)
 
 	UINT timeBeginPeriod(UINT);
 }
