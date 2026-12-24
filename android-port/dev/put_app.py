@@ -45,7 +45,7 @@ def main():
     installed = shell(f'pm path {OWN_APP}').splitlines()[0].removeprefix('package:')
     shell(f"su 0 sh -c 'CLASSPATH={NEW}/sasrt.apk:{NEW}/remake.jar app_process /system/bin nl.sasrt.Remake "
           f"{NEW}/sasrt.apk {installed} {KEY} {NEW}/own.apk && chmod 644 {NEW}/own.apk'")
-    print(shell(f'pm install -r {NEW}/own.apk; rm -r {NEW}'))
+    print(shell(f'pm install -r -d {NEW}/own.apk; rm -r {NEW}'))
 
 
 if __name__ == '__main__':

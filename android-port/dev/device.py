@@ -36,11 +36,18 @@ def take_picture(path):
     path.write_bytes(picture.stdout)
 
 
-def make_sheet(folder, pattern, columns, target, width=680):
-    """All the pictures of a folder on one, numbered from 1 on in their names (pattern: "%02d.png")."""
+def make_sheet(folder, pattern, columns, target, width=680, size=None):
+    """All the pictures of a folder on one, numbered from 0 on in their names (pattern: "%02d.png").
+
+    size: of the pictures, when some of them may have another one, as those of an upright screen; those get bars beside them."""
     count = len(list(folder.glob('*' + pathlib.Path(pattern).suffix)))
     columns = min(columns, count)
     rows = -(-count // columns)
-    layout = f'scale={width}:-1,tile={columns}x{rows}:padding=4'
-    result = run('ffmpeg', '-v', 'error', '-y', '-start_number', '0', '-i', folder / pattern, '-vf', layout, '-frames:v', '1', target)
+    scale = f'scale={width}:-1'
+    if size:
+        height = width * size[1] // size[0]
+        scale = (f'scale={width}:{height}:force_original_aspect_ratio=decrease:eval=frame,'
+                 f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:eval=frame')
+    result = run('ffmpeg', '-v', 'error', '-y', '-reinit_filter', '0', '-start_number', '0', '-i', folder / pattern,
+                 '-vf', f'{scale},tile={columns}x{rows}:padding=4', '-frames:v', '1', target)
     print(result.stderr or f'{count} pictures -> {target.relative_to(BUILD.parent)}')

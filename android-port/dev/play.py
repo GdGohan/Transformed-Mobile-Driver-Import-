@@ -54,7 +54,7 @@ def main():
         do_step(action, app, size)
         time.sleep(float(seconds or 1))
         take_picture(folder / f'{number:02}.png')
-    make_sheet(folder, '%02d.png', arguments.columns, folder.with_suffix('.png'))
+    make_sheet(folder, '%02d.png', arguments.columns, folder.with_suffix('.png'), size=size)
 
 
 if __name__ == '__main__':
