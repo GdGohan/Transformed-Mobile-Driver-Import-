@@ -7,7 +7,8 @@ namespace sound
 {
 	namespace
 	{
-		const float kLongest = 15; // seconds that an echo is worked out after the last sound
+		const float kLongest = 15;        // seconds that an echo is worked out after the last sound
+		const float kInaudible = 0.0001f; // -80 dB
 
 		float SettingAt(const Effect& effect, size_t offset)
 		{
@@ -23,10 +24,14 @@ namespace sound
 	Reverb::Reverb(const Effect& effect)
 	{
 		const uint32_t kMatrixReverb = 0x73, kRoomVerb = 0x76;
-		// Where the settings are, in the game's version of Wwise.
+		// Where the settings are, in the game's version of Wwise. A RoomVerb has twenty numbers (the time at 0, the
+		// high tones at 4, its levels last: the first echoes' at 72 and the echo's at 76), then a byte and a whole
+		// number, and the delay at 85. A MatrixReverb has the time, the high tones, a whole number, the level of the
+		// sound itself at 12 and the echo's at 16. The game's Init bank has three and two of them: echoes of -20, -21.5
+		// and -96 dB, and of -40 and -55 dB.
 		const size_t kSeconds = 0, kHighTones = 4;
-		const size_t kMatrixLevel = 20;
-		const size_t kRoomLevel = 76, kRoomOtherLevel = 80, kRoomDelay = 89; // two levels: the louder one counts
+		const size_t kMatrixEchoLevel = 16;
+		const size_t kRoomFirstEchoesLevel = 72, kRoomEchoLevel = 76, kRoomDelay = 85; // the louder of the two counts
 		const auto setting = [&](size_t offset)
 		{
 			return SettingAt(effect, offset);
@@ -34,12 +39,12 @@ namespace sound
 		const uint32_t kind = effect.plugin >> 16;
 		if (kind == kRoomVerb)
 		{
-			const float gain = 2 * std::max(ToGain(setting(kRoomOtherLevel)), ToGain(setting(kRoomLevel)));
+			const float gain = std::max(ToGain(setting(kRoomFirstEchoesLevel)), ToGain(setting(kRoomEchoLevel)));
 			Make(setting(kSeconds), setting(kHighTones), gain, setting(kRoomDelay));
 		}
 		else if (kind == kMatrixReverb)
 		{
-			Make(setting(kSeconds), 1 / std::max(0.1f, setting(kHighTones)), ToGain(setting(kMatrixLevel)) * 2, 0);
+			Make(setting(kSeconds), 1 / std::max(0.1f, setting(kHighTones)), ToGain(setting(kMatrixEchoLevel)), 0);
 		}
 	}
 
@@ -58,7 +63,7 @@ namespace sound
 			energy += 1 / (1 - line.feedback * line.feedback);
 		}
 		m_damping = std::clamp(1 - 1 / std::max(1.0f, highToneRatio), 0.05f, 0.8f);
-		m_gain = gain * sqrtf(8 / energy);
+		m_gain = gain < kInaudible ? 0 : gain * sqrtf(8 / energy); // (the bank switches an echo off with -96 dB)
 		m_delay.assign(std::max<int64_t>(1, ToFrames(std::min(delayMilliseconds, 500.0f))), 0);
 	}
 

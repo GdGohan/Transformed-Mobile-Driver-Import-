@@ -20,6 +20,7 @@ Wat gemeten is, waarom dingen zijn zoals ze zijn, en wat al geprobeerd is. Hoe d
 De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroept is leeg in `guest/src/replaced/`, zodat zijn code verder gelijk blijft. `LICENSE.txt` is gebleven.
 
 ## Valkuilen
+- **`qsort` moet precies die van Visual C++ zijn** (`guest/src/runtime/sort.h`): racers met een gelijke stand komen anders in een andere volgorde dan op de pc, en de plek bepaalt welke items je krijgt. Met een heapsort stond de speler in de Battle-arena op plek 10 in plaats van 1. `test/sort_test.py` vergelijkt met de bibliotheek van Windows zelf.
 - **Vergrendelde buffers.** Het spel schrijft in een kopie onder de 4 GB; bij `Unlock` gaat alleen het vergrendelde stuk naar de echte buffer. Op Windows valt schrijven buiten dat stuk niet op, hier geeft het rommel in beeld. Het origineel deed dat op twee plekken, hersteld: water (`Water13Renderable_Platform.cpp`) en exemplaren van modellen (`SlModel.cpp`). Bij nieuwe grafische fouten hier eerst kijken.
 - **Pointer naar een lidfunctie** is hier 8 bytes en op Windows 4. In vier waterstructuren verschoof daardoor alles erna: golven, peil, spetters, draadwerk op Afterburner. `ClassWaterCallback.h` bewaakt de maat.
 - **Wijziging in een header** van het spel: alles opnieuw bouwen wat hem gebruikt. "0 failed" moet er staan, anders linkt het vorige resultaat stilletjes mee.
@@ -236,6 +237,7 @@ Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app h
 Telefoon: `sensorLandscape`. Vanaf 600 dp breed (tablet, uitgeklapte vouwtelefoon) negeert Android die vraag; daar vraagt `Lying.java` `FULL_SENSOR` en draait de app zijn beeld zelf een kwartslag.
 
 ## Geluid
+- De echo las zijn sterkte en vertraging vier bytes te ver in de instellingen van de bank (`reverb.cpp`). Daardoor klonk elke echo op volle sterkte, ook die de bank op -96 dB (uit) heeft staan. De bank van het spel heeft drie RoomVerbs (-20, -21,5 en -96 dB) en twee MatrixReverbs (-40 en -55 dB); die sterktes gelden nu. Nog niet naast een opname van de pc-versie gelegd.
 Banken van Wwise versie 72, alle 15.000 objecten precies op maat gelezen. Codecs: ADPCM (0002) en Vorbis met losse codeboeken (ffff), die in het .exe staan.
 Hersteld: startte een geluid dat niets te spelen had, en werd datzelfde object binnen dezelfde 10 ms gestopt, dan werd opgeruimd geheugen gelezen. `test/sound_test.py` speelt dat na met de geheugencontrole aan: 5133 keer starten en meteen stoppen.
 

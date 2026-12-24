@@ -27,11 +27,11 @@ namespace
 		return d3d9::Nanoseconds() / 1e9;
 	}
 
-	// 0: it is to be worked out.
-	int ReadFixedPercent()
+	// What SASRT_SCENE sets; 0: it is to be worked out.
+	int FixedPercent()
 	{
-		const char* const asked = getenv("SASRT_SCENE");
-		const int percent = asked ? atoi(asked) : 100;
+		static const char* const asked = getenv("SASRT_SCENE");
+		static const int percent = asked ? atoi(asked) : 100;
 		return percent ? std::clamp(percent, 25, 100) : 0;
 	}
 
@@ -104,9 +104,10 @@ namespace
 		return percent;
 	}
 
+	// (the game asks before its first frame is shown: a fixed size holds from then, or its pictures are made twice)
 	i32 h_SceneScale()
 	{
-		return g_percent;
+		return FixedPercent() ? FixedPercent() : g_percent;
 	}
 
 	const Export sceneScale[] = {{"_h_SceneScale", (void*)&h_SceneScale}};
@@ -115,10 +116,9 @@ namespace
 
 void StepSceneScale()
 {
-	static const int fixedPercent = ReadFixedPercent();
-	if (fixedPercent)
+	if (FixedPercent())
 	{
-		g_percent = fixedPercent;
+		g_percent = FixedPercent();
 		return;
 	}
 	if (!g_gpuIdleTime)

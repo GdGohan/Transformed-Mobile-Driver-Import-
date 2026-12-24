@@ -52,7 +52,7 @@ Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 | File | What it is |
 |---|---|
 | **`runtime/`** | **what the game expects of Visual C++, Windows and other libraries** |
-| `text_functions.cpp`, `text_format.cpp`, `text_scan.cpp` | the C library's `printf`, `scanf`, `strtok`, `rand` and `qsort`, as Visual C++ has them. Functions with `...` pass their arguments in another way in the guest than in the host, so they can't be the host's |
+| `text_functions.cpp`, `text_format.cpp`, `text_scan.cpp`, `sort.h` | the C library's `printf`, `scanf`, `strtok`, `rand` and `qsort`, as Visual C++ has them (`qsort` step for step: equal racers keep the PC's order). Functions with `...` pass their arguments in another way in the guest than in the host, so they can't be the host's |
 | `windows.cpp` | locks, counting between threads, and what the C++ compiler and library ask for |
 | `direct_input.cpp` | DirectInput: a keyboard and the game pads |
 | `sound.cpp` | the part of the Wwise stand-in that calls back into the game |

@@ -1,5 +1,6 @@
 // The C library's text functions: printf, scanf and what is around them, strtok, rand and qsort (text.h).
 #include "text.h"
+#include "sort.h"
 
 // Without this the compiler sees what a function does and puts a call to that same function in it.
 #define NB __attribute__((no_builtin))
@@ -229,55 +230,9 @@ extern "C"
 		return state >> 16 & 0x7FFF;
 	}
 
-	// Heap sort: it has no worst case and needs no memory.
+	// As Visual C++'s (sort.h).
 	NB void qsort(void* base, size_t count, size_t size, int (*compare)(const void*, const void*))
 	{
-		char* const items = (char*)base;
-		auto swap = [=](size_t i, size_t j)
-		{
-			char *a = items + i * size, *b = items + j * size;
-			for (size_t k = 0; k < size; ++k)
-			{
-				char kept = a[k];
-				a[k] = b[k];
-				b[k] = kept;
-			}
-		};
-		// lets item i sink to its place in the heap of the first n: under a larger one, above two smaller ones
-		auto sink = [=](size_t i, size_t n)
-		{
-			for (;;)
-			{
-				size_t child = 2 * i + 1;
-				if (child >= n)
-				{
-					return;
-				}
-				if (child + 1 < n && compare(items + child * size, items + (child + 1) * size) < 0)
-				{
-					++child;
-				}
-				if (compare(items + i * size, items + child * size) >= 0)
-				{
-					return;
-				}
-				swap(i, child);
-				i = child;
-			}
-		};
-		if (count < 2)
-		{
-			return;
-		}
-		for (size_t i = count / 2; i-- > 0;)
-		{
-			sink(i, count);
-		}
-		// the largest to the back, each time
-		for (size_t n = count - 1; n > 0; --n)
-		{
-			swap(0, n);
-			sink(0, n);
-		}
+		runtime::Sort(base, count, size, compare);
 	}
 }

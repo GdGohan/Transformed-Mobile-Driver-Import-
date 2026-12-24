@@ -5,6 +5,7 @@
 // of pages, and freed runs are joined with their neighbours.
 #include "guest.h"
 #include <sys/mman.h>
+#include <unistd.h>
 #include <map>
 #include <mutex>
 
@@ -122,7 +123,15 @@ namespace
 		const size_t kWorthTelling = 1u << 20;
 		if (size >= kWorthTelling)
 		{
-			madvise(reinterpret_cast<void*>(at), size, MADV_DONTNEED);
+			// Only the system's whole pages inside the block. They are 16 KB on newer devices, the blocks here are cut
+			// by 4 KB, and the kernel rounds a length up: it would empty the start of the block after this one.
+			const uintptr_t page = uintptr_t(sysconf(_SC_PAGESIZE));
+			const uintptr_t first = (at + page - 1) & ~(page - 1);
+			const uintptr_t end = (at + size) & ~(page - 1);
+			if (end > first)
+			{
+				madvise(reinterpret_cast<void*>(first), end - first, MADV_DONTNEED);
+			}
 		}
 		auto next = g_holes.lower_bound(at);
 		if (next != g_holes.end() && at + size == next->first)
