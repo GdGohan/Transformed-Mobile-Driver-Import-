@@ -1,49 +1,256 @@
-// Windows and C++ runtime functions that need no host: compiled with the game.
+// The functions of Windows and of the C++ library that need nothing of the host, or only its waiting: compiled with the
+// game, so that a call to them doesn't leave the guest.
 #include <windows.h>
 #include <string>
 #include <algorithm>
 #include <chrono>
-extern "C" void h_FutexWait(int* at, int value); extern "C" void h_FutexWake(int* at, int count); extern "C" void h_Fatal(const char* text);
-extern "C" {
-LONG rt_Increment(volatile LONG* p) __asm("_InterlockedIncrement"); LONG rt_Increment(volatile LONG* p) { return __atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST); }
-LONG rt_Decrement(volatile LONG* p) __asm("_InterlockedDecrement"); LONG rt_Decrement(volatile LONG* p) { return __atomic_sub_fetch(p, 1, __ATOMIC_SEQ_CST); }
-LONG rt_Exchange(volatile LONG* p, LONG v) __asm("_InterlockedExchange"); LONG rt_Exchange(volatile LONG* p, LONG v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }
-LONG rt_ExchangeAdd(volatile LONG* p, LONG v) __asm("_InterlockedExchangeAdd"); LONG rt_ExchangeAdd(volatile LONG* p, LONG v) { return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST); }
-LONG rt_CompareExchange(volatile LONG* p, LONG v, LONG c) __asm("_InterlockedCompareExchange"); LONG rt_CompareExchange(volatile LONG* p, LONG v, LONG c) { __atomic_compare_exchange_n(p, &c, v, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return c; }
-// LockCount: 0 free, 1 held, 2 held with waiters
-void InitializeCriticalSection(CRITICAL_SECTION* s) { s->DebugInfo = 0; s->LockCount = 0; s->RecursionCount = 0; s->OwningThread = 0; s->LockSemaphore = 0; s->SpinCount = 0; }
-void DeleteCriticalSection(CRITICAL_SECTION*) {}
-void EnterCriticalSection(CRITICAL_SECTION* s)
+
+// ---- the host's part (host/kernel_threads.cpp, host/kernel_system.cpp)
+
+extern "C"
 {
-	const HANDLE me = (HANDLE)GetCurrentThreadId(); if (__atomic_load_n(&s->OwningThread, __ATOMIC_RELAXED) == me) { ++s->RecursionCount; return; }
-	int* const lock = (int*)&s->LockCount; int was = 0;
-	for (int i = 0; i < 200; ++i) { was = 0; if (__atomic_compare_exchange_n(lock, &was, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) break; __builtin_arm_yield(); }
-	if (was != 0) while (__atomic_exchange_n(lock, 2, __ATOMIC_ACQUIRE) != 0) h_FutexWait(lock, 2);
-	__atomic_store_n(&s->OwningThread, me, __ATOMIC_RELAXED); s->RecursionCount = 1;
+	void h_FutexWait(int* at, int value); // sleeps while the number is this value
+	void h_FutexWake(int* at, int count);
+	void h_Fatal(const char* text); // stops the game, with this text in the log
 }
-void LeaveCriticalSection(CRITICAL_SECTION* s)
+
+extern "C"
 {
-	if (--s->RecursionCount > 0) return; __atomic_store_n(&s->OwningThread, (HANDLE)0, __ATOMIC_RELAXED);
-	if (__atomic_exchange_n((int*)&s->LockCount, 0, __ATOMIC_RELEASE) == 2) h_FutexWake((int*)&s->LockCount, 1);
+	// ---- numbers that several threads change, for the files of the game that have them from its own SlInterlocked.h.
+	// (In windows.h they are inline functions. This file includes that, so here they need another name, and theirs only
+	// for the linker.)
+
+	LONG rt_Increment(volatile LONG* at) __asm("_InterlockedIncrement");
+
+	LONG rt_Increment(volatile LONG* at)
+	{
+		return __atomic_add_fetch(at, 1, __ATOMIC_SEQ_CST);
+	}
+
+	LONG rt_Decrement(volatile LONG* at) __asm("_InterlockedDecrement");
+
+	LONG rt_Decrement(volatile LONG* at)
+	{
+		return __atomic_sub_fetch(at, 1, __ATOMIC_SEQ_CST);
+	}
+
+	LONG rt_Exchange(volatile LONG* at, LONG value) __asm("_InterlockedExchange");
+
+	LONG rt_Exchange(volatile LONG* at, LONG value)
+	{
+		return __atomic_exchange_n(at, value, __ATOMIC_SEQ_CST);
+	}
+
+	LONG rt_ExchangeAdd(volatile LONG* at, LONG value) __asm("_InterlockedExchangeAdd");
+
+	LONG rt_ExchangeAdd(volatile LONG* at, LONG value)
+	{
+		return __atomic_fetch_add(at, value, __ATOMIC_SEQ_CST);
+	}
+
+	LONG rt_CompareExchange(volatile LONG* at, LONG value, LONG expected) __asm("_InterlockedCompareExchange");
+
+	LONG rt_CompareExchange(volatile LONG* at, LONG value, LONG expected)
+	{
+		__atomic_compare_exchange_n(at, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+		return expected;
+	}
+
+	// ---- critical sections. LockCount is the lock itself, as a futex:
+
+	const int kFree = 0, kHeld = 1, kHeldWithWaiters = 2;
+
+	void InitializeCriticalSection(CRITICAL_SECTION* section)
+	{
+		section->DebugInfo = 0;
+		section->LockCount = kFree;
+		section->RecursionCount = 0;
+		section->OwningThread = 0;
+		section->LockSemaphore = 0;
+		section->SpinCount = 0;
+	}
+
+	void DeleteCriticalSection(CRITICAL_SECTION*) {}
+
+	void EnterCriticalSection(CRITICAL_SECTION* section)
+	{
+		const HANDLE self = (HANDLE)GetCurrentThreadId();
+		if (__atomic_load_n(&section->OwningThread, __ATOMIC_RELAXED) == self)
+		{
+			++section->RecursionCount;
+			return;
+		}
+
+		int* const lock = (int*)&section->LockCount;
+		int found = kFree;
+		// most are held for a moment only: tried for a while before the thread goes to sleep
+		for (int i = 0; i < 200; ++i)
+		{
+			found = kFree;
+			if (__atomic_compare_exchange_n(lock, &found, kHeld, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+			{
+				break;
+			}
+			__builtin_arm_yield();
+		}
+		if (found != kFree)
+		{
+			while (__atomic_exchange_n(lock, kHeldWithWaiters, __ATOMIC_ACQUIRE) != kFree)
+			{
+				h_FutexWait(lock, kHeldWithWaiters);
+			}
+		}
+		__atomic_store_n(&section->OwningThread, self, __ATOMIC_RELAXED);
+		section->RecursionCount = 1;
+	}
+
+	void LeaveCriticalSection(CRITICAL_SECTION* section)
+	{
+		if (--section->RecursionCount > 0)
+		{
+			return;
+		}
+		__atomic_store_n(&section->OwningThread, (HANDLE)0, __ATOMIC_RELAXED);
+		if (__atomic_exchange_n((int*)&section->LockCount, kFree, __ATOMIC_RELEASE) == kHeldWithWaiters)
+		{
+			h_FutexWake((int*)&section->LockCount, 1);
+		}
+	}
+
+	// ---- small ones
+
+	// Puts one backslash between the two. path has room for MAX_PATH characters.
+	BOOL PathAppendW(LPWSTR path, LPCWSTR more)
+	{
+		size_t length = wcslen(path);
+		while (length && path[length - 1] == '\\')
+		{
+			--length;
+		}
+		path[length++] = '\\';
+		while (*more == '\\')
+		{
+			++more;
+		}
+		while (*more && length + 1 < MAX_PATH)
+		{
+			path[length++] = *more++;
+		}
+		path[length] = 0;
+		return TRUE;
+	}
+
+	HRESULT PropVariantClear(void*)
+	{
+		return S_OK;
+	}
+
+	unsigned int _set_abort_behavior(unsigned int, unsigned int)
+	{
+		return 0;
+	}
+
+	_invalid_parameter_handler _set_invalid_parameter_handler(_invalid_parameter_handler)
+	{
+		return 0;
+	}
+
+	// ---- what the compiler itself calls
+
+	// (what has to be done at the end of the program: nothing, as the host ends the process at once)
+	int __cxa_atexit(void (*)(void*), void*, void*)
+	{
+		return 0;
+	}
+
+	void __cxa_pure_virtual()
+	{
+		h_Fatal("pure virtual function called");
+	}
+
+	// The guard is against mistakes and not against attackers, as nothing but the game's own files gets here: a fixed
+	// value is enough.
+	extern const unsigned int __stack_chk_guard;
+	const unsigned int __stack_chk_guard = 0x5A3C7E19;
+
+	void __stack_chk_fail()
+	{
+		h_Fatal("stack overwritten");
+	}
+
+	// The tables that the description of every class points to. The game compares the descriptions but never calls
+	// anything through them (no dynamic_cast), so only their addresses matter.
+	char ti0[64] __asm("__ZTVN10__cxxabiv117__class_type_infoE");
+	char ti1[64] __asm("__ZTVN10__cxxabiv120__si_class_type_infoE");
+	char ti2[64] __asm("__ZTVN10__cxxabiv121__vmi_class_type_infoE");
 }
-BOOL PathAppendW(LPWSTR path, LPCWSTR more) { size_t n = wcslen(path); while (n && path[n - 1] == '\\') --n; path[n++] = '\\'; while (*more == '\\') ++more; while (*more && n + 1 < MAX_PATH) path[n++] = *more++; path[n] = 0; return TRUE; }
-HRESULT PropVariantClear(void*) { return S_OK; }
-unsigned int _set_abort_behavior(unsigned int, unsigned int) { return 0; }
-_invalid_parameter_handler _set_invalid_parameter_handler(_invalid_parameter_handler) { return 0; }
-int __cxa_atexit(void (*)(void*), void*, void*) { return 0; }
-void __cxa_pure_virtual() { h_Fatal("pure virtual function called"); }
-// nothing outside the game's own file is touched by the guard: a fixed value is enough
-extern const unsigned int __stack_chk_guard; const unsigned int __stack_chk_guard = 0x5A3C7E19; void __stack_chk_fail() { h_Fatal("stack overwritten"); }
-char ti0[64] __asm("__ZTVN10__cxxabiv117__class_type_infoE"); char ti1[64] __asm("__ZTVN10__cxxabiv120__si_class_type_infoE"); char ti2[64] __asm("__ZTVN10__cxxabiv121__vmi_class_type_infoE");
-}
+
+// ---- the parts of the C++ library that are not in its headers
+
 _LIBCPP_BEGIN_NAMESPACE_STD
-template void string::__grow_by_and_replace(size_type, size_type, size_type, size_type, size_type, size_type, const char*);
-template string& string::append(const char*); template string& string::append(const char*, size_t);
-size_t __next_prime(size_t n) { if (n < 3) return n ? 2 : 0; for (n |= 1;; n += 2) { bool prime = true; for (size_t d = 3; d * d <= n; d += 2) if (n % d == 0) { prime = false; break; } if (prime) return n; } }
-void __libcpp_verbose_abort(const char* f, ...) _NOEXCEPT { va_list a; va_start(a, f); char t[512]; vsnprintf(t, sizeof t, f, a); h_Fatal(t); __builtin_trap(); }
-namespace chrono { steady_clock::time_point steady_clock::now() _NOEXCEPT { LARGE_INTEGER t; QueryPerformanceCounter(&t); return time_point(nanoseconds(t.QuadPart * 100)); } }
+template void string::__grow_by_and_replace(
+	size_type, size_type, size_type, size_type, size_type, size_type, const char*);
+template string& string::append(const char*);
+template string& string::append(const char*, size_t);
+
+// the sizes of hash tables
+size_t __next_prime(size_t number)
+{
+	if (number < 3)
+	{
+		return number ? 2 : 0;
+	}
+	for (number |= 1;; number += 2)
+	{
+		bool isPrime = true;
+		for (size_t divisor = 3; divisor * divisor <= number; divisor += 2)
+		{
+			if (number % divisor == 0)
+			{
+				isPrime = false;
+				break;
+			}
+		}
+		if (isPrime)
+		{
+			return number;
+		}
+	}
+}
+
+void __libcpp_verbose_abort(const char* format, ...) _NOEXCEPT
+{
+	va_list arguments;
+	va_start(arguments, format);
+	char text[512];
+	vsnprintf(text, sizeof text, format, arguments);
+	h_Fatal(text);
+	__builtin_trap();
+}
+
+namespace chrono
+{
+	steady_clock::time_point steady_clock::now() _NOEXCEPT
+	{
+		LARGE_INTEGER time; // in steps of 100 nanoseconds
+		QueryPerformanceCounter(&time);
+		return time_point(nanoseconds(time.QuadPart * 100));
+	}
+} // namespace chrono
+
 _LIBCPP_END_NAMESPACE_STD
-// libc++'s ready-made sort for unsigned int
-extern "C" void rt_SortUnsigned(unsigned* a, unsigned* b, void*) __asm("__ZNSt6__ndk16__sortIRNS_6__lessIjjEEPjEEvT0_S5_T_");
-static int CompareUnsigned(const void* a, const void* b) { const unsigned x = *(const unsigned*)a, y = *(const unsigned*)b; return x < y ? -1 : x > y; }
-extern "C" void rt_SortUnsigned(unsigned* a, unsigned* b, void*) { qsort(a, b - a, 4, CompareUnsigned); }
+
+// std::sort for unsigned int, which libc++ has ready-made: this is the name that its header calls
+extern "C" void rt_SortUnsigned(unsigned* first, unsigned* last, void*) __asm(
+	"__ZNSt6__ndk16__sortIRNS_6__lessIjjEEPjEEvT0_S5_T_");
+
+static int CompareUnsigned(const void* first, const void* second)
+{
+	const unsigned a = *(const unsigned*)first, b = *(const unsigned*)second;
+	return a < b ? -1 : a > b;
+}
+
+extern "C" void rt_SortUnsigned(unsigned* first, unsigned* last, void*)
+{
+	qsort(first, last - first, sizeof(unsigned), CompareUnsigned);
+}

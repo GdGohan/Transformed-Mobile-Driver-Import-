@@ -1,35 +1,166 @@
-// Parts of the PC game with no counterpart yet: the sound output, the movies' x86 decoder and its sound, DirectInput's data
-// formats (pads come through XInput). What is left out has a body or data here; a function without one is reported by the loader.
+// What the game needs of parts that are left out: DirectInput, the sound and the picture decoder of the movies (the
+// host plays those), and one function of Wwise. What is missing altogether, the loader reports.
 #include <dinput.h>
-extern "C" { extern const DIDATAFORMAT c_dfDIKeyboard = {}, c_dfDIMouse2 = {}, c_dfDIJoystick2 = {}; void* g_mpvmc_Table[256]; void* g_mpvmc_IdctTable[256]; }
-struct CriSmpMvSound; struct _criheap_struct; _criheap_struct* g_criSmpMv_Heap;
-CriSmpMvSound* criSmpMvSoundPc_Create() { return 0; }
+
+// ---- DirectInput's descriptions of what a device says: only their addresses are used
+
+extern "C"
+{
+	extern const DIDATAFORMAT c_dfDIKeyboard = {}, c_dfDIMouse2 = {}, c_dfDIJoystick2 = {};
+}
+
+// ---- the movies: tables of the x86 decoder (m2vamc, m2vaprd), and CriSmpMvSoundPc.cpp
+
+extern "C"
+{
+	void* g_mpvmc_Table[256];
+	void* g_mpvmc_IdctTable[256];
+}
+
+struct CriSmpMvSound;
+struct _criheap_struct;
+_criheap_struct* g_criSmpMv_Heap;
+
+CriSmpMvSound* criSmpMvSoundPc_Create()
+{
+	return 0;
+}
+
 void criSmpMvSoundPc_Initialize() {}
+
 void criSmpMvSound_FinalizeDevice() {}
+
 void criSmpMvSound_InitializeDevice() {}
-// Wwise's hash of a name (FNV-1, lower case), which the game's own tables use
-namespace AK { namespace SoundEngine {
-template <class C> static unsigned long Hash(const C* s) { unsigned long h = 2166136261u; for (; *s; ++s) { unsigned c = *s; if (c >= 'A' && c <= 'Z') c += 32; h = h * 16777619u ^ (unsigned char)c; } return h; }
-unsigned long GetIDFromString(const wchar_t* s) { return Hash(s); }
-} }
-// DirectInput: a keyboard whose state the host keeps, and the host's pads (read through XInput); no mouse
-extern "C" void h_KeyState(unsigned char* keys); extern "C" int h_PadThere(unsigned int pad);
+
+// ---- Wwise's sum of a name, which the game's own tables have too: FNV-1 of the name in lower case
+
+namespace AK
+{
+	namespace SoundEngine
+	{
+		template <class Letter>
+		static unsigned long Hash(const Letter* name)
+		{
+			const unsigned long kStart = 2166136261u, kPrime = 16777619u;
+			unsigned long sum = kStart;
+			for (; *name; ++name)
+			{
+				unsigned letter = *name;
+				if (letter >= 'A' && letter <= 'Z')
+				{
+					letter += 'a' - 'A';
+				}
+				sum = sum * kPrime ^ (unsigned char)letter;
+			}
+			return sum;
+		}
+
+		// (names in bytes: h_SndHash, in the host)
+		unsigned long GetIDFromString(const wchar_t* name)
+		{
+			return Hash(name);
+		}
+	} // namespace SoundEngine
+} // namespace AK
+
+// ---- DirectInput itself: a keyboard, and the game pads that the host knows of. The game goes through these to find
+// out which devices there are; what a pad does it then reads through XInput. There is no mouse.
+
+extern "C"
+{
+	void h_KeyState(unsigned char* keys); // 256 of them, by DirectInput's numbers
+	int h_PadThere(unsigned int pad);
+}
+
 namespace
 {
+	const unsigned int kPads = 4;
+	const unsigned long kPadId = 0x50414400; // "PAD", and its number: Data1 of the GUID that a pad gets
+
 	struct Keyboard : IDirectInputDevice8A
 	{
-		HRESULT QueryInterface(REFIID, void**) { return E_NOINTERFACE; } ULONG AddRef() { return 1; } ULONG Release() { return 1; }
-		HRESULT GetCapabilities(LPDIDEVCAPS) { return DI_OK; } HRESULT GetProperty(const GUID&, DIPROPHEADER*) { return DI_OK; } HRESULT SetProperty(const GUID&, const DIPROPHEADER*) { return DI_OK; } HRESULT Acquire() { return DI_OK; } HRESULT Unacquire() { return DI_OK; }
-		HRESULT GetDeviceState(DWORD size, LPVOID data) { memset(data, 0, size); if (size == 256) h_KeyState((unsigned char*)data); return DI_OK; }
-		HRESULT SetDataFormat(LPCDIDATAFORMAT) { return DI_OK; } HRESULT SetCooperativeLevel(HWND, DWORD) { return DI_OK; } HRESULT Poll() { return DI_OK; } HRESULT GetDeviceInfo(LPDIDEVICEINSTANCEA) { return E_FAIL; }
+		HRESULT QueryInterface(REFIID, void**) { return E_NOINTERFACE; }
+
+		ULONG AddRef() { return 1; }
+
+		ULONG Release() { return 1; }
+
+		HRESULT GetCapabilities(LPDIDEVCAPS) { return DI_OK; }
+
+		HRESULT GetProperty(const GUID&, DIPROPHEADER*) { return DI_OK; }
+
+		HRESULT SetProperty(const GUID&, const DIPROPHEADER*) { return DI_OK; }
+
+		HRESULT Acquire() { return DI_OK; }
+
+		HRESULT Unacquire() { return DI_OK; }
+
+		HRESULT GetDeviceState(DWORD size, LPVOID data)
+		{
+			memset(data, 0, size);
+			if (size == 256)
+			{
+				h_KeyState((unsigned char*)data);
+			}
+			return DI_OK;
+		}
+
+		HRESULT SetDataFormat(LPCDIDATAFORMAT) { return DI_OK; }
+
+		HRESULT SetCooperativeLevel(HWND, DWORD) { return DI_OK; }
+
+		HRESULT Poll() { return DI_OK; }
+
+		HRESULT GetDeviceInfo(LPDIDEVICEINSTANCEA) { return E_FAIL; }
 	} g_keyboard;
+
 	struct Input : IDirectInput8A
 	{
-		HRESULT QueryInterface(REFIID, void**) { return E_NOINTERFACE; } ULONG AddRef() { return 1; } ULONG Release() { return 1; }
-		HRESULT CreateDevice(REFGUID, IDirectInputDevice8A** out, LPUNKNOWN) { *out = &g_keyboard; return DI_OK; } HRESULT GetDeviceStatus(REFGUID) { return DI_OK; }
-		HRESULT EnumDevices(DWORD, LPDIENUMDEVICESCALLBACKA found, LPVOID data, DWORD) { DIDEVICEINSTANCEA d; memset(&d, 0, sizeof d); d.dwSize = sizeof d; d.guidInstance = d.guidProduct = GUID_SysKeyboard; d.dwDevType = DI8DEVTYPE_KEYBOARD; strcpy_s(d.tszInstanceName, "Keyboard"); strcpy_s(d.tszProductName, "Keyboard"); found(&d, data);
-			for (unsigned int i = 0; i < 4; ++i) if (h_PadThere(i)) { memset(&d.guidInstance, 0, sizeof d.guidInstance); d.guidInstance.Data1 = 0x50414400 + i; d.guidProduct = d.guidInstance; d.dwDevType = DI8DEVTYPE_GAMEPAD; strcpy_s(d.tszInstanceName, "Game pad"); strcpy_s(d.tszProductName, "Game pad"); found(&d, data); }
-			return DI_OK; }
+		HRESULT QueryInterface(REFIID, void**) { return E_NOINTERFACE; }
+
+		ULONG AddRef() { return 1; }
+
+		ULONG Release() { return 1; }
+
+		HRESULT CreateDevice(REFGUID, IDirectInputDevice8A** out, LPUNKNOWN)
+		{
+			*out = &g_keyboard;
+			return DI_OK;
+		}
+
+		HRESULT GetDeviceStatus(REFGUID) { return DI_OK; }
+
+		HRESULT EnumDevices(DWORD, LPDIENUMDEVICESCALLBACKA found, LPVOID data, DWORD)
+		{
+			DIDEVICEINSTANCEA device;
+			memset(&device, 0, sizeof device);
+			device.dwSize = sizeof device;
+			device.guidInstance = device.guidProduct = GUID_SysKeyboard;
+			device.dwDevType = DI8DEVTYPE_KEYBOARD;
+			strcpy_s(device.tszInstanceName, "Keyboard");
+			strcpy_s(device.tszProductName, "Keyboard");
+			found(&device, data);
+			for (unsigned int i = 0; i < kPads; ++i)
+			{
+				if (h_PadThere(i))
+				{
+					memset(&device.guidInstance, 0, sizeof device.guidInstance);
+					device.guidInstance.Data1 = kPadId + i;
+					device.guidProduct = device.guidInstance;
+					device.dwDevType = DI8DEVTYPE_GAMEPAD;
+					strcpy_s(device.tszInstanceName, "Game pad");
+					strcpy_s(device.tszProductName, "Game pad");
+					found(&device, data);
+				}
+			}
+			return DI_OK;
+		}
 	} g_input;
+} // namespace
+
+extern "C" HRESULT DirectInput8Create(HINSTANCE, DWORD, REFIID, LPVOID* out, LPUNKNOWN)
+{
+	static_assert(sizeof(void*) == 4, "the game's build");
+	*out = &g_input;
+	return DI_OK;
 }
-extern "C" HRESULT DirectInput8Create(HINSTANCE, DWORD, REFIID, LPVOID* out, LPUNKNOWN) { static_assert(sizeof(void*) == 4, "the game's build"); *out = &g_input; return DI_OK; }

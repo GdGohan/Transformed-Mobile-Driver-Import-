@@ -1,17 +1,23 @@
-// Included before every guest file: the Microsoft runtime's extras.
+// Included before every file of the guest (scripts/build_guest.py, -include): what Microsoft's compiler and C library
+// have and clang with Android's headers has not. The game's source counts on these without including anything for them.
 #pragma once
-#define SART_ANDROID 1
+
+// ---- the compiler's own words
+
 #define __forceinline inline __attribute__((always_inline))
+
+// the calling conventions of x86: ARM64 has one
 #define __cdecl
 #define __stdcall
 #define __fastcall
 #define __thiscall
+
 // no structured exceptions: the guarded calls cannot fault here
 #define __try
 #define __except(x) if (false)
-#define _TRUNCATE ((size_t)-1)
-#define _countof(a) (sizeof(a)/sizeof((a)[0]))
-#ifdef __cplusplus
+
+// ---- the C library's headers, which Microsoft's bring along
+
 #include <cmath>
 #include <math.h>
 #include <stdio.h>
@@ -22,38 +28,158 @@
 #include <stddef.h>
 #include <malloc.h>
 #include <wchar.h>
-typedef int errno_t;
+
+// ---- functions with another name
+
 #define _stricmp strcasecmp
 #define _strnicmp strncasecmp
 #define _snprintf snprintf
 #define _vsnprintf vsnprintf
-#define _finite(x) __builtin_isfinite(x)
-#define _isnan(x) __builtin_isnan(x)
 #define sscanf_s sscanf
 #define strtok_s strtok_r
-static inline int vsprintf_s(char* d, size_t n, const char* f, va_list a) { return vsnprintf(d, n, f, a); }
-__attribute__((format(printf, 3, 4))) static inline int sprintf_s(char* d, size_t n, const char* f, ...) { va_list a; va_start(a, f); int r = vsnprintf(d, n, f, a); va_end(a); return r; }
-template <size_t N> __attribute__((format(printf, 2, 3))) inline int sprintf_s(char (&d)[N], const char* f, ...) { va_list a; va_start(a, f); int r = vsnprintf(d, N, f, a); va_end(a); return r; }
-__attribute__((format(printf, 4, 5))) static inline int _snprintf_s(char* d, size_t n, size_t c, const char* f, ...) { va_list a; va_start(a, f); int r = vsnprintf(d, c < n ? c + 1 : n, f, a); va_end(a); return r; }
-template <size_t N> __attribute__((format(printf, 3, 4))) inline int _snprintf_s(char (&d)[N], size_t c, const char* f, ...) { va_list a; va_start(a, f); int r = vsnprintf(d, c < N ? c + 1 : N, f, a); va_end(a); return r; }
-static inline errno_t strncpy_s(char* d, size_t n, const char* s, size_t c) { size_t l = strnlen(s, c); if (l >= n) l = n - 1; memcpy(d, s, l); d[l] = 0; return 0; }
-template <size_t N> inline errno_t strncpy_s(char (&d)[N], const char* s, size_t c) { return strncpy_s(d, N, s, c); }
-static inline errno_t strcpy_s(char* d, size_t n, const char* s) { return strncpy_s(d, n, s, _TRUNCATE); }
-template <size_t N> inline errno_t strcpy_s(char (&d)[N], const char* s) { return strncpy_s(d, N, s, _TRUNCATE); }
-static inline errno_t strncat_s(char* d, size_t n, const char* s, size_t c) { size_t l = strnlen(d, n); return strncpy_s(d + l, n - l, s, c); }
-static inline errno_t strcat_s(char* d, size_t n, const char* s) { return strncat_s(d, n, s, _TRUNCATE); }
-template <size_t N> inline errno_t strcat_s(char (&d)[N], const char* s) { return strncat_s(d, N, s, _TRUNCATE); }
-static inline errno_t fopen_s(FILE** f, const char* n, const char* m) { *f = fopen(n, m); return *f ? 0 : 2; }
-extern "C" FILE* _wfopen(const wchar_t*, const wchar_t*); extern "C" int _wcsicmp(const wchar_t*, const wchar_t*); extern "C" int swscanf_s(const wchar_t*, const wchar_t*, ...); extern "C" uintptr_t _beginthreadex(void*, unsigned, unsigned (*)(void*), void*, unsigned, unsigned*); extern "C" void _endthreadex(unsigned);
-#define _fsopen(n, m, s) fopen(n, m)
+
+inline unsigned long long _strtoui64(const char* text, char** end, int base)
+{
+	return strtoull(text, end, base);
+}
+
+// ---- text into a buffer of a known size. Microsoft's versions stop the program when it doesn't fit; these cut it off
+
+typedef int errno_t;
+#define _TRUNCATE ((size_t)-1)
+
+__attribute__((format(printf, 3, 4))) static inline int sprintf_s(char* to, size_t size, const char* format, ...)
+{
+	va_list arguments;
+	va_start(arguments, format);
+	int length = vsnprintf(to, size, format, arguments);
+	va_end(arguments);
+	return length;
+}
+
+template <size_t N>
+__attribute__((format(printf, 2, 3))) inline int sprintf_s(char (&to)[N], const char* format, ...)
+{
+	va_list arguments;
+	va_start(arguments, format);
+	int length = vsnprintf(to, N, format, arguments);
+	va_end(arguments);
+	return length;
+}
+
+// most: how many characters at most, without the closing zero
+__attribute__((format(printf, 4, 5))) static inline int _snprintf_s(
+	char* to, size_t size, size_t most, const char* format, ...)
+{
+	va_list arguments;
+	va_start(arguments, format);
+	int length = vsnprintf(to, most < size ? most + 1 : size, format, arguments);
+	va_end(arguments);
+	return length;
+}
+
+template <size_t N>
+__attribute__((format(printf, 3, 4))) inline int _snprintf_s(char (&to)[N], size_t most, const char* format, ...)
+{
+	va_list arguments;
+	va_start(arguments, format);
+	int length = vsnprintf(to, most < N ? most + 1 : N, format, arguments);
+	va_end(arguments);
+	return length;
+}
+
+static inline errno_t strncpy_s(char* to, size_t size, const char* from, size_t most)
+{
+	size_t length = strnlen(from, most);
+	if (length >= size)
+	{
+		length = size - 1;
+	}
+	memcpy(to, from, length);
+	to[length] = 0;
+	return 0;
+}
+
+template <size_t N>
+inline errno_t strncpy_s(char (&to)[N], const char* from, size_t most)
+{
+	return strncpy_s(to, N, from, most);
+}
+
+static inline errno_t strcpy_s(char* to, size_t size, const char* from)
+{
+	return strncpy_s(to, size, from, _TRUNCATE);
+}
+
+template <size_t N>
+inline errno_t strcpy_s(char (&to)[N], const char* from)
+{
+	return strncpy_s(to, N, from, _TRUNCATE);
+}
+
+static inline errno_t strncat_s(char* to, size_t size, const char* from, size_t most)
+{
+	size_t length = strnlen(to, size);
+	return strncpy_s(to + length, size - length, from, most);
+}
+
+static inline errno_t strcat_s(char* to, size_t size, const char* from)
+{
+	return strncat_s(to, size, from, _TRUNCATE);
+}
+
+template <size_t N>
+inline errno_t strcat_s(char (&to)[N], const char* from)
+{
+	return strncat_s(to, N, from, _TRUNCATE);
+}
+
+static inline errno_t _itoa_s(int value, char* to, size_t size, int radix)
+{
+	snprintf(to, size, radix == 16 ? "%x" : "%d", value);
+	return 0;
+}
+
+template <size_t N>
+inline errno_t _itoa_s(int value, char (&to)[N], int radix)
+{
+	return _itoa_s(value, to, N, radix);
+}
+
+// ---- wide text (guest/src/rt_text.cpp)
+
+extern "C"
+{
+	int _wcsicmp(const wchar_t*, const wchar_t*);
+	int swscanf_s(const wchar_t*, const wchar_t*, ...);
+}
+
+// ---- files
+
+static inline errno_t fopen_s(FILE** file, const char* name, const char* mode)
+{
+	*file = fopen(name, mode);
+	return *file ? 0 : 2; // ENOENT
+}
+
+extern "C" FILE* _wfopen(const wchar_t*, const wchar_t*);
+
+// how others may use the file meanwhile: Android has no such thing
+#define _fsopen(name, mode, sharing) fopen(name, mode)
 #define _SH_DENYWR 0x20
 #define _SH_DENYNO 0x40
-static inline void* _aligned_malloc(size_t n, size_t a) { return memalign(a, n); }
-static inline void _aligned_free(void* p) { free(p); }
-static inline errno_t _itoa_s(int v, char* d, size_t n, int radix) { snprintf(d, n, radix == 16 ? "%x" : "%d", v); return 0; }
-template <size_t N> inline errno_t _itoa_s(int v, char (&d)[N], int radix) { return _itoa_s(v, d, N, radix); }
-#endif
-#ifdef __cplusplus
-extern "C" unsigned long long strtoull(const char*, char**, int);
-inline unsigned long long _strtoui64(const char* s, char** end, int base) { return strtoull(s, end, base); }
-#endif
+
+// ---- memory and threads
+
+static inline void* _aligned_malloc(size_t size, size_t alignment)
+{
+	return memalign(alignment, size);
+}
+
+static inline void _aligned_free(void* memory)
+{
+	free(memory);
+}
+
+extern "C" uintptr_t _beginthreadex(
+	void* security, unsigned stackSize, unsigned (*start)(void*), void* argument, unsigned flags, unsigned* id);

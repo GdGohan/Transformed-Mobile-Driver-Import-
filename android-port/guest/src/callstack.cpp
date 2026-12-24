@@ -1,2 +1,5 @@
-// The debug heap's call stacks walk x86 frames: none on this build.
-int SlGetCallStack(void**, int, int) { return 0; }
+// Replaces the game's SlCallStack.cpp, which walks an x86 stack for the debug version of its memory: no stacks here.
+int SlGetCallStack(void**, int, int)
+{
+	return 0;
+}

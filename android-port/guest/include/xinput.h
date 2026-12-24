@@ -1,8 +1,7 @@
+// A stand-in for <xinput.h>: game pads. The host fills it from Android's (host/input.cpp).
 #pragma once
 #include "windows.h"
-typedef struct _XINPUT_GAMEPAD { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; } XINPUT_GAMEPAD;
-typedef struct _XINPUT_STATE { DWORD dwPacketNumber; XINPUT_GAMEPAD Gamepad; } XINPUT_STATE; typedef struct _XINPUT_VIBRATION { WORD wLeftMotorSpeed, wRightMotorSpeed; } XINPUT_VIBRATION;
-extern "C" DWORD XInputGetState(DWORD, XINPUT_STATE*); extern "C" DWORD XInputSetState(DWORD, XINPUT_VIBRATION*); extern "C" void XInputEnable(BOOL);
+
 #define XINPUT_GAMEPAD_DPAD_UP 1
 #define XINPUT_GAMEPAD_DPAD_DOWN 2
 #define XINPUT_GAMEPAD_DPAD_LEFT 4
@@ -17,3 +16,27 @@ extern "C" DWORD XInputGetState(DWORD, XINPUT_STATE*); extern "C" DWORD XInputSe
 #define XINPUT_GAMEPAD_B 0x2000
 #define XINPUT_GAMEPAD_X 0x4000
 #define XINPUT_GAMEPAD_Y 0x8000
+
+typedef struct _XINPUT_GAMEPAD
+{
+	WORD wButtons;
+	BYTE bLeftTrigger, bRightTrigger;
+	SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY;
+} XINPUT_GAMEPAD;
+
+typedef struct _XINPUT_STATE
+{
+	DWORD dwPacketNumber;
+	XINPUT_GAMEPAD Gamepad;
+} XINPUT_STATE;
+
+typedef struct _XINPUT_VIBRATION
+{
+	WORD wLeftMotorSpeed, wRightMotorSpeed;
+} XINPUT_VIBRATION;
+
+extern "C"
+{
+	DWORD XInputGetState(DWORD, XINPUT_STATE*);
+	DWORD XInputSetState(DWORD, XINPUT_VIBRATION*);
+}

@@ -1,6 +1,14 @@
+// Not in the original: a quicker program for the occlusion (guest/src/SlSceneOcclusion.cpp), in place of the one that
+// the material has just set. Called by the game's SlSceneSSAOTask.cpp.
 #pragma once
-// Not in the original: a quicker program for the occlusion (guest/src/SlSceneOcclusion.cpp), in place of the one the material has just set
+
 class SlRenderContext;
+
+// Before the drawing. False: this projection is not the usual one, and the material's own program stays.
 bool SlSceneOcclusion_Set(SlRenderContext& context, const float (*projection)[4], const float (*inverse)[4]);
+
+// After the drawing: the material's program back.
 void SlSceneOcclusion_Done(SlRenderContext& context);
-void SlSceneOcclusion_Off(bool off);  // (to compare)
+
+// Off for now, to compare the two.
+void SlSceneOcclusion_Off(bool off);
