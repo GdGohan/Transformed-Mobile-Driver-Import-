@@ -89,6 +89,54 @@ namespace sound
 				}
 			}
 		}
+
+		// The class of each partition of a residue, which says by what book its values are in each pass.
+		class PartitionClasses
+		{
+		public:
+			PartitionClasses(
+				const VorbisSetup::Residue& residue, const Codebook& book, unsigned partitions, unsigned lines)
+				: m_residue(residue), m_book(book)
+			{
+				for (unsigned line = 0; line < lines; ++line)
+				{
+					m_classes[line].assign(partitions + book.Dimensions(), 0);
+				}
+			}
+
+			// Several are in one number, at the first partition of those. False at the end of the data.
+			bool Read(BitReader& bits, unsigned line, unsigned partition)
+			{
+				const unsigned together = m_book.Dimensions();
+				if (partition % together != 0)
+				{
+					return true;
+				}
+				const int code = m_book.Decode(bits);
+				if (code < 0)
+				{
+					return false;
+				}
+				unsigned classes = unsigned(code);
+				for (unsigned i = together; i--;)
+				{
+					m_classes[line][partition + i] = uint8_t(classes % m_residue.classes);
+					classes /= m_residue.classes;
+				}
+				return true;
+			}
+
+			// -1: there is nothing in this pass.
+			int BookOf(unsigned line, unsigned partition, unsigned pass) const
+			{
+				return m_residue.books[m_classes[line][partition] * VorbisSetup::Residue::kPasses + pass];
+			}
+
+		private:
+			const VorbisSetup::Residue& m_residue;
+			const Codebook& m_book;
+			std::vector<uint8_t> m_classes[2]; // for each line
+		};
 	} // namespace
 
 	VorbisDecoder::VorbisDecoder(const VorbisStream& stream) : m_stream(stream), m_packet(stream.packets) {}
@@ -356,51 +404,21 @@ namespace sound
 		};
 
 		const unsigned partitions = (end - begin) / residue.partitionSize;
-		const Codebook& classBook = books[residue.classBook];
-		const unsigned classesPerCode = classBook.Dimensions();
-		std::vector<uint8_t> classOf[2]; // of each partition, for each line
-		for (std::vector<uint8_t>& classes : classOf)
-		{
-			classes.assign(partitions + classesPerCode, 0);
-		}
-
-		const auto readClasses = [&](unsigned line, unsigned firstPartition)
-		{
-			const int code = classBook.Decode(bits);
-			if (code < 0)
-			{
-				return false;
-			}
-			unsigned classes = unsigned(code); // several in one number
-			for (unsigned i = classesPerCode; i--;)
-			{
-				classOf[line][firstPartition + i] = uint8_t(classes % residue.classes);
-				classes /= residue.classes;
-			}
-			return true;
-		};
-
+		PartitionClasses classes(residue, books[residue.classBook], partitions, lines);
 		for (unsigned pass = 0; pass < VorbisSetup::Residue::kPasses; ++pass)
 		{
 			for (unsigned partition = 0; partition < partitions; ++partition)
 			{
-				if (pass == 0 && partition % classesPerCode == 0)
+				for (unsigned line = 0; pass == 0 && line < lines; ++line)
 				{
-					for (unsigned line = 0; line < lines; ++line)
+					if (isRead(line) && !classes.Read(bits, line, partition))
 					{
-						if (isRead(line) && !readClasses(line, partition))
-						{
-							return;
-						}
+						return;
 					}
 				}
 				for (unsigned line = 0; line < lines; ++line)
 				{
-					if (!isRead(line))
-					{
-						continue;
-					}
-					const int number = residue.books[classOf[line][partition] * VorbisSetup::Residue::kPasses + pass];
+					const int number = isRead(line) ? classes.BookOf(line, partition, pass) : -1;
 					if (number < 0 || number >= int(books.size()) || !books[number].HasValues())
 					{
 						continue;

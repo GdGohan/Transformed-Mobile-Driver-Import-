@@ -226,6 +226,7 @@ namespace sound
 		};
 
 		void Mix(Voice& voice, float* out);
+		void Play(Voice& voice, const Settings& settings, const Heard& heard, double step, int64_t clock, float* out);
 		static bool IsBusPaused(const Bus* bus);
 		Settings SettingsOf(const Voice& voice) const;
 		void AddRtpcs(Settings& settings, const std::vector<RtpcUse>& uses, const GameObject& object) const;

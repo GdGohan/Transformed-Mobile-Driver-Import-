@@ -14,6 +14,17 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 import java.io.IOException;
 import java.util.Locale;
+import nl.sasrt.common.Lying;
+import nl.sasrt.common.SystemBars;
+import nl.sasrt.common.Words;
+import nl.sasrt.files.GameFiles;
+import nl.sasrt.game.GameActivity;
+import nl.sasrt.install.Release;
+import nl.sasrt.install.Updater;
+import nl.sasrt.menu.HomePage;
+import nl.sasrt.menu.MenuView;
+import nl.sasrt.settings.DeviceTest;
+import nl.sasrt.settings.Options;
 
 /**
  * The app's start, with the start screen (MenuView). It brings together what that screen can do: choosing and copying

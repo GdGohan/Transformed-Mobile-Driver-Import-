@@ -1,5 +1,5 @@
-// What the shell program (main.cpp) and the app (app.cpp) share: starting the game, and telling it what the player
-// does.
+// What the shell program (shell/main.cpp) and the app (app/game_screen.cpp) share: starting the game, and telling it
+// what the player does.
 #pragma once
 #include "guest.h"
 #include <vector>
@@ -19,7 +19,7 @@ void StartGame(const char* imagePath, const std::vector<std::string>& arguments)
 void ReportCrashes();         // from here on, for every thread
 void UseOwnStackForCrashes(); // for the thread that calls it, so that also a full stack is reported
 
-// ---- input.cpp
+// ---- windows/input.cpp
 
 void HostKey(int scanCode, bool isDown); // the PC's scan code, DirectInput's number of the key
 
@@ -36,7 +36,7 @@ void HostPad(int number, int buttons, const float* triggersAndSticks);
 void HostD3DReport(int frames); // what the calls took since the last time, in the log
 extern u64 (*g_gpuIdleTime)();  // how long the video chip had nothing to do so far, in microseconds; or 0
 
-// ---- app.cpp or main.cpp: what the graphics and the sound ask of either
+// ---- app/game_screen.cpp or shell/main.cpp: what the graphics and the sound ask of either
 
 void HostFrameWait();  // before a frame is shown, on the game's drawing thread: stays there while the app is away
 void HostFrameShown(); // after it

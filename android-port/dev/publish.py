@@ -34,7 +34,8 @@ without the game's icon.
 
 ''' + CREDIT
 OWNER = ('JustMLC4real', '146988216+JustMLC4real@users.noreply.github.com')
-GAMES_OWN = 'Re-Transformed/recon/Game/Build/ASN_App.ico'  # the game's icon, for a Windows build; nothing of the game goes out
+# The game's icon, for a Windows build: nothing of the game goes out.
+GAMES_OWN = 'Re-Transformed/recon/Game/Build/ASN_App.ico'
 DEVICE_SERIAL = re.compile(rb'\bZY[0-9A-Z]{8}\b')  # of a phone, in old test scripts: nobody else's business
 REMOVED = ('0', '0' * 40)  # what `git update-index` takes as a mode and a name for a file that goes
 PRIVATE_WORDS = PORT / 'private_words.txt'  # of this computer: what may be in no file and no message, one on each line

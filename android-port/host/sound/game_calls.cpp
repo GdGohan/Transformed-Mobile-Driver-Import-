@@ -6,8 +6,8 @@
 //   mute   the same, with the device's output open and given silence
 //   file   as null, and written to sound.raw next to the log (48000 Hz, stereo, 16 bits)
 // SASRT_SOUNDLIST: the log tells every ten seconds what plays, and which banks come and go.
-#include "../guest.h"
-#include "../run.h"
+#include "guest.h"
+#include "run.h"
 #include "codebooks_file.h"
 #include "engine.h"
 #include "game_sound.h"

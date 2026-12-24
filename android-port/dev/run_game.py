@@ -1,6 +1,7 @@
 """Runs the game on the device without the app, for a number of seconds, and fetches the pictures it saved.
 
-usage: python dev/run_game.py <name> <seconds> [--race] [--size WxH] [--every N] [--from A] [--to B] [VAR=value ...] [-- game arguments]
+usage: python dev/run_game.py <name> <seconds> [--race] [--size WxH] [--every N] [--from A] [--to B] [VAR=value ...]
+                              [-- game arguments]
   --race       straight into the test race (a taxi race with touch controls, always the same)
   --size       the size of the picture (1386x636, the shape of a phone's screen)
   --every      a picture every so many seconds (2)
@@ -36,14 +37,15 @@ def read_arguments():
 
 
 def start(arguments):
-    variables = [f'SASRT_DXVK={GAME_FOLDER}/bin/libdxvk_d3d9.so', f'SASRT_SIZE={arguments.size}', f'SASRT_SHOTS={arguments.every}',
-                 *(RACE if arguments.race else []), *arguments.variables]
+    variables = [f'SASRT_DXVK={GAME_FOLDER}/bin/libdxvk_d3d9.so', f'SASRT_SIZE={arguments.size}',
+                 f'SASRT_SHOTS={arguments.every}', *(RACE if arguments.race else []), *arguments.variables]
     shell(f'mkdir -p {GAME_FOLDER}/bin; rm -f {GAME_FOLDER}/save/shot_*.ppm')
     adb('push', '--sync', *PROGRAM, f'{GAME_FOLDER}/bin/')
     adb('push', '--sync', *(path for path in FROM_IOS if path.exists()), f'{GAME_FOLDER}/')
     adb('push', '--sync', BUILD / 'shaders', f'{GAME_FOLDER}/')  # (shader_variants.py and make_shaders.py)
     command = (f'cd {GAME_FOLDER} && chmod 755 bin/sasrt && env {" ".join(map(shlex.quote, variables))} '
-               f'timeout -s KILL {arguments.seconds} bin/sasrt {GAME_FOLDER} {GAME_FOLDER}/bin/game.macho {arguments.for_game} 2>&1')
+               f'timeout -s KILL {arguments.seconds} bin/sasrt {GAME_FOLDER} {GAME_FOLDER}/bin/game.macho '
+               f'{arguments.for_game} 2>&1')
     return run(ADB, '-s', SERIAL, 'shell', command, encoding='utf-8').stdout
 
 

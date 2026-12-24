@@ -151,9 +151,9 @@ def licenses():
     parts = {
         game: RE_TRANSFORMED / 'LICENSE.txt',
         'DXVK': PORT / 'third_party/dxvk/LICENSE',
-        'jxrlib': PORT / 'host/jxr/LICENSE',
-        'libarchive': PORT / 'host/archive/libarchive/COPYING',
-        'liblzma': PORT / 'host/archive/liblzma/COPYING.0BSD',
+        'jxrlib': PORT / 'host/libraries/jxr/LICENSE',
+        'libarchive': PORT / 'host/libraries/libarchive/COPYING',
+        'liblzma': PORT / 'host/libraries/liblzma/COPYING.0BSD',
     }
     texts = [f'{"=" * 20} {name}\n\n{path.read_text(encoding="utf-8", errors="replace").strip()}' for name, path in parts.items()]
     return '\n\n'.join(texts) + '\n'

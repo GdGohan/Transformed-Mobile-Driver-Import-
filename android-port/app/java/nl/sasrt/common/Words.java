@@ -1,0 +1,294 @@
+package nl.sasrt.common;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+
+/**
+ * The start screen's texts: the code asks for one by its English text, with say(). dev/check_words.py checks that each
+ * is there in all languages, is used, and has only letters that the game's own fonts have.
+ */
+public final class Words {
+  public static final String[] CODES = {"en", "nl", "fr", "de", "it", "es"};
+  public static final int ENGLISH = 0;
+
+  // clang-format off
+  /** The languages' names, for each language of the start screen. */
+  private static final String[][] NAMES = {
+    {"English", "Dutch", "French", "German", "Italian", "Spanish"},
+    {"Engels", "Nederlands", "Frans", "Duits", "Italiaans", "Spaans"},
+    {"Anglais", "Néerlandais", "Français", "Allemand", "Italien", "Espagnol"},
+    {"Englisch", "Niederländisch", "Französisch", "Deutsch", "Italienisch", "Spanisch"},
+    {"Inglese", "Olandese", "Francese", "Tedesco", "Italiano", "Spagnolo"},
+    {"Inglés", "Neerlandés", "Francés", "Alemán", "Italiano", "Español"}};
+
+  /** Every text in the languages of CODES. A %s is filled in by say(). */
+  private static final String[][] ALL = {
+    // the main menu
+    {"LOW", "LAAG", "BAS", "NIEDRIG", "BASSO", "BAJO"},
+    {"MEDIUM", "GEMIDDELD", "MOYEN", "MITTEL", "MEDIO", "MEDIO"},
+    {"HIGH", "HOOG", "ÉLEVÉ", "HOCH", "ALTO", "ALTO"},
+    {"ULTRA", "ULTRA", "ULTRA", "ULTRA", "ULTRA", "ULTRA"},
+    {"up to %s frames a second", "tot %s beelden per seconde", "jusqu'à %s images par seconde", "bis zu %s Bilder pro Sekunde", "fino a %s fotogrammi al secondo", "hasta %s imágenes por segundo"},
+    {"cool", "koel", "froid", "kühl", "freddo", "frío"},
+    {"hot", "warm", "chaud", "heiß", "caldo", "caliente"},
+    {"cool %s · hot %s", "koel %s · warm %s", "froid %s · chaud %s", "kühl %s · heiß %s", "freddo %s · caldo %s", "frío %s · caliente %s"},
+    {"PLAY", "SPELEN", "JOUER", "SPIELEN", "GIOCA", "JUGAR"},
+    {"SETTINGS", "INSTELLINGEN", "RÉGLAGES", "EINSTELLUNGEN", "IMPOSTAZIONI", "AJUSTES"},
+    {"FILES", "BESTANDEN", "FICHIERS", "DATEIEN", "FILE", "ARCHIVOS"},
+    {"Start the game at this level", "Start het spel met deze stand", "Lancer le jeu à ce niveau", "Das Spiel mit dieser Stufe starten", "Avvia il gioco a questo livello", "Iniciar el juego con este nivel"},
+    {"Let your device drive a short race to find the best level", "Laat je apparaat een korte race rijden om de beste stand te vinden", "Laisse ton appareil faire une courte course pour trouver le meilleur niveau", "Lass dein Gerät ein kurzes Rennen fahren, um die beste Stufe zu finden", "Fai fare al dispositivo una breve gara per trovare il livello migliore", "Deja que el dispositivo haga una carrera corta para encontrar el mejor nivel"},
+    // settings
+    {"Choose a level and change it", "Kies een stand en pas hem aan", "Choisis un niveau et modifie-le", "Wähle eine Stufe und passe sie an", "Scegli un livello e modificalo", "Elige un nivel y cámbialo"},
+    {"%s  CHANGED", "%s  AANGEPAST", "%s  MODIFIÉ", "%s  ANGEPASST", "%s  MODIFICATO", "%s  CAMBIADO"},
+    {"%s  OPTIMIZED", "%s  GEOPTIMALISEERD", "%s  OPTIMISÉ", "%s  OPTIMIERT", "%s  OTTIMIZZATO", "%s  OPTIMIZADO"},
+    {"RESET TO DEFAULT", "RESET NAAR STANDAARD", "REMETTRE PAR DÉFAUT", "AUF STANDARD ZURÜCKSETZEN", "RIPRISTINA STANDARD", "VOLVER A ESTÁNDAR"},
+    {"RESET TO OPTIMIZED", "RESET NAAR GEOPTIMALISEERD", "REMETTRE EN OPTIMISÉ", "AUF OPTIMIERT ZURÜCKSETZEN", "RIPRISTINA OTTIMIZZATO", "VOLVER A OPTIMIZADO"},
+    {"Puts everything in this level back to how it came", "Zet alles in deze stand terug zoals het standaard is", "Remet tout ce niveau comme à l'origine", "Setzt alles in dieser Stufe auf den Standard zurück", "Riporta tutto questo livello ai valori iniziali", "Devuelve todo este nivel a sus valores iniciales"},
+    {"Resets this level, with a resolution that stays smooth on your device, even when it is hot", "Reset deze stand, met een resolutie die op jouw apparaat vloeiend blijft, ook als het warm is", "Réinitialise ce niveau, avec une résolution qui reste fluide sur ton appareil, même chaud", "Setzt diese Stufe zurück, mit einer Auflösung, die auf deinem Gerät flüssig bleibt, auch wenn es heiß ist", "Ripristina questo livello, con una risoluzione che resta fluida sul tuo dispositivo, anche caldo", "Restablece este nivel, con una resolución que sigue fluida en tu dispositivo, incluso caliente"},
+    {"This needs the device test first", "Hiervoor is eerst de apparaattest nodig", "Il faut d'abord faire le test de l'appareil", "Dafür ist zuerst der Gerätetest nötig", "Prima serve la prova del dispositivo", "Antes hace falta la prueba del dispositivo"},
+    {"For lighter devices, or to play as long as possible on one charge", "Voor minder snelle apparaten, of om langer met je accu te doen", "Pour les appareils moins rapides, ou pour économiser la batterie", "Für langsamere Geräte oder um den Akku zu schonen", "Per dispositivi meno veloci, o per far durare di più la batteria", "Para dispositivos menos rápidos, o para que la batería dure más"},
+    {"Stays smooth, even when the device gets hot", "Blijft vloeiend, ook als het apparaat warm wordt", "Reste fluide, même quand l'appareil chauffe", "Bleibt flüssig, auch wenn das Gerät heiß wird", "Resta fluido anche quando il dispositivo si scalda", "Sigue fluido aunque el dispositivo se caliente"},
+    {"Native resolution, with the PC version's graphics", "Volle resolutie, met de grafische stand van de pc-versie", "Résolution native, avec les graphismes de la version PC", "Volle Auflösung mit der Grafik der PC-Version", "Risoluzione nativa, con la grafica della versione PC", "Resolución nativa, con los gráficos de la versión de PC"},
+    {"Everything at its best. Only for the fastest devices", "Alles op zijn mooist. Alleen voor de snelste apparaten", "Tout au maximum. Seulement pour les appareils les plus rapides", "Alles vom Feinsten. Nur für die schnellsten Geräte", "Tutto al massimo. Solo per i dispositivi più veloci", "Todo al máximo. Solo para los dispositivos más rápidos"},
+    {"GENERAL", "ALGEMEEN", "GÉNÉRAL", "ALLGEMEIN", "GENERALE", "GENERAL"},
+    {"Language", "Taal", "Langue", "Sprache", "Lingua", "Idioma"},
+    {"Language and touch controls", "Taal en touchbesturing", "Langue et commandes tactiles", "Sprache und Touch-Steuerung", "Lingua e comandi touch", "Idioma y controles táctiles"},
+    {"Launcher language", "Launchertaal", "Langue du lanceur", "Launcher-Sprache", "Lingua del launcher", "Idioma del lanzador"},
+    {"Game language", "Speltaal", "Langue du jeu", "Spielsprache", "Lingua del gioco", "Idioma del juego"},
+    {"The language of this start screen. Device follows your device.", "De taal van dit startscherm. Apparaat volgt je apparaat.", "La langue de cet écran. Appareil suit ton appareil.", "Die Sprache dieses Startbildschirms. Gerät folgt deinem Gerät.", "La lingua di questa schermata. Dispositivo segue il tuo dispositivo.", "El idioma de esta pantalla. Dispositivo sigue a tu dispositivo."},
+    {"The language of this start screen. It does not have your device's language, so Automatic is English.", "De taal van dit startscherm. De taal van je apparaat is er niet bij, dus Automatisch is Engels.", "La langue de cet écran. Celle de ton appareil n'existe pas ici, donc Automatique est l'anglais.", "Die Sprache dieses Startbildschirms. Die deines Geräts fehlt hier, darum ist Automatisch Englisch.", "La lingua di questa schermata. Quella del dispositivo non c'è, quindi Automatica è l'inglese.", "El idioma de esta pantalla. El de tu dispositivo no está, así que Automático es inglés."},
+    {"Texts and speech in the game. Device follows your device.", "Teksten en spraak in het spel. Apparaat volgt je apparaat.", "Textes et voix du jeu. Appareil suit ton appareil.", "Texte und Sprachausgabe im Spiel. Gerät folgt deinem Gerät.", "Testi e voci del gioco. Dispositivo segue il tuo dispositivo.", "Textos y voces del juego. Dispositivo sigue a tu dispositivo."},
+    {"Texts and speech in the game. It does not have your device's language, so Automatic is English.", "Teksten en spraak in het spel. Het spel heeft de taal van je apparaat niet, dus Automatisch is Engels.", "Textes et voix du jeu. Il n'a pas la langue de ton appareil, donc Automatique est l'anglais.", "Texte und Sprachausgabe im Spiel. Es hat die Sprache deines Geräts nicht, darum ist Automatisch Englisch.", "Testi e voci del gioco. Non ha la lingua del dispositivo, quindi Automatica è l'inglese.", "Textos y voces del juego. No tiene el idioma de tu dispositivo, así que Automático es inglés."},
+    {"The speech in this language is not on the device yet and stays English. You can get it at Files.", "De spraak in deze taal staat nog niet op het apparaat en blijft Engels. Je haalt hem op bij Bestanden.", "Les voix dans cette langue ne sont pas encore sur l'appareil et restent en anglais. Récupère-les dans Fichiers.", "Die Sprachausgabe in dieser Sprache ist noch nicht auf dem Gerät und bleibt Englisch. Du holst sie unter Dateien.", "Le voci in questa lingua non sono ancora sul dispositivo e restano in inglese. Puoi prenderle in File.", "Las voces en este idioma aún no están en el dispositivo y siguen en inglés. Puedes copiarlas en Archivos."},
+    {"Touch controls", "Touchbesturing", "Commandes tactiles", "Touch-Steuerung", "Comandi touch", "Controles táctiles"},
+    {"The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.", "De knoppen, het racescherm en het pauzemenu van het mobiele spel, of die van de Windows-versie. Met een controller krijg je altijd die van Windows.", "Les boutons, l'écran de course et le menu pause du jeu mobile, ou ceux de la version Windows. Avec une manette, ce sont toujours ceux de Windows.", "Knöpfe, Rennbildschirm und Pausenmenü des Handyspiels oder die der Windows-Version. Mit einem Controller sind es immer die von Windows.", "I pulsanti, la schermata di gara e il menu di pausa del gioco mobile, o quelli della versione Windows. Con un controller sono sempre quelli di Windows.", "Los botones, la pantalla de carrera y el menú de pausa del juego móvil, o los de la versión de Windows. Con un mando siempre son los de Windows."},
+    {"Device (%s)", "Apparaat (%s)", "Appareil (%s)", "Gerät (%s)", "Dispositivo (%s)", "Dispositivo (%s)"},
+    {"Automatic (%s)", "Automatisch (%s)", "Automatique (%s)", "Automatisch (%s)", "Automatica (%s)", "Automático (%s)"},
+    {"Native %s", "Volledig %s", "Native %s", "Voll %s", "Nativa %s", "Nativa %s"},
+    {"Off", "Uit", "Non", "Aus", "No", "No"},
+    {"On", "Aan", "Oui", "An", "Sì", "Sí"},
+    {"Low", "Laag", "Bas", "Niedrig", "Basso", "Bajo"},
+    {"Medium", "Gemiddeld", "Moyen", "Mittel", "Medio", "Medio"},
+    {"High", "Hoog", "Élevé", "Hoch", "Alto", "Alto"},
+    {"Very high", "Heel hoog", "Très élevé", "Sehr hoch", "Molto alto", "Muy alto"},
+    {"Normal", "Normaal", "Normal", "Normal", "Normale", "Normal"},
+    {"Extra soft", "Extra zacht", "Très doux", "Extra weich", "Extra morbido", "Extra suave"},
+    {"Fine", "Fijn", "Fin", "Fein", "Fine", "Fina"},
+    {"Finest", "Fijnst", "Très fin", "Sehr fein", "Finissima", "Muy fina"},
+    {"Full", "Volledig", "Complet", "Voll", "Completo", "Completo"},
+    {"Few", "Weinig", "Peu", "Wenige", "Poche", "Pocos"},
+    {"All", "Alle", "Toutes", "Alle", "Tutte", "Todos"},
+    {"Resolution", "Resolutie", "Résolution", "Auflösung", "Risoluzione", "Resolución"},
+    {"How sharp the 3D world is. Buttons and texts always stay at full resolution.", "Hoe scherp de 3D-wereld is. Knoppen en teksten blijven altijd op volle resolutie.", "La netteté du monde 3D. Les boutons et les textes restent toujours en pleine résolution.", "Wie scharf die 3D-Welt ist. Tasten und Texte bleiben immer in voller Auflösung.", "Quanto è nitido il mondo 3D. Pulsanti e testi restano sempre a piena risoluzione.", "La nitidez del mundo 3D. Los botones y textos siempre están a resolución completa."},
+    {"Frames a second", "Beelden per seconde", "Images par seconde", "Bilder pro Sekunde", "Fotogrammi al secondo", "Imágenes por segundo"},
+    {"More than 60 is smoother, but takes far more battery and heats the device up sooner.", "Meer dan 60 is vloeiender, maar kost veel meer accu en maakt het apparaat sneller heet.", "Plus de 60 est plus fluide, mais use bien plus la batterie et chauffe plus vite l'appareil.", "Mehr als 60 ist flüssiger, kostet aber viel mehr Akku und macht das Gerät schneller heiß.", "Più di 60 è più fluido, ma consuma molta più batteria e scalda prima il dispositivo.", "Más de 60 es más fluido, pero gasta mucha más batería y calienta antes el dispositivo."},
+    {"Shadows", "Schaduwen", "Ombres", "Schatten", "Ombre", "Sombras"},
+    {"How sharp the shadows are drawn.", "Hoe scherp de schaduwen getekend worden.", "La netteté des ombres.", "Wie scharf die Schatten gezeichnet werden.", "Quanto sono nitide le ombre.", "La nitidez de las sombras."},
+    {"Shadow edges", "Schaduwranden", "Bords des ombres", "Schattenränder", "Bordi delle ombre", "Bordes de sombras"},
+    {"How smooth the edges of shadows are.", "Hoe glad de randen van schaduwen zijn.", "La douceur des bords des ombres.", "Wie glatt die Ränder der Schatten sind.", "Quanto sono morbidi i bordi delle ombre.", "La suavidad de los bordes de las sombras."},
+    {"Ambient occlusion", "Omgevingsschaduw", "Occlusion ambiante", "Umgebungsverdeckung", "Occlusione ambientale", "Oclusión ambiental"},
+    {"Soft shade in corners and under cars. Fine and Finest cost a lot.", "Zachte schaduw in hoeken en onder auto's. Fijn en Fijnst kosten veel.", "Ombre douce dans les coins et sous les voitures. Fin et Très fin coûtent cher.", "Weicher Schatten in Ecken und unter Autos. Fein und Sehr fein kosten viel.", "Ombra morbida negli angoli e sotto le auto. Fine e Finissima costano molto.", "Sombra suave en rincones y bajo los coches. Fina y Muy fina cuestan mucho."},
+    {"Smooth edges", "Gladde randen", "Bords lisses", "Kantenglättung", "Bordi lisci", "Bordes suaves"},
+    {"Takes the steps off edges (FXAA).", "Haalt kartels van randen af (FXAA).", "Retire l'effet d'escalier des bords (FXAA).", "Nimmt Treppen von den Kanten (FXAA).", "Toglie le scalette dai bordi (FXAA).", "Quita los dientes de sierra (FXAA)."},
+    {"Texture filter", "Textuurfilter", "Filtre de textures", "Texturfilter", "Filtro texture", "Filtro de texturas"},
+    {"Keeps the road sharp in the distance.", "Houdt de weg in de verte scherp.", "Garde la route nette au loin.", "Hält die Straße in der Ferne scharf.", "Mantiene nitida la strada in lontananza.", "Mantiene nítida la carretera a lo lejos."},
+    {"Textures", "Texturen", "Textures", "Texturen", "Texture", "Texturas"},
+    {"Lower saves memory, but makes everything blurrier.", "Lager spaart geheugen, maar maakt alles waziger.", "Plus bas économise la mémoire, mais rend tout plus flou.", "Niedriger spart Speicher, macht aber alles unschärfer.", "Più basso risparmia memoria, ma rende tutto più sfocato.", "Más bajo ahorra memoria, pero lo deja todo más borroso."},
+    {"Detailed cars", "Auto's in detail", "Voitures détaillées", "Detaillierte Autos", "Auto dettagliate", "Coches detallados"},
+    {"How many cars get their detailed model.", "Hoeveel auto's hun gedetailleerde model krijgen.", "Combien de voitures ont leur modèle détaillé.", "Wie viele Autos ihr detailliertes Modell bekommen.", "Quante auto hanno il modello dettagliato.", "Cuántos coches usan su modelo detallado."},
+    {"Water", "Water", "Eau", "Wasser", "Acqua", "Agua"},
+    {"How fine the waves are.", "Hoe fijn de golven zijn.", "La finesse des vagues.", "Wie fein die Wellen sind.", "Quanto sono fini le onde.", "El detalle de las olas."},
+    {"Water reflections", "Spiegelend water", "Reflets sur l'eau", "Spiegelungen im Wasser", "Riflessi sull'acqua", "Reflejos en el agua"},
+    {"The scenery and the cars show in the water.", "De omgeving en de auto's spiegelen in het water.", "Le décor et les voitures se reflètent dans l'eau.", "Umgebung und Autos spiegeln sich im Wasser.", "Il paesaggio e le auto si riflettono nell'acqua.", "El paisaje y los coches se reflejan en el agua."},
+    {"Motion blur", "Bewegingsonscherpte", "Flou de mouvement", "Bewegungsunschärfe", "Sfocatura movimento", "Desenfoque"},
+    {"Blurs the picture at high speed.", "Laat het beeld bij hoge snelheid vervagen.", "Rend l'image floue à grande vitesse.", "Macht das Bild bei hohem Tempo unscharf.", "Sfoca l'immagine ad alta velocità.", "Difumina la imagen a gran velocidad."},
+    // the test
+    {"DEVICE TEST", "APPARAATTEST", "TEST DE L'APPAREIL", "GERÄTETEST", "PROVA DISPOSITIVO", "PRUEBA DEL DISPOSITIVO"},
+    {"Which level suits your device?", "Welke stand past bij jouw apparaat?", "Quel niveau convient à ton appareil ?", "Welche Stufe passt zu deinem Gerät?", "Quale livello va bene per il tuo dispositivo?", "¿Qué nivel le va bien a tu dispositivo?"},
+    {"HOW IT WORKS", "ZO WERKT HET", "COMMENT ÇA MARCHE", "SO GEHT ES", "COME FUNZIONA", "CÓMO FUNCIONA"},
+    {"The device drives part of a race by itself on one of the heaviest tracks and measures how long each frame takes.\n\nTakes about a minute. Your progress in the game stays as it is.\n\nLet it cool down first when it is hot.",
+      "Het apparaat rijdt zelf een stukje race op een van de zwaarste banen en meet hoe lang elk beeld kost.\n\nDuurt ongeveer een minuut. Je voortgang in het spel blijft zoals hij is.\n\nLaat het eerst even afkoelen als het warm is.",
+      "L'appareil fait seul une partie de course sur un des circuits les plus lourds et mesure le temps de chaque image.\n\nDure environ une minute. Ta progression reste intacte.\n\nLaisse-le d'abord refroidir s'il est chaud.",
+      "Das Gerät fährt selbst ein Stück Rennen auf einer der schwersten Strecken und misst, wie lange jedes Bild braucht.\n\nDauert etwa eine Minute. Dein Spielstand bleibt, wie er ist.\n\nLass es erst abkühlen, wenn es heiß ist.",
+      "Il dispositivo fa da solo una parte di gara su una delle piste più pesanti e misura il tempo di ogni fotogramma.\n\nDura circa un minuto. I tuoi progressi restano come sono.\n\nSe è caldo, lascialo prima raffreddare.",
+      "El dispositivo hace solo parte de una carrera en uno de los circuitos más exigentes y mide cuánto tarda cada imagen.\n\nDura cerca de un minuto. Tu progreso no cambia.\n\nSi está caliente, deja que se enfríe antes."},
+    {"START TEST", "START TEST", "LANCER LE TEST", "TEST STARTEN", "AVVIA PROVA", "INICIAR PRUEBA"},
+    {"TEST AGAIN", "TEST OPNIEUW", "REFAIRE LE TEST", "NOCHMAL TESTEN", "RIPETI PROVA", "REPETIR PRUEBA"},
+    {"Start the test", "Start de test", "Lancer le test", "Den Test starten", "Avvia la prova", "Iniciar la prueba"},
+    {"RESULT", "UITSLAG", "RÉSULTAT", "ERGEBNIS", "RISULTATO", "RESULTADO"},
+    {"No result yet. After the test you see here how many frames a second to expect at each level.", "Nog geen uitslag. Na de test zie je hier per stand hoeveel beelden per seconde je kunt verwachten.", "Pas encore de résultat. Après le test, tu vois ici combien d'images par seconde attendre à chaque niveau.", "Noch kein Ergebnis. Nach dem Test siehst du hier, wie viele Bilder pro Sekunde jede Stufe schafft.", "Ancora nessun risultato. Dopo la prova vedi qui quanti fotogrammi al secondo aspettarti a ogni livello.", "Aún no hay resultado. Después de la prueba verás aquí cuántas imágenes por segundo esperar en cada nivel."},
+    {"BEST FIT", "PAST HET BEST", "LE PLUS ADAPTÉ", "PASST AM BESTEN", "IL PIÙ ADATTO", "EL MÁS ADECUADO"},
+    {"CHOSEN", "GEKOZEN", "CHOISI", "GEWÄHLT", "SCELTO", "ELEGIDO"},
+    {"CHOOSE", "KIES", "CHOISIR", "WÄHLEN", "SCEGLI", "ELEGIR"},
+    {"The processor sets the pace here: a lower level does not make it faster.", "De processor is hier de rem: een lagere stand maakt het niet sneller.", "Le processeur est la limite ici : un niveau plus bas n'accélère rien.", "Der Prozessor bremst hier: Eine niedrigere Stufe macht es nicht schneller.", "Qui il limite è il processore: un livello più basso non è più veloce.", "Aquí el límite es el procesador: un nivel más bajo no lo acelera."},
+    {"Frames a second in the heaviest races, estimated from the test.", "Beelden per seconde in de zwaarste races, geschat uit de test.", "Images par seconde dans les courses les plus lourdes, estimées d'après le test.", "Bilder pro Sekunde in den schwersten Rennen, aus dem Test geschätzt.", "Fotogrammi al secondo nelle gare più pesanti, stimati dalla prova.", "Imágenes por segundo en las carreras más exigentes, estimadas con la prueba."},
+    {"WHICH LEVEL FITS?", "WELKE STAND PAST?", "QUEL NIVEAU CONVIENT ?", "WELCHE STUFE PASST?", "QUALE LIVELLO?", "¿QUÉ NIVEL?"},
+    {"Let your device drive a race for about a minute. After that you see which level fits it. You can also do this later, at Settings.", "Laat je apparaat ongeveer een minuut een race rijden. Daarna zie je welke stand erbij past. Dit kan later ook, bij Instellingen.", "Laisse ton appareil faire une course d'environ une minute. Tu vois ensuite quel niveau lui convient. Tu peux aussi le faire plus tard, dans Réglages.", "Lass dein Gerät etwa eine Minute ein Rennen fahren. Danach siehst du, welche Stufe passt. Das geht auch später unter Einstellungen.", "Fai fare al dispositivo una gara di circa un minuto. Poi vedi quale livello è adatto. Puoi farlo anche dopo, in Impostazioni.", "Deja que el dispositivo haga una carrera de cerca de un minuto. Después verás qué nivel le va bien. También puedes hacerlo más tarde, en Ajustes."},
+    {"LATER", "LATER", "PLUS TARD", "SPÄTER", "DOPO", "MÁS TARDE"},
+    {"The device now drives by itself for about a minute. Leave it alone for a moment. The back button stops the test.", "Het apparaat rijdt nu ongeveer een minuut zelf. Raak het even niet aan. Met de terugknop stop je de test.", "L'appareil roule maintenant seul pendant environ une minute. N'y touche pas. Le bouton retour arrête le test.", "Das Gerät fährt jetzt etwa eine Minute selbst. Fass es solange nicht an. Die Zurück-Taste stoppt den Test.", "Ora il dispositivo guida da solo per circa un minuto. Non toccarlo. Il tasto indietro ferma la prova.", "Ahora el dispositivo conduce solo durante cerca de un minuto. No lo toques. El botón atrás detiene la prueba."},
+    {"START", "START", "LANCER", "STARTEN", "AVVIA", "INICIAR"},
+    {"BACK", "TERUG", "RETOUR", "ZURÜCK", "INDIETRO", "ATRÁS"},
+    {"NO RESULT", "GEEN UITSLAG", "PAS DE RÉSULTAT", "KEIN ERGEBNIS", "NESSUN RISULTATO", "SIN RESULTADO"},
+    {"The test stopped before it was done.", "De test is gestopt voordat hij klaar was.", "Le test s'est arrêté avant la fin.", "Der Test wurde vor dem Ende gestoppt.", "La prova si è fermata prima della fine.", "La prueba se detuvo antes de terminar."},
+    {"AGAIN", "OPNIEUW", "RÉESSAYER", "NOCHMAL", "RIPROVA", "REPETIR"},
+    {"TEST DONE", "TEST KLAAR", "TEST TERMINÉ", "TEST FERTIG", "PROVA FINITA", "PRUEBA TERMINADA"},
+    {"%s fits this device best. You can still change every level afterwards.", "%s past het best bij dit apparaat. Je kunt elke stand daarna nog aanpassen.", "%s convient le mieux à cet appareil. Tu peux encore modifier chaque niveau ensuite.", "%s passt am besten zu diesem Gerät. Du kannst jede Stufe danach noch ändern.", "%s è il più adatto a questo dispositivo. Puoi comunque modificare ogni livello.", "%s es el más adecuado para este dispositivo. Después puedes cambiar cada nivel."},
+    {"CHOOSE %s", "KIES %s", "CHOISIR %s", "%s WÄHLEN", "SCEGLI %s", "ELEGIR %s"},
+    {"SEE RESULT", "BEKIJK UITSLAG", "VOIR LE RÉSULTAT", "ERGEBNIS ANSEHEN", "VEDI RISULTATO", "VER RESULTADO"},
+    // files
+    {"Your own copies of the game", "Je eigen exemplaren van het spel", "Tes propres exemplaires du jeu", "Deine eigenen Exemplare des Spiels", "Le tue copie del gioco", "Tus propias copias del juego"},
+    {"From your own copies of the game", "Uit je eigen exemplaren van het spel", "De tes propres exemplaires du jeu", "Aus deinen eigenen Exemplaren des Spiels", "Dalle tue copie del gioco", "De tus propias copias del juego"},
+    {"PC VERSION", "PC-VERSIE", "VERSION PC", "PC-VERSION", "VERSIONE PC", "VERSIÓN DE PC"},
+    {"IOS VERSION", "IOS-VERSIE", "VERSION IOS", "IOS-VERSION", "VERSIONE IOS", "VERSIÓN DE IOS"},
+    {"The folder of Sonic & All-Stars Racing Transformed from your PC, or a .zip, .7z or .rar of it. About 8 GB.", "De map van Sonic & All-Stars Racing Transformed van je pc, of een .zip, .7z of .rar ervan. Ongeveer 8 GB.", "Le dossier de Sonic & All-Stars Racing Transformed de ton PC, ou un .zip, .7z ou .rar de celui-ci. Environ 8 Go.", "Der Ordner von Sonic & All-Stars Racing Transformed von deinem PC, oder ein .zip, .7z oder .rar davon. Etwa 8 GB.", "La cartella di Sonic & All-Stars Racing Transformed del tuo PC, o un suo .zip, .7z o .rar. Circa 8 GB.", "La carpeta de Sonic & All-Stars Racing Transformed de tu PC, o un .zip, .7z o .rar de ella. Unos 8 GB."},
+    {"The .ipa of the iOS version, or a folder, .zip, .7z or .rar with it. The touch buttons and the race screen come from it.", "De .ipa van de iOS-versie, of een map, .zip, .7z of .rar ermee. De touchknoppen en het racescherm komen eruit.", "Le .ipa de la version iOS, ou un dossier, .zip, .7z ou .rar qui le contient. Les boutons tactiles et l'écran de course en viennent.", "Die .ipa der iOS-Version, oder ein Ordner, .zip, .7z oder .rar damit. Daraus kommen die Touch-Tasten und die Rennanzeige.", "L'.ipa della versione iOS, o una cartella, .zip, .7z o .rar che lo contiene. Da lì vengono i pulsanti touch e la schermata di gara.", "El .ipa de la versión de iOS, o una carpeta, .zip, .7z o .rar con él. De ahí salen los botones táctiles y la pantalla de carrera."},
+    {"Choose both. What you chose stays as it is.", "Kies ze allebei. Wat je kiest blijft zoals het is.", "Choisis les deux. Ce que tu choisis reste intact.", "Wähle beide. Was du wählst, bleibt unverändert.", "Scegli entrambe. Ciò che scegli resta com'è.", "Elige las dos. Lo que elijas queda como está."},
+    {"Found", "Gevonden", "Trouvé", "Gefunden", "Trovata", "Encontrada"},
+    {"On the device", "Staat op het apparaat", "Sur l'appareil", "Auf dem Gerät", "Sul dispositivo", "En el dispositivo"},
+    {"Still needed", "Nog nodig", "Encore nécessaire", "Noch nötig", "Ancora necessaria", "Falta todavía"},
+    {"CHOOSE FILE", "BESTAND KIEZEN", "CHOISIR LE FICHIER", "DATEI WÄHLEN", "SCEGLI FILE", "ELEGIR ARCHIVO"},
+    {"Choose a file on the device", "Kies een bestand op het apparaat", "Choisis un fichier sur l'appareil", "Wähle eine Datei auf dem Gerät", "Scegli un file sul dispositivo", "Elige un archivo del dispositivo"},
+    {"Choose a folder on the device", "Kies een map op het apparaat", "Choisis un dossier sur l'appareil", "Wähle einen Ordner auf dem Gerät", "Scegli una cartella sul dispositivo", "Elige una carpeta del dispositivo"},
+    {"START COPYING", "BEGIN MET KOPIËREN", "LANCER LA COPIE", "KOPIEREN STARTEN", "INIZIA LA COPIA", "EMPEZAR A COPIAR"},
+    {"Copies what the game needs and gets everything ready", "Kopieert wat het spel nodig heeft en zet alles klaar", "Copie ce qu'il faut au jeu et prépare tout", "Kopiert, was das Spiel braucht, und macht alles bereit", "Copia ciò che serve al gioco e prepara tutto", "Copia lo que el juego necesita y lo prepara todo"},
+    {"The game is ready. There is nothing to do.", "Het spel staat klaar. Je hoeft niets te doen.", "Le jeu est prêt. Il n'y a rien à faire.", "Das Spiel ist bereit. Du musst nichts tun.", "Il gioco è pronto. Non devi fare nulla.", "El juego está listo. No hay que hacer nada."},
+    {"The game is ready. Only the speech (%s) is still missing: choose your PC version again. Only what is missing is copied.", "Het spel staat klaar. Alleen de spraak (%s) ontbreekt nog: kies je pc-versie nog eens. Alleen wat ontbreekt wordt gekopieerd.", "Le jeu est prêt. Il ne manque que les voix (%s) : choisis à nouveau ta version PC. Seul ce qui manque est copié.", "Das Spiel ist bereit. Nur die Sprachausgabe (%s) fehlt noch: Wähle deine PC-Version noch einmal. Nur Fehlendes wird kopiert.", "Il gioco è pronto. Mancano ancora le voci (%s): scegli di nuovo la tua versione PC. Viene copiato solo ciò che manca.", "El juego está listo. Solo faltan las voces (%s): elige otra vez tu versión de PC. Solo se copia lo que falta."},
+    {"Looking at what you chose...", "Je keuze bekijken...", "Lecture de ton choix...", "Deine Auswahl wird gelesen...", "Lettura della tua scelta...", "Leyendo lo que has elegido..."},
+    {"Getting ready...", "Klaarzetten...", "Préparation...", "Wird vorbereitet...", "Preparazione...", "Preparando..."},
+    {"Unpacking the pictures", "Plaatjes uitpakken", "Extraction des images", "Bilder werden entpackt", "Estrazione delle immagini", "Extrayendo las imágenes"},
+    {"Reading the iOS version", "iOS-versie lezen", "Lecture de la version iOS", "iOS-Version wird gelesen", "Lettura della versione iOS", "Leyendo la versión de iOS"},
+    {"Making the touch buttons", "Touchknoppen maken", "Création des boutons tactiles", "Touch-Tasten werden erstellt", "Creazione dei pulsanti touch", "Creando los botones táctiles"},
+    {"This is not the PC version or the iOS version of Sonic & All-Stars Racing Transformed.", "Dit is niet de pc-versie of de iOS-versie van Sonic & All-Stars Racing Transformed.", "Ce n'est ni la version PC ni la version iOS de Sonic & All-Stars Racing Transformed.", "Das ist weder die PC-Version noch die iOS-Version von Sonic & All-Stars Racing Transformed.", "Questa non è la versione PC né la versione iOS di Sonic & All-Stars Racing Transformed.", "Esto no es la versión de PC ni la de iOS de Sonic & All-Stars Racing Transformed."},
+    {"This PC version is not complete: %s is missing or cut off.", "Deze pc-versie is niet compleet: %s ontbreekt of is afgekapt.", "Cette version PC n'est pas complète : %s manque ou est tronqué.", "Diese PC-Version ist nicht vollständig: %s fehlt oder ist abgeschnitten.", "Questa versione PC non è completa: %s manca o è troncato.", "Esta versión de PC no está completa: falta %s o está cortado."},
+    {"%s is another one than the app needs. Let Steam verify the files of the game, and choose it again.", "%s is een andere dan de app nodig heeft. Laat Steam de spelbestanden controleren en kies het spel opnieuw.", "%s n'est pas celui qu'il faut à l'application. Fais vérifier les fichiers du jeu par Steam, puis choisis-le à nouveau.", "%s ist eine andere als die App braucht. Lass Steam die Spieldateien überprüfen und wähle das Spiel noch einmal.", "%s non è quello che serve all'app. Fai verificare i file del gioco a Steam e sceglilo di nuovo.", "%s no es el que necesita la aplicación. Haz que Steam verifique los archivos del juego y elígelo otra vez."},
+    {"This iOS version is not complete: %s is missing or cut off.", "Deze iOS-versie is niet compleet: %s ontbreekt of is afgekapt.", "Cette version iOS n'est pas complète : %s manque ou est tronqué.", "Diese iOS-Version ist nicht vollständig: %s fehlt oder ist abgeschnitten.", "Questa versione iOS non è completa: %s manca o è troncato.", "Esta versión de iOS no está completa: falta %s o está cortado."},
+    {"That did not work: %s", "Dat lukte niet: %s", "Cela n'a pas marché : %s", "Das hat nicht geklappt: %s", "Non ha funzionato: %s", "No ha funcionado: %s"},
+    {"the file is damaged", "het bestand is beschadigd", "le fichier est endommagé", "die Datei ist beschädigt", "il file è danneggiato", "el archivo está dañado"},
+    {"the file has a password", "er zit een wachtwoord op het bestand", "le fichier a un mot de passe", "die Datei hat ein Passwort", "il file ha una password", "el archivo tiene contraseña"},
+    {"this kind of file cannot be opened", "dit soort bestand kan niet geopend worden", "ce type de fichier ne peut pas être ouvert", "diese Art Datei kann nicht geöffnet werden", "questo tipo di file non si può aprire", "este tipo de archivo no se puede abrir"},
+    {"something packed in parts has to be unpacked first", "iets wat in delen is ingepakt moet je eerst uitpakken", "une archive en plusieurs parties doit d'abord être extraite", "ein geteiltes Archiv muss zuerst entpackt werden", "un archivio in più parti va prima estratto", "un archivo en partes hay que descomprimirlo antes"},
+    // a new version of the app
+    {"Version %s", "Versie %s", "Version %s", "Version %s", "Versione %s", "Versión %s"},
+    {"UPDATE", "UPDATE", "MISE À JOUR", "UPDATE", "AGGIORNA", "ACTUALIZAR"},
+    {"INSTALL", "INSTALLEREN", "INSTALLER", "INSTALLIEREN", "INSTALLA", "INSTALAR"},
+    {"The app was not installed.", "De app is niet geïnstalleerd.", "L'application n'a pas été installée.", "Die App wurde nicht installiert.", "L'app non è stata installata.", "La app no se ha instalado."},
+    {"Puts the app with the icon of your iOS version in the place of this one", "Zet de app met het icoon van je iOS-versie in de plaats van deze", "Remplace cette application par celle avec l'icône de ta version iOS", "Ersetzt diese App durch die mit dem Symbol deiner iOS-Version", "Sostituisce questa app con quella con l'icona della tua versione iOS", "Cambia esta app por la que lleva el icono de tu versión de iOS"},
+    {"This iOS version does not have the buttons that the app knows, so you get the Windows ones. Choose iOS version 2.0 for the iOS buttons.", "Deze iOS-versie heeft niet de knoppen die de app kent, dus je krijgt die van Windows. Kies iOS-versie 2.0 voor de iOS-knoppen.", "Cette version iOS n'a pas les boutons que l'application connaît : tu as donc ceux de Windows. Choisis la version iOS 2.0 pour les boutons iOS.", "Diese iOS-Version hat nicht die Tasten, die die App kennt, also bekommst du die von Windows. Wähle die iOS-Version 2.0 für die iOS-Tasten.", "Questa versione iOS non ha i pulsanti che l'app conosce, quindi hai quelli di Windows. Scegli la versione iOS 2.0 per i pulsanti iOS.", "Esta versión de iOS no tiene los botones que la app conoce, así que tienes los de Windows. Elige la versión de iOS 2.0 para los botones de iOS."},
+    {"NEW ICON", "NIEUW ICOON", "NOUVELLE ICÔNE", "NEUES SYMBOL", "NUOVA ICONA", "NUEVO ICONO"},
+    {"The app now gets the icon of your iOS version. It closes for that. Open it again afterwards.", "De app krijgt nu het icoon van je iOS-versie. Daarvoor sluit hij even. Open hem daarna opnieuw.", "L'application reçoit maintenant l'icône de ta version iOS. Elle se ferme pour cela. Rouvre-la ensuite.",
+      "Die App bekommt jetzt das Symbol deiner iOS-Version. Dafür schließt sie sich. Öffne sie danach wieder.", "L'app riceve ora l'icona della tua versione iOS. Per farlo si chiude. Poi riaprila.", "La app recibe ahora el icono de tu versión iOS. Para ello se cierra. Después ábrela otra vez."},
+    {"Everything is ready", "Alles staat klaar", "Tout est prêt", "Alles ist bereit", "È tutto pronto", "Todo está listo"},
+    {"Android first has to allow this app to install something. Turn on the switch and go back.", "Android moet deze app eerst toestaan iets te installeren. Zet het schuifje aan en ga terug.", "Android doit d'abord autoriser cette application à installer quelque chose. Active l'option et reviens.",
+      "Android muss dieser App zuerst erlauben, etwas zu installieren. Schalte es ein und geh zurück.", "Prima Android deve permettere a quest'app di installare qualcosa. Attiva l'interruttore e torna indietro.", "Android primero tiene que permitir que esta app instale algo. Activa el interruptor y vuelve."},
+    {"Turn on the switch and go back.", "Zet het schuifje aan en ga terug.", "Active l'option et reviens.", "Schalte es ein und geh zurück.", "Attiva l'interruttore e torna indietro.", "Activa el interruptor y vuelve."},
+    {"GO ON", "GA DOOR", "CONTINUER", "WEITER", "CONTINUA", "SEGUIR"},
+    {"What is new", "Wat is er nieuw", "Nouveautés", "Was ist neu", "Novità", "Novedades"},
+    {"UPDATES", "UPDATES", "MISES À JOUR", "UPDATES", "AGGIORNAMENTI", "ACTUALIZAR"},
+    {"Looks whether there is a new version of this app", "Kijkt of er een nieuwe versie van deze app is", "Vérifie s'il existe une nouvelle version de l'application", "Schaut nach, ob es eine neue Version dieser App gibt", "Controlla se c'è una nuova versione dell'app", "Comprueba si hay una nueva versión de la aplicación"},
+    {"Looking for a new version...", "Kijken of er een nieuwe versie is...", "Recherche d'une nouvelle version...", "Suche nach einer neuen Version...", "Ricerca di una nuova versione...", "Buscando una nueva versión..."},
+    {"You have the newest version: %s.", "Je hebt de nieuwste versie: %s.", "Tu as la dernière version : %s.", "Du hast die neueste Version: %s.", "Hai la versione più recente: %s.", "Tienes la versión más reciente: %s."},
+    {"Could not look for updates. Is your device connected to the internet?", "Kon niet kijken of er een update is. Heeft je apparaat internet?", "Impossible de chercher des mises à jour. Ton appareil est-il connecté à Internet ?", "Konnte nicht nach Updates suchen. Ist dein Gerät mit dem Internet verbunden?", "Impossibile cercare aggiornamenti. Il dispositivo è connesso a Internet?", "No se han podido buscar actualizaciones. ¿Tiene tu dispositivo conexión a Internet?"},
+    {"This version does not know yet where its updates are.", "Deze versie weet nog niet waar de updates staan.", "Cette version ne sait pas encore où se trouvent ses mises à jour.", "Diese Version weiß noch nicht, wo ihre Updates liegen.", "Questa versione non sa ancora dove si trovano gli aggiornamenti.", "Esta versión aún no sabe dónde están sus actualizaciones."},
+    {"OK", "OK", "OK", "OK", "OK", "OK"},
+    {"Picture quality, language and device test", "Beeldkwaliteit, taal en apparaattest", "Qualité d'image, langue et test de l'appareil", "Bildqualität, Sprache und Gerätetest", "Qualità dell'immagine, lingua e prova del dispositivo", "Calidad de imagen, idioma y prueba del dispositivo"},
+    {"NEW VERSION %s", "NIEUWE VERSIE %s", "NOUVELLE VERSION %s", "NEUE VERSION %s", "NUOVA VERSIONE %s", "NUEVA VERSIÓN %s"},
+    {"Your files, progress and settings stay. The app closes for the update. Open it again afterwards.", "Je bestanden, voortgang en instellingen blijven staan. De app sluit voor de update. Open hem daarna opnieuw.", "Tes fichiers, ta progression et tes réglages restent. L'application se ferme pour la mise à jour. Rouvre-la ensuite.",
+      "Deine Dateien, dein Fortschritt und deine Einstellungen bleiben. Die App schließt sich für das Update. Öffne sie danach wieder.", "I tuoi file, i progressi e le impostazioni restano. L'app si chiude per l'aggiornamento. Poi riaprila.", "Tus archivos, tu progreso y tus ajustes se conservan. La app se cierra para actualizarse. Después ábrela otra vez."},
+    {"Downloading. Keep the app open.", "Bezig met downloaden. Laat de app open staan.", "Téléchargement en cours. Laisse l'application ouverte.", "Wird heruntergeladen. Lass die App offen.", "Download in corso. Tieni aperta l'app.", "Descargando. Deja la aplicación abierta."},
+    {"The update was not installed.", "De update is niet geïnstalleerd.", "La mise à jour n'a pas été installée.", "Das Update wurde nicht installiert.", "L'aggiornamento non è stato installato.", "La actualización no se ha instalado."},
+    {"The update could not be fetched: %s", "De update kon niet worden opgehaald: %s", "La mise à jour n'a pas pu être récupérée : %s", "Das Update konnte nicht geholt werden: %s", "Impossibile scaricare l'aggiornamento: %s", "No se ha podido descargar la actualización: %s"},
+    {"this is not a good update", "dit is geen goede update", "ce n'est pas une mise à jour valide", "das ist kein gültiges Update", "questo non è un aggiornamento valido", "no es una actualización válida"},
+    {"BONUS CHANCE", "BONUSKANS", "CHANCE BONUS", "BONUSCHANCE", "CHANCE BONUS", "TIRADA EXTRA"},
+    {"SPIN FOR FREE", "GRATIS DRAAIEN", "TOUR GRATUIT", "GRATIS DREHEN", "GIRO GRATIS", "TIRADA GRATIS"},
+    {"WINNER!", "GEWONNEN!", "VAINQUEUR !", "SIEGER!", "HAI VINTO!", "¡GANADOR!"},
+    {"NO WINNER THIS TIME!", "GEEN PRIJS DEZE KEER!", "PAS DE GAGNANT CETTE FOIS-CI", "KEIN GEWINN", "NON HAI VINTO!", "¡NO HAS GANADO NADA!"},
+    {"Three the same and you win. It is only for fun.", "Drie dezelfde en je wint. Het is alleen voor de lol.", "Trois symboles identiques et tu gagnes. C'est juste pour le plaisir.", "Drei gleiche und du gewinnst. Es ist nur zum Spaß.", "Tre uguali e hai vinto. È solo per divertimento.", "Tres iguales y ganas. Es solo por diversión."},
+    {"COPYING", "KOPIËREN", "COPIE", "KOPIEREN", "COPIA", "COPIANDO"},
+    {"Copying. Keep the app open.", "Bezig met kopiëren. Laat de app open staan.", "Copie en cours. Laisse l'application ouverte.", "Wird kopiert. Lass die App offen.", "Copia in corso. Tieni aperta l'app.", "Copiando. Deja la aplicación abierta."},
+    {"CHOOSE FOLDER", "MAP KIEZEN", "CHOISIR LE DOSSIER", "ORDNER WÄHLEN", "SCEGLI CARTELLA", "ELEGIR CARPETA"},
+    {"%s   %s of %s MB", "%s   %s van %s MB", "%s   %s sur %s Mo", "%s   %s von %s MB", "%s   %s di %s MB", "%s   %s de %s MB"},
+    {"Copying failed: %s", "Kopiëren mislukt: %s", "La copie a échoué : %s", "Kopieren fehlgeschlagen: %s", "Copia non riuscita: %s", "Error al copiar: %s"},
+    {"there is not enough free space on the device.", "er is te weinig ruimte vrij op het apparaat.", "il n'y a pas assez d'espace libre sur l'appareil.", "auf dem Gerät ist nicht genug Platz frei.", "non c'è abbastanza spazio libero sul dispositivo.", "no hay suficiente espacio libre en el dispositivo."},
+    {"CREDITS", "CREDITS", "CRÉDITS", "CREDITS", "CREDITI", "CRÉDITOS"},
+    {"Who made this app and the game", "Wie deze app en het spel hebben gemaakt", "Qui a fait cette application et le jeu", "Wer diese App und das Spiel gemacht hat", "Chi ha creato questa app e il gioco", "Quién ha hecho esta aplicación y el juego"},
+    {"Android version", "Android-versie", "Version Android", "Android-Version", "Versione Android", "Versión de Android"},
+    {"EXPORT SAVE", "SAVE EXPORTEREN", "EXPORTER LA SAUVEGARDE", "SPIELSTAND EXPORTIEREN", "ESPORTA SALVATAGGIO", "EXPORTAR PARTIDA"},
+    {"LOAD SAVE", "SAVE INLADEN", "CHARGER UNE SAUVEGARDE", "SPIELSTAND LADEN", "CARICA SALVATAGGIO", "CARGAR PARTIDA"},
+    {"LOAD", "INLADEN", "CHARGER", "LADEN", "CARICA", "CARGAR"},
+    {"GET PREVIOUS ONE BACK", "VORIGE TERUGZETTEN", "REMETTRE LA PRÉCÉDENTE", "VORHERIGEN ZURÜCKHOLEN", "RIPRENDI IL PRECEDENTE", "RECUPERAR LA ANTERIOR"},
+    {"Puts your progress in a file, for another device or the PC version", "Zet je voortgang in een bestand, voor een ander apparaat of de pc-versie", "Met ta progression dans un fichier, pour un autre appareil ou la version PC", "Speichert deinen Fortschritt in einer Datei, für ein anderes Gerät oder die PC-Version", "Mette i tuoi progressi in un file, per un altro dispositivo o la versione PC", "Guarda tu progreso en un archivo, para otro dispositivo o la versión de PC"},
+    {"Takes your progress from such a file, also from the PC version", "Haalt je voortgang uit zo'n bestand, ook van de pc-versie", "Reprend ta progression d'un tel fichier, aussi de la version PC", "Holt deinen Fortschritt aus so einer Datei, auch von der PC-Version", "Riprende i tuoi progressi da un file così, anche della versione PC", "Recupera tu progreso de un archivo así, también de la versión de PC"},
+    {"There is no progress on this device yet.", "Er staat nog geen voortgang op dit apparaat.", "Il n'y a pas encore de progression sur cet appareil.", "Auf diesem Gerät gibt es noch keinen Fortschritt.", "Su questo dispositivo non ci sono ancora progressi.", "Aún no hay progreso en este dispositivo."},
+    {"Your progress is in the file. Load it on another device with LOAD SAVE.", "Je voortgang staat in het bestand. Op een ander apparaat laad je het in met SAVE INLADEN.", "Ta progression est dans le fichier. Sur un autre appareil, utilise CHARGER UNE SAUVEGARDE.", "Dein Fortschritt ist in der Datei. Auf einem anderen Gerät lädst du sie mit SPIELSTAND LADEN.", "I tuoi progressi sono nel file. Su un altro dispositivo usa CARICA SALVATAGGIO.", "Tu progreso está en el archivo. En otro dispositivo usa CARGAR PARTIDA."},
+    {"Choose a file, or go back to the progress you had before you last loaded one.", "Kies een bestand, of ga terug naar de voortgang van voor de laatste keer inladen.", "Choisis un fichier, ou reviens à la progression d'avant le dernier chargement.", "Wähle eine Datei oder kehre zu dem Fortschritt vor dem letzten Laden zurück.", "Scegli un file, o torna ai progressi di prima dell'ultimo caricamento.", "Elige un archivo, o vuelve al progreso que tenías antes de la última carga."},
+    {"This file is not a save of this game, or it is damaged. A save is called %s.", "Dit bestand is geen save van dit spel, of het is beschadigd. Een save heet %s.", "Ce fichier n'est pas une sauvegarde de ce jeu, ou il est endommagé. Une sauvegarde s'appelle %s.", "Diese Datei ist kein Spielstand dieses Spiels oder sie ist beschädigt. Ein Spielstand heißt %s.", "Questo file non è un salvataggio di questo gioco, o è danneggiato. Un salvataggio si chiama %s.", "Este archivo no es una partida de este juego, o está dañado. Una partida se llama %s."},
+    {"This takes the place of the progress on this device. You can get that back later with the same button.", "Dit komt in de plaats van de voortgang op dit apparaat. Die kun je later met dezelfde knop terugzetten.", "Elle remplace la progression de cet appareil. Tu pourras la remettre plus tard avec le même bouton.", "Das ersetzt den Fortschritt auf diesem Gerät. Du kannst ihn später mit demselben Knopf zurückholen.", "Prende il posto dei progressi su questo dispositivo. Potrai riprenderli più tardi con lo stesso pulsante.", "Sustituye el progreso de este dispositivo. Podrás recuperarlo más tarde con el mismo botón."},
+    {"Your progress is loaded. It is there when you start the game.", "Je voortgang is ingeladen. Hij is er zodra je het spel start.", "Ta progression est chargée. Elle sera là quand tu lanceras le jeu.", "Dein Fortschritt ist geladen. Er ist da, wenn du das Spiel startest.", "I tuoi progressi sono caricati. Li trovi quando avvii il gioco.", "Tu progreso está cargado. Estará ahí cuando inicies el juego."},
+    {"Back", "Terug", "Retour", "Zurück", "Indietro", "Atrás"},
+  };
+  // clang-format on
+
+  private static final Map<String, String[]> BY_ENGLISH = new HashMap<>();
+
+  static {
+    for (String[] row : ALL) {
+      BY_ENGLISH.put(row[ENGLISH], row);
+    }
+  }
+
+  /** The language of the start screen. */
+  private static int current;
+
+  public static int now() {
+    return current;
+  }
+
+  /** The name of a language, in the language of the start screen. */
+  public static String name(int language) {
+    return NAMES[current][language];
+  }
+
+  /** The language with this name, in English or in that language itself, or with this code; else -1. */
+  public static int called(String name) {
+    for (int i = 0; i < CODES.length; i++) {
+      if (name.equalsIgnoreCase(NAMES[ENGLISH][i]) || name.equalsIgnoreCase(NAMES[i][i])
+          || name.equalsIgnoreCase(CODES[i])) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The language with this code, or -1. */
+  public static int of(String code) {
+    for (int i = 0; i < CODES.length; i++) {
+      if (CODES[i].equals(code)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The phone's language as far as the start screen has it, else English. */
+  static int phone() {
+    return Math.max(ENGLISH, of(Locale.getDefault().getLanguage()));
+  }
+
+  /** The phone's when there is none with this code. */
+  public static void choose(String code) {
+    int language = of(code);
+    current = language < 0 ? phone() : language;
+  }
+
+  /** The text in the language of the start screen, with these in the places of its %s. */
+  public static String say(String english, Object... with) {
+    String[] row = BY_ENGLISH.get(english);
+    String text = row == null ? english : row[current];
+    for (Object each : with) {
+      text = text.replaceFirst("%s", Matcher.quoteReplacement(String.valueOf(each)));
+    }
+    return text;
+  }
+}

@@ -1,8 +1,8 @@
 // The functions by which the game shows its movies (h_Movie...). The clock of a movie is the sound: how much of it has
 // been made since the first picture was ready.
-#include "../guest.h"
-#include "../movie.h"
-#include "../run.h"
+#include "guest.h"
+#include "movie/movie.h"
+#include "run.h"
 #include "game_sound.h"
 #include "sound.h"
 #include <algorithm>

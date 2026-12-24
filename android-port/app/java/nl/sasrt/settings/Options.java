@@ -1,0 +1,203 @@
+package nl.sasrt.settings;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.view.Display;
+import java.io.File;
+import nl.sasrt.common.Words;
+import nl.sasrt.files.Art;
+
+/**
+ * What the player can set: four levels of the picture, each with changes of the player's own, the languages and the
+ * touch controls. Kept in the app's preferences called "menu".
+ */
+public final class Options {
+  public static final String[] LEVELS = {"low", "medium", "high", "ultra"};
+  public static final int HIGH = 2;
+
+  private static final String STORE = "menu";
+  private static final String LEVEL_KEY = "level";
+  private static final String CONTROLS_KEY = "touchcontrols";
+  private static final String TEST_OFFERED_KEY = "asked";
+
+  public final Setting[] settings;
+  /** The levels as they come: for each a value for every setting. */
+  final int[][] defaults;
+  public final LanguageChoice launcherLanguage;
+  public final LanguageChoice gameLanguage;
+  public final FrameRates frameRates = new FrameRates(this);
+  private final Art art;
+  private final SharedPreferences store;
+  private final File testResult;
+  private int chosenLevel;
+
+  public Options(Context context, Display display) {
+    store = store(context);
+    art = new Art(context);
+    testResult = new File(context.getFilesDir(), "test.txt");
+    settings = SettingList.forScreen(display);
+    defaults = SettingList.levels();
+    launcherLanguage = LanguageChoice.ofLauncher(store);
+    gameLanguage = LanguageChoice.ofGame(store);
+    chosenLevel = store.getInt(LEVEL_KEY, HIGH);
+  }
+
+  private static SharedPreferences store(Context context) {
+    return context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+  }
+
+  /** Has the start screen speak the chosen language: before anything else is made, as the settings have names. */
+  public static void chooseWords(Context context) {
+    Words.choose(store(context).getString(LanguageChoice.LAUNCHER_KEY, ""));
+  }
+
+  // ---- the levels
+
+  public static String levelName(int level) {
+    return Words.say(new String[] {"LOW", "MEDIUM", "HIGH", "ULTRA"}[level]);
+  }
+
+  public int chosenLevel() {
+    return chosenLevel;
+  }
+
+  public void choose(int level) {
+    chosenLevel = level;
+    store.edit().putInt(LEVEL_KEY, level).apply();
+  }
+
+  /** Where the player's change of a setting is kept. */
+  private String key(int level, int setting) {
+    return LEVELS[level] + "." + settings[setting].key;
+  }
+
+  int get(int level, int setting) {
+    return store.getInt(key(level, setting), defaults[level][setting]);
+  }
+
+  public String label(int level, int setting) {
+    return settings[setting].labels[index(level, setting)];
+  }
+
+  /** Which of the setting's values it has. */
+  public int index(int level, int setting) {
+    return settings[setting].indexOf(get(level, setting));
+  }
+
+  public boolean isChanged(int level, int setting) {
+    return get(level, setting) != defaults[level][setting];
+  }
+
+  public boolean isChanged(int level) {
+    for (int i = 0; i < settings.length; i++) {
+      if (isChanged(level, i)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Sets the chosen level's setting one value further or back; false at the end. */
+  public boolean step(int setting, int by) {
+    int[] values = settings[setting].values;
+    int index = index(chosenLevel, setting) + by;
+    if (index < 0 || index >= values.length) {
+      return false;
+    }
+    SharedPreferences.Editor editor = store.edit();
+    if (values[index] == defaults[chosenLevel][setting]) {
+      editor.remove(key(chosenLevel, setting));
+    } else {
+      editor.putInt(key(chosenLevel, setting), values[index]);
+    }
+    editor.apply();
+    return true;
+  }
+
+  /** The level as it comes. */
+  public void restore(int level) {
+    SharedPreferences.Editor editor = store.edit();
+    for (int i = 0; i < settings.length; i++) {
+      editor.remove(key(level, i));
+    }
+    editor.apply();
+  }
+
+  /** The level as it comes, but with the resolution that suits the phone. */
+  public void optimize(DeviceTest test, int level) {
+    int resolution = frameRates.bestResolution(test, level);
+    restore(level);
+    if (resolution != defaults[level][SettingList.RESOLUTION]) {
+      store.edit().putInt(key(level, SettingList.RESOLUTION), resolution).apply();
+    }
+  }
+
+  public boolean isOptimized(DeviceTest test, int level) {
+    for (int i = 0; i < settings.length; i++) {
+      if (i != SettingList.RESOLUTION && isChanged(level, i)) {
+        return false;
+      }
+    }
+    return get(level, SettingList.RESOLUTION) == frameRates.bestResolution(test, level);
+  }
+
+  // ---- the touch controls: with the buttons, race screen and pause menu of the mobile (iOS) version, or of the
+  // Windows version
+
+  /** Also when the player's iOS version is one of which the app can't make them. */
+  public boolean hasWindowsControls() {
+    return art.lacksTouch() || store.getBoolean(CONTROLS_KEY, false);
+  }
+
+  public void setWindowsControls(boolean windows) {
+    store.edit().putBoolean(CONTROLS_KEY, windows).apply();
+  }
+
+  public String controlsLabel() {
+    return hasWindowsControls() ? "Windows" : "Android/iOS";
+  }
+
+  // ---- for the game
+
+  /** The settings as the game takes them, with this level as the player has it. */
+  public String environment(int level) {
+    return environment(level, false);
+  }
+
+  /** The same, but with the level as it comes: without the player's changes. */
+  public String environmentAsItComes(int level) {
+    return environment(level, true);
+  }
+
+  private String environment(int level, boolean asItComes) {
+    StringBuilder text = new StringBuilder();
+    for (int i = 0; i < settings.length; i++) {
+      int value = asItComes ? defaults[level][i] : get(level, i);
+      text.append(settings[i].variable).append('=').append(value).append(' ');
+    }
+    text.append("SART_TOUCHMODE=").append(hasWindowsControls() ? "windows" : "mobile").append(' ');
+    text.append("SART_LANGUAGE=").append(gameLanguage.language());
+    return text.toString();
+  }
+
+  // ---- the phone's test
+
+  /** Whether the player was asked at the first start to do the test. */
+  public boolean wasTestOffered() {
+    return store.getBoolean(TEST_OFFERED_KEY, false);
+  }
+
+  public void setTestOffered() {
+    store.edit().putBoolean(TEST_OFFERED_KEY, true).apply();
+  }
+
+  /** Where the game writes what it measured. */
+  public File testResultFile() {
+    return testResult;
+  }
+
+  /** What the test found, or null when there was none (yet). */
+  public DeviceTest test() {
+    return DeviceTest.read(testResult);
+  }
+}

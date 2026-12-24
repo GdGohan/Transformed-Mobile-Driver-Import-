@@ -1,9 +1,11 @@
 package nl.sasrt;
 
-import android.app.ActivityManager;
 import android.app.ActivityManager.AppTask;
 import android.app.ActivityManager.RecentTaskInfo;
+import android.app.ActivityManager;
 import android.os.PowerManager;
+import nl.sasrt.menu.MenuView;
+import nl.sasrt.sound.Sound;
 
 /** Which music the start screen has, and when it is to be heard. */
 final class MenuMusic {

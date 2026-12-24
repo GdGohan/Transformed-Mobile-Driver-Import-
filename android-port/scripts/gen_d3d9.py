@@ -12,7 +12,7 @@ from common import BUILD, PORT
 HEADER = PORT / 'third_party/dxvk/include/native/directx/d3d9.h'
 OUT = BUILD / 'gen'
 
-# Written by hand in host/d3d9*.cpp, because they do more than pass the call on.
+# Written by hand in host/d3d9/, because they do more than pass the call on.
 CUSTOM = {
     'QueryInterface', 'AddRef', 'Release', 'Lock', 'Unlock', 'LockRect', 'UnlockRect', 'LockBox', 'UnlockBox', 'CreateDevice',
     'Reset', 'CreateAdditionalSwapChain', 'GetPresentParameters', 'GetCreationParameters', 'Present', 'CheckDeviceFormat',

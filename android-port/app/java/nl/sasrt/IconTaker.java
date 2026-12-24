@@ -1,6 +1,11 @@
 package nl.sasrt;
 
 import android.util.Log;
+import nl.sasrt.common.Words;
+import nl.sasrt.install.AppInstaller;
+import nl.sasrt.install.Own;
+import nl.sasrt.install.Updater;
+import nl.sasrt.menu.MenuView;
 
 /**
  * Once the game's files are there: replaces the app by the one with the icon of the player's iOS version (Own). Android

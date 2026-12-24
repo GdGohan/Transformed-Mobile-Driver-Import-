@@ -57,7 +57,7 @@ void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 
 extern std::string g_gameFolder, g_saveFolder, g_commandLine;
 
-// ---- lowmem.cpp: memory below 4 GB
+// ---- image/lowmem.cpp: memory below 4 GB
 
 namespace low
 {
@@ -70,7 +70,7 @@ namespace low
 	const char* String(const char* text); // a copy that stays
 } // namespace low
 
-// ---- imports.cpp: the functions the game can call
+// ---- image/imports.cpp: the functions the game can call
 
 struct Export
 {
@@ -89,22 +89,22 @@ struct ExportList
 u32 GuestThunk(void* host);        // an address below 4 GB where the game can call this function of the host
 u32 GuestImport(const char* name); // the same by name; 0 when the host has no such function
 
-// ---- function_names.cpp
+// ---- image/function_names.cpp
 
 // Which function of the game an address is in, for the log.
 const char* GuestSymbol(u32 address, char* out, size_t size);
 
-// ---- guest_threads.cpp
+// ---- image/guest_threads.cpp
 
 // Starts a thread that can run the game's code: its stack is below 4 GB. Returns that stack, or 0.
 void* RunGuestThread(void* (*body)(void*), void* data, size_t stack, unsigned long* thread);
 
-// ---- host_path.cpp
+// ---- windows/host_path.cpp
 
 // A path the game uses, as a file here, in whatever upper and lower case it is there.
 std::string HostPath(const char* windowsPath, bool create);
 
-// ---- user.cpp: the window
+// ---- windows/user.cpp: the window
 
 struct ANativeWindow;
 extern ANativeWindow* g_window;

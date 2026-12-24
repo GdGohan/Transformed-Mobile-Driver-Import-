@@ -48,7 +48,7 @@ def problems(words, rows):
         yield f'a letter that the game does not have: {letter}'
 
     used = set()
-    for path in sorted(JAVA.glob('*.java')):
+    for path in sorted(JAVA.rglob('*.java')):
         if path.name == 'Words.java':
             continue
         source = path.read_text(encoding='utf-8')
@@ -61,7 +61,7 @@ def problems(words, rows):
 
 
 def main():
-    words = (JAVA / 'Words.java').read_text(encoding='utf-8')
+    words = (JAVA / 'common/Words.java').read_text(encoding='utf-8')
     rows = rows_of(words)
     found = list(problems(words, rows))
     print(*found, f'{len(rows)} texts, {len(found)} wrong', sep='\n')

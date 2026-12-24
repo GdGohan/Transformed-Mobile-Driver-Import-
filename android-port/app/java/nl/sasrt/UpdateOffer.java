@@ -1,6 +1,11 @@
 package nl.sasrt;
 
 import android.os.SystemClock;
+import nl.sasrt.common.Words;
+import nl.sasrt.install.Release;
+import nl.sasrt.install.Updater;
+import nl.sasrt.menu.MenuView;
+import nl.sasrt.menu.Question;
 
 /** The player asks whether there is a new version of the app, and gets it (Updater). */
 final class UpdateOffer {
@@ -48,8 +53,8 @@ final class UpdateOffer {
       news = news.substring(0, LONGEST_NEWS).trim() + "...";
     }
     String text = news.isEmpty() ? "" : Words.say("What is new") + ":\n" + news + "\n\n";
-    text += Words.say(
-        "Your files, progress and settings stay. The app closes for the update. Open it again afterwards.");
+    text +=
+        Words.say("Your files, progress and settings stay. The app closes for the update. Open it again afterwards.");
     launcher.menu().ask(Words.say("NEW VERSION %s", release.version), text,
         new String[] {Words.say("UPDATE"), Words.say("LATER")},
         () -> permission.explainAndDo(Words.say("UPDATE"), () -> fetch(release)));

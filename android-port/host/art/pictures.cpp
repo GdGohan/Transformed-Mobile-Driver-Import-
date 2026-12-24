@@ -192,6 +192,126 @@ namespace art
 			Append(to, data);
 			AddBigEndian(to, uint32_t(crc32(0, &to[start], uInt(to.size() - start))));
 		}
+
+		// The whole picture, as four bytes a pixel.
+		void AskForWholePicture(CWMImageInfo& info, CWMIStrCodecParam& parameters)
+		{
+			info.oOrientation = O_NONE;
+			info.cfColorFormat = CF_RGB;
+			info.bdBitDepth = BD_8;
+			info.cBitsPerUnit = 32;
+			info.bRGB = 1;
+			info.cROILeftX = info.cROITopY = 0;
+			info.cROIWidth = info.cThumbnailWidth = info.cWidth;
+			info.cROIHeight = info.cThumbnailHeight = info.cHeight;
+			info.bSkipFlexbits = 0;
+			info.cLeadingPadding = 0;
+			info.fPaddedUserBuffer = 0;
+			parameters.uAlphaMode = 2;
+			parameters.sbSubband = SB_ALL;
+			parameters.fMeasurePerf = 0;
+		}
+
+		bool DecodeJpegXr(WMPStream* stream, Sheet& sheet)
+		{
+			CWMImageInfo info = {};
+			CWMIStrCodecParam parameters = {};
+			parameters.pWStream = stream;
+			if (ImageStrDecGetInfo(&info, &parameters) != ICERR_OK || int(info.cWidth) != sheet.width ||
+				int(info.cHeight) != sheet.height)
+			{
+				return false;
+			}
+			AskForWholePicture(info, parameters);
+			CWMImageBufferInfo buffer = {};
+			buffer.pv = sheet.pixels.data();
+			buffer.cLine = sheet.height;
+			buffer.cbStride = size_t(sheet.width) * 4;
+			CTXSTRCODEC decoder = nullptr;
+			bool isRead = ImageStrDecInit(&info, &parameters, &decoder) == ICERR_OK;
+			const unsigned rows = unsigned(sheet.height + 15) / 16;
+			for (unsigned row = 0; isRead && row <= rows; ++row) // (each writes out the one before it)
+			{
+				size_t lines = 0;
+				buffer.uiFirstMBRow = buffer.uiLastMBRow = row;
+				isRead = ImageStrDecDecode(decoder, &buffer, &lines) == ICERR_OK;
+			}
+			if (decoder)
+			{
+				ImageStrDecTerm(decoder);
+			}
+			return isRead;
+		}
+
+		// Two colours for every 4 x 4 pixels, and for each pixel how much of the second.
+		class PvrtcBlocks
+		{
+		public:
+			PvrtcBlocks(const Bytes& data, int columns, int rows)
+				: m_columns(columns), m_rows(rows), m_blocks(size_t(columns) * rows)
+			{
+				At(data, 0, m_blocks.size() * 8);
+				for (int row = 0; row < rows; ++row)
+				{
+					for (int column = 0; column < columns; ++column)
+					{
+						const size_t at = PvrtcBlock(column, row) * 8;
+						const uint32_t colours = ReadU32(data, at + 4);
+						m_blocks[row * columns + column] = {ReadU32(data, at), bool(colours & 1),
+							PvrtcColour(colours & 0xffff, false), PvrtcColour(colours >> 16, true)};
+					}
+				}
+			}
+
+			void Unpack(int x, int y, uint8_t* pixel) const
+			{
+				static const int kShares[4] = {0, 3, 5, 8}; // of the second colour, in eighths
+				static const int kSharesWithHoles[4] = {0, 4, 4, 8};
+				const Block& block = BlockAt(y >> 2, x >> 2);
+				const int choice = block.choices >> (((y & 3) * 4 + (x & 3)) * 2) & 3;
+				const int share = block.hasHoles ? kSharesWithHoles[choice] : kShares[choice];
+				for (int c = 0; c < 4; ++c)
+				{
+					const int first = ColourAt(x, y, &Block::first, c), second = ColourAt(x, y, &Block::second, c);
+					pixel[c] = uint8_t((first * (8 - share) + second * share) >> 3);
+				}
+				if (block.hasHoles && choice == 2)
+				{
+					pixel[3] = 0;
+				}
+			}
+
+		private:
+			struct Block
+			{
+				uint32_t choices;
+				bool hasHoles; // of the four choices, one is see-through
+				std::array<int, 4> first, second;
+			};
+
+			// The picture's edges meet: what is beyond one is at the other.
+			const Block& BlockAt(int row, int column) const
+			{
+				return m_blocks[(row + m_rows) % m_rows * m_columns + (column + m_columns) % m_columns];
+			}
+
+			// Both colours run smoothly from the middle of a block to that of the next.
+			int ColourAt(int x, int y, std::array<int, 4> Block::* colour, int c) const
+			{
+				const int column = (x - 2) >> 2, row = (y - 2) >> 2;
+				const int right = (x - 2) & 3, down = (y - 2) & 3;
+				const auto between = [&](int atRow)
+				{
+					return (BlockAt(atRow, column).*colour)[c] * (4 - right) +
+						   (BlockAt(atRow, column + 1).*colour)[c] * right;
+				};
+				const int sum = between(row) * (4 - down) + between(row + 1) * down;
+				return c < 3 ? (sum >> 1) + (sum >> 6) : sum + (sum >> 4);
+			}
+
+			int m_columns, m_rows;
+			std::vector<Block> m_blocks;
+		};
 	} // namespace
 
 	Sheet UnpackJpegXr(const Bytes& data, int width, int height)
@@ -211,116 +331,27 @@ namespace art
 			Fail("no memory");
 		}
 		Sheet sheet = EmptySheet(width, height);
-		sheet.pixels.resize(sheet.pixels.size() + 256); // the decoder writes a little further
-		CWMImageInfo info = {};
-		CWMIStrCodecParam parameters = {};
-		parameters.pWStream = stream;
-		CTXSTRCODEC decoder = nullptr;
-		bool good = ImageStrDecGetInfo(&info, &parameters) == ICERR_OK && int(info.cWidth) == width &&
-					int(info.cHeight) == height;
-		if (good)
-		{
-			info.oOrientation = O_NONE;
-			info.cfColorFormat = CF_RGB;
-			info.bdBitDepth = BD_8;
-			info.cBitsPerUnit = 32;
-			info.bRGB = 1;
-			info.cROILeftX = info.cROITopY = 0;
-			info.cROIWidth = info.cThumbnailWidth = width;
-			info.cROIHeight = info.cThumbnailHeight = height;
-			info.bSkipFlexbits = 0;
-			info.cLeadingPadding = 0;
-			info.fPaddedUserBuffer = 0;
-			parameters.uAlphaMode = 2;
-			parameters.sbSubband = SB_ALL;
-			parameters.fMeasurePerf = 0;
-			CWMImageBufferInfo buffer = {};
-			buffer.pv = sheet.pixels.data();
-			buffer.cLine = height;
-			buffer.cbStride = size_t(width) * 4;
-			good = ImageStrDecInit(&info, &parameters, &decoder) == ICERR_OK;
-#ifdef REENTRANT_MODE
-			for (unsigned row = 0; good && row <= unsigned(height + 15) / 16; ++row)
-			{
-				size_t lines = 0;
-				buffer.uiFirstMBRow = buffer.uiLastMBRow = row;
-				good = ImageStrDecDecode(decoder, &buffer, &lines) == ICERR_OK;
-			}
-#else
-			good = good && ImageStrDecDecode(decoder, &buffer) == ICERR_OK;
-#endif
-			if (decoder)
-			{
-				ImageStrDecTerm(decoder);
-			}
-		}
+		const size_t pictureSize = sheet.pixels.size();
+		sheet.pixels.resize(pictureSize + 256); // the decoder writes a little further
+		const bool isRead = DecodeJpegXr(stream, sheet);
 		CloseWS_Memory(&stream);
-		if (!good)
+		if (!isRead)
 		{
 			Fail("a picture of the iOS version cannot be read");
 		}
-		sheet.pixels.resize(size_t(width) * height * 4);
+		sheet.pixels.resize(pictureSize);
 		return sheet;
 	}
 
 	Sheet UnpackPvrtc4(const Bytes& data, int width, int height)
 	{
-		struct Block
-		{
-			uint32_t choices;
-			bool hasHoles; // of the four choices, one is see-through
-			std::array<int, 4> first, second;
-		};
-
-		const int columns = width / 4, rows = height / 4;
-		At(data, 0, size_t(columns) * rows * 8);
-		std::vector<Block> blocks(columns * rows);
-		for (int row = 0; row < rows; ++row)
-		{
-			for (int column = 0; column < columns; ++column)
-			{
-				const size_t at = PvrtcBlock(column, row) * 8;
-				const uint32_t colours = ReadU32(data, at + 4);
-				blocks[row * columns + column] = {ReadU32(data, at), bool(colours & 1),
-					PvrtcColour(colours & 0xffff, false), PvrtcColour(colours >> 16, true)};
-			}
-		}
-
-		static const int kShares[4] = {0, 3, 5, 8},
-						 kSharesWithHoles[4] = {0, 4, 4, 8}; // of the second colour, in eighths
+		const PvrtcBlocks blocks(data, width / 4, height / 4);
 		Sheet sheet = EmptySheet(width, height);
 		for (int y = 0; y < height; ++y)
 		{
 			for (int x = 0; x < width; ++x)
 			{
-				// both colours run smoothly from the middle of a block to that of the next; the picture's edges meet
-				const int right = (x - 2) & 3, down = (y - 2) & 3;
-				const int column = (((x - 2) >> 2) + columns) % columns, row = (((y - 2) >> 2) + rows) % rows;
-				const int nextColumn = (column + 1) % columns, nextRow = (row + 1) % rows;
-				const auto between = [&](std::array<int, 4> Block::* colour, int c)
-				{
-					const auto value = [&](int atRow, int atColumn)
-					{
-						return (blocks[atRow * columns + atColumn].*colour)[c];
-					};
-					const int above = value(row, column) * (4 - right) + value(row, nextColumn) * right;
-					const int below = value(nextRow, column) * (4 - right) + value(nextRow, nextColumn) * right;
-					const int sum = above * (4 - down) + below * down;
-					return c < 3 ? (sum >> 1) + (sum >> 6) : sum + (sum >> 4);
-				};
-				const Block& block = blocks[(y >> 2) * columns + (x >> 2)];
-				const int choice = block.choices >> (((y & 3) * 4 + (x & 3)) * 2) & 3;
-				const int share = block.hasHoles ? kSharesWithHoles[choice] : kShares[choice];
-				uint8_t* const pixel = sheet.At(x, y);
-				for (int c = 0; c < 4; ++c)
-				{
-					pixel[c] =
-						uint8_t((between(&Block::first, c) * (8 - share) + between(&Block::second, c) * share) >> 3);
-				}
-				if (block.hasHoles && choice == 2)
-				{
-					pixel[3] = 0;
-				}
+				blocks.Unpack(x, y, sheet.At(x, y));
 			}
 		}
 		return sheet;

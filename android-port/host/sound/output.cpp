@@ -1,6 +1,6 @@
 #include "output.h"
-#include "../guest.h"
-#include "../run.h"
+#include "guest.h"
+#include "run.h"
 #include "sound.h"
 #include <unistd.h>
 

@@ -70,14 +70,20 @@ namespace sound
 			return;
 		}
 		voice.isHeard = isHeard;
+		Play(voice, settings, heard, step, clock, out);
+	}
 
+	void Engine::Play(
+		Voice& voice, const Settings& settings, const Heard& heard, double step, int64_t clock, float* out)
+	{
+		const unsigned channels = voice.reader.GetWave().channels;
 		// Where in the buffer it begins and ends, if it does so in this one.
 		const int first = int(std::max<int64_t>(0, voice.start - clock));
 		const int last =
 			voice.stop < clock + kBufferFrames ? int(std::max<int64_t>(0, voice.stop - clock)) : kBufferFrames;
 		bool isAtEnd = false;
 		const int frames = first < last ? voice.reader.Read(step, last - first, m_samples, isAtEnd) : 0;
-		voice.filter.Process(m_samples, frames, wave.channels, heard.lowPass);
+		voice.filter.Process(m_samples, frames, channels, heard.lowPass);
 		if (voice.isNew)
 		{
 			voice.left = heard.left;

@@ -1,10 +1,10 @@
-// The start screen's sound (app/java/nl/sasrt/Sound.java): the game's own menu music and menu sounds, by the same
+// The start screen's sound (app/java/nl/sasrt/sound/Sound.java): the game's own menu music and menu sounds, by the same
 // engine, in the start screen's process. All of it happens on a thread of its own; the start screen only says what it
 // wants.
 //
 // SASRT_SOUND in options.txt, where the game's files are, counts as for the game itself: null, or file (menu.raw).
-#include "../guest.h"
-#include "../run.h"
+#include "guest.h"
+#include "run.h"
 #include "codebooks_file.h"
 #include "engine.h"
 #include "output.h"
@@ -215,7 +215,7 @@ namespace
 // ---- what Sound.java calls
 
 // gameFolder: where the sound files are.
-extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_Sound_start(
+extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_sound_Sound_start(
 	JNIEnv* env, jclass, jstring gameFolder, jstring optionsFolder)
 {
 	if (g_hasThread)
@@ -231,7 +231,7 @@ extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_Sound_start(
 	g_hasThread = !pthread_create(&g_thread, nullptr, PlayMenuSound, nullptr);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_Sound_stop(JNIEnv*, jclass)
+extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_sound_Sound_stop(JNIEnv*, jclass)
 {
 	g_isWanted = false;
 	if (g_hasThread)
@@ -243,12 +243,12 @@ extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_Sound_stop(JNIEnv*, jclass)
 	g_sounds.clear();
 }
 
-extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_Sound_music(JNIEnv* env, jclass, jstring name)
+extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_sound_Sound_music(JNIEnv* env, jclass, jstring name)
 {
 	g_music = sound::Hash(TextOf(env, name).c_str());
 }
 
-extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_Sound_play(JNIEnv* env, jclass, jstring event)
+extern "C" JNIEXPORT void JNICALL Java_nl_sasrt_sound_Sound_play(JNIEnv* env, jclass, jstring event)
 {
 	if (g_isWanted)
 	{

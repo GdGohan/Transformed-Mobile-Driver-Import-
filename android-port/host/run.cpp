@@ -1,6 +1,6 @@
 // The log, and starting the game.
 #include "run.h"
-#include "loader.h"
+#include "image/loader.h"
 #include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>

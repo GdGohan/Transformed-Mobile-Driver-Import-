@@ -1,0 +1,361 @@
+package nl.sasrt.menu;
+
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.RectF;
+import android.view.HapticFeedbackConstants;
+import java.util.Locale;
+import nl.sasrt.settings.DeviceTest;
+import nl.sasrt.settings.FrameRates;
+import nl.sasrt.settings.LanguageChoice;
+import nl.sasrt.settings.Options;
+import nl.sasrt.settings.Setting;
+import nl.sasrt.settings.SettingList;
+import nl.sasrt.sound.Sound;
+
+/**
+ * The settings: on the left the levels, and the general settings that go for every level; on the right a list with the
+ * settings of the chosen one.
+ */
+final class SettingsPage extends MenuPage {
+  private static final int LEVEL_COUNT = Options.LEVELS.length;
+  /** The item after the levels. */
+  private static final int GENERAL = LEVEL_COUNT;
+
+  // The rows of the general settings.
+  private static final int LAUNCHER_LANGUAGE = 0;
+  private static final int GAME_LANGUAGE = 1;
+  private static final int CONTROLS = 2;
+  private static final int GENERAL_COUNT = 3;
+
+  private static final float TOP = 122;
+  private static final float BOTTOM = 624;
+  private static final float LEVEL_WIDTH = 342;
+  private static final float LEVEL_HEIGHT = 96;
+  private static final float LEVEL_STEP = 101.5f;
+  private static final float ROW_HEIGHT = 48;
+  private static final float ROW_STEP = 56;
+
+  /** Goes one value back (-1) or further (1); false when there is none. */
+  private interface Step {
+    boolean by(int way);
+  }
+
+  /** What a row of the list shows. */
+  private static final class Row {
+    String name;
+    String help;
+    String label;
+    boolean canGoLower;
+    boolean canGoHigher;
+    boolean isChanged;
+    Step step;
+  }
+
+  /** The list shows the general settings, not those of the chosen level. */
+  private boolean showsGeneral;
+  /** What the glowing edge goes round; it is drawn last, as it goes over what is next to it. */
+  private final RectF edged = new RectF();
+  /** The row that is drawn, filled in anew for each. */
+  private final Row row = new Row();
+
+  SettingsPage(MenuView menu) {
+    super(menu);
+  }
+
+  void showGeneral(boolean on) {
+    showsGeneral = on;
+  }
+
+  @Override
+  int mainItem() {
+    return showsGeneral ? GENERAL : options.chosenLevel();
+  }
+
+  @Override
+  void draw(Canvas canvas) {
+    painter.drawHeading(canvas, say("SETTINGS"), say("Choose a level and change it"));
+    DeviceTest test = options.test();
+    int best = test == null ? -1 : options.frameRates.bestLevel(test);
+    edged.setEmpty();
+    for (int level = 0; level < LEVEL_COUNT; level++) {
+      drawLevel(canvas, level, test, level == best);
+    }
+    drawGeneral(canvas);
+    drawEdge(canvas);
+    edged.setEmpty();
+    drawPanel(canvas, test);
+    // (last, as the levels are found by their number)
+    button(canvas, layout.right - 250, 46, layout.right, 98, say("DEVICE TEST"), false,
+        say("Let your device drive a short race to find the best level"), () -> menu.show(MenuView.Page.TEST));
+  }
+
+  private void drawEdge(Canvas canvas) {
+    if (!edged.isEmpty()) {
+      painter.drawEdge(canvas, edged);
+    }
+  }
+
+  // ---- on the left
+
+  /** The button of a level or of the general settings. */
+  private void drawChoice(Canvas canvas, int number, String help) {
+    float top = TOP + number * LEVEL_STEP;
+    MenuItem item = items.add(layout.left, top, layout.left + LEVEL_WIDTH, top + LEVEL_HEIGHT, help, () -> {
+      showsGeneral = number == GENERAL;
+      if (number < LEVEL_COUNT) {
+        options.choose(number);
+      }
+      menu.scroll.position = 0;
+      menu.invalidate();
+    });
+    item.sound = Sound.NAVIGATE;
+    boolean isChosen = mainItem() == number;
+    painter.drawButton(canvas, item.area, isChosen, items.isDown(item));
+    if (items.usesPad ? items.isAimed(item) : isChosen) {
+      edged.set(item.area);
+    }
+  }
+
+  private void drawLevel(Canvas canvas, int level, DeviceTest test, boolean isBest) {
+    drawChoice(canvas, level, aboutLevel(level));
+    float left = layout.left;
+    float top = TOP + level * LEVEL_STEP;
+    painter.drawPicture(canvas, painter.pictures.medals[level], left + 58, top + LEVEL_HEIGHT / 2, 82, 255);
+    String name = Options.levelName(level);
+    float nameY = top + (test == null ? 54 : 46); // (below the gloss)
+    float nameRoom = LEVEL_WIDTH - 186;
+    painter.drawFitted(canvas, painter.bold, name, left + 116, nameY, 19, nameRoom, Letters.FROM_X, Color.WHITE);
+    float x = left + 116 + Math.min(nameRoom, painter.bold.width(name, 19)) + 18;
+    if (options.isChanged(level)) {
+      painter.drawPicture(canvas, painter.pictures.star, x, nameY - 7, 21, 255);
+      x += 27;
+    }
+    if (isBest) {
+      painter.drawPicture(canvas, painter.pictures.ribbon, x + 2, nameY - 7, 26, 255);
+    }
+    drawLine(canvas, options.label(level, SettingList.RESOLUTION), nameY + (test == null ? 23 : 20),
+        test == null ? 14 : 13.5f);
+    if (test != null) {
+      FrameRates rates = options.frameRates;
+      drawLine(canvas, say("cool %s · hot %s", rates.at(test, level, false), rates.at(test, level, true)), nameY + 37,
+          13.5f);
+    }
+  }
+
+  private void drawGeneral(Canvas canvas) {
+    drawChoice(canvas, GENERAL, say("Language and touch controls"));
+    float x = layout.left + 58;
+    float top = TOP + GENERAL * LEVEL_STEP;
+    float middle = top + LEVEL_HEIGHT / 2;
+    painter.parts.ball(canvas, x, middle, 33, mainItem() == GENERAL);
+    painter.drawPicture(canvas, painter.pictures.gear, x, middle, 46, 255);
+    painter.parts.ballShine(canvas, x, middle, 33);
+    painter.drawFitted(canvas, painter.bold, say("GENERAL"), layout.left + 116, top + 46, 19, LEVEL_WIDTH - 130,
+        Letters.FROM_X, Color.WHITE);
+    drawLine(canvas, say("Language") + ": " + options.launcherLanguage.label(), top + 66, 13.5f);
+    drawLine(canvas, say("Touch controls") + ": " + options.controlsLabel(), top + 83, 13.5f);
+  }
+
+  /** One of the smaller lines on such a button. */
+  private void drawLine(Canvas canvas, String what, float y, float high) {
+    painter.drawFitted(
+        canvas, painter.din, what, layout.left + 117, y, high, LEVEL_WIDTH - 130, Letters.FROM_X, MenuPainter.SOFT);
+  }
+
+  // ---- on the right
+
+  private void drawPanel(Canvas canvas, DeviceTest test) {
+    int level = options.chosenLevel();
+    boolean isChanged = !showsGeneral && options.isChanged(level);
+    boolean isOptimized = !showsGeneral && test != null && options.isOptimized(test, level);
+    float left = layout.left + LEVEL_WIDTH + 22;
+    String title;
+    if (showsGeneral) {
+      title = say("GENERAL");
+    } else if (isChanged) {
+      title = say(isOptimized ? "%s  OPTIMIZED" : "%s  CHANGED", Options.levelName(level));
+    } else {
+      title = Options.levelName(level);
+    }
+    painter.drawPanel(canvas, left, TOP, layout.right, BOTTOM, title);
+    if (!showsGeneral) {
+      drawResets(canvas, left, test, isChanged, isOptimized);
+    }
+    drawList(canvas, left);
+  }
+
+  /** Back to the level as it comes, or as it suits this phone; lit when that is how it stands. */
+  private void drawResets(Canvas canvas, float panelLeft, DeviceTest test, boolean isChanged, boolean isOptimized) {
+    int level = options.chosenLevel();
+    float left = panelLeft + 18;
+    float right = layout.right - 18;
+    float width = (layout.right - panelLeft - 36 - 12) / 2;
+    drawReset(canvas, left, left + width, say("RESET TO DEFAULT"), !isChanged,
+        say("Puts everything in this level back to how it came"), () -> {
+          options.restore(level);
+          menu.invalidate();
+        });
+    String help = say(test == null
+            ? "This needs the device test first"
+            : "Resets this level, with a resolution that stays smooth on your device, even when it is hot");
+    drawReset(canvas, right - width, right, say("RESET TO OPTIMIZED"), isOptimized, help, () -> {
+      if (test == null) {
+        menu.host.offerTest();
+      } else {
+        options.optimize(test, level);
+      }
+      menu.invalidate();
+    });
+  }
+
+  private void drawReset(
+      Canvas canvas, float left, float right, String label, boolean isSo, String help, Runnable action) {
+    MenuItem item = items.add(left, 180, right, 230, help, action);
+    painter.drawButton(canvas, item.area, isSo, items.isDown(item));
+    if (items.isAimed(item) || isSo && !items.usesPad) {
+      painter.drawEdge(canvas, item.area);
+    }
+    painter.drawFitted(canvas, painter.bold, label, (left + right) / 2, 210.5f, 14.5f, right - left - 24,
+        Letters.ROUND_X, Color.WHITE);
+  }
+
+  private void drawList(Canvas canvas, float panelLeft) {
+    MenuScroll scroll = menu.scroll;
+    RectF list = scroll.list;
+    int count = showsGeneral ? GENERAL_COUNT : options.settings.length;
+    list.set(panelLeft + 4, showsGeneral ? 174 : 236, layout.right - 4, 620);
+    scroll.end = Math.max(0, count * ROW_STEP + 12 - list.height());
+    scroll.moveTo(scroll.position);
+    boolean canScroll = scroll.end > 0;
+    float left = panelLeft + 18;
+    float right = layout.right - (canScroll ? 40 : 18);
+    float top = list.top + (showsGeneral ? 10 : 4) - scroll.position;
+    canvas.save();
+    canvas.clipRect(list);
+    for (int i = 0; i < count; i++) {
+      if (showsGeneral) {
+        fillGeneralRow(i);
+      } else {
+        fillLevelRow(i);
+      }
+      drawRow(canvas, left, top, right, top + ROW_HEIGHT);
+      top += ROW_STEP;
+    }
+    drawEdge(canvas);
+    canvas.restore();
+    if (canScroll) { // as large as the list is high
+      painter.parts.scrollBar(
+          canvas, layout.right - 36, list.top + 2, (list.height() - 8) / 451, scroll.position / scroll.end);
+    }
+  }
+
+  private void fillLevelRow(int number) {
+    int level = options.chosenLevel();
+    Setting setting = options.settings[number];
+    int index = options.index(level, number);
+    row.name = setting.name;
+    row.help = setting.help;
+    row.label = setting.labels[index];
+    row.canGoLower = index > 0;
+    row.canGoHigher = index < setting.values.length - 1;
+    row.isChanged = options.isChanged(level, number);
+    row.step = way -> options.step(number, way);
+  }
+
+  private void fillGeneralRow(int number) {
+    row.isChanged = false;
+    if (number == CONTROLS) {
+      boolean isWindows = options.hasWindowsControls();
+      row.name = say("Touch controls");
+      boolean isOnlyWindows = menu.files.art.lacksTouch();
+      row.help = isOnlyWindows
+          ? say(FilesPage.NO_TOUCH)
+          : say("The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.");
+      row.label = options.controlsLabel();
+      row.canGoLower = isWindows && !isOnlyWindows;
+      row.canGoHigher = !isWindows;
+      row.step = this::stepControls;
+      return;
+    }
+    boolean isLauncher = number == LAUNCHER_LANGUAGE;
+    LanguageChoice language = isLauncher ? options.launcherLanguage : options.gameLanguage;
+    int index = language.index();
+    row.name = say(isLauncher ? "Launcher language" : "Game language");
+    row.help = isLauncher ? launcherLanguageHelp() : gameLanguageHelp();
+    row.label = language.label();
+    row.canGoLower = index > 0;
+    row.canGoHigher = index < language.count() - 1;
+    row.step = isLauncher ? this::stepLauncherLanguage : language::step;
+  }
+
+  private boolean stepControls(int way) {
+    boolean toWindows = way > 0;
+    if (toWindows == options.hasWindowsControls() || menu.files.art.lacksTouch()) {
+      return false;
+    }
+    options.setWindowsControls(toWindows);
+    return true;
+  }
+
+  private boolean stepLauncherLanguage(int way) {
+    boolean isChanged = options.launcherLanguage.step(way);
+    if (isChanged) {
+      menu.post(menu.host::languageChanged);
+    }
+    return isChanged;
+  }
+
+  private String launcherLanguageHelp() {
+    return say(options.launcherLanguage.hasPhoneLanguage()
+            ? "The language of this start screen. Device follows your device."
+            : "The language of this start screen. It does not have your device's language, so Automatic is English.");
+  }
+
+  private String gameLanguageHelp() {
+    if (!menu.files.hasSpeech(options.gameLanguage.language())) {
+      return say("The speech in this language is not on the device yet and stays English. You can get it at Files.");
+    }
+    return say(options.gameLanguage.hasPhoneLanguage()
+            ? "Texts and speech in the game. Device follows your device."
+            : "Texts and speech in the game. It does not have your device's language, so Automatic is English.");
+  }
+
+  /** Draws what is in row. Only the arrows change something; a touch elsewhere explains the setting. */
+  private void drawRow(Canvas canvas, float left, float top, float right, float bottom) {
+    float middle = left + (right - left) * .46f; // the name is before it, the value after it
+    float y = (top + bottom) / 2;
+    Step step = row.step;
+    MenuItem item = items.add(left, top, right, bottom, row.help, null);
+    item.isInList = true;
+    item.lowerFrom = middle - 8;
+    item.lowerUntil = middle + 58;
+    item.higherFrom = right - 62;
+    item.step = way -> {
+      if (step.by(way)) {
+        Sound.make(Sound.NAVIGATE);
+        menu.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        menu.invalidate();
+      }
+    };
+    if (bottom < menu.scroll.list.top || top > menu.scroll.list.bottom) {
+      return;
+    }
+    // without a pad: the one that is explained at the bottom
+    boolean isLit = items.isAimed(item) || !items.usesPad && row.help.equals(items.keptHelp);
+    painter.drawButton(canvas, item.area, isLit, false);
+    if (isLit) {
+      edged.set(item.area);
+    }
+    painter.drawFitted(canvas, painter.bold, row.name.toUpperCase(Locale.ROOT), left + 20, y + 5.5f, 15.5f,
+        middle - left - 56, Letters.FROM_X, Color.WHITE);
+    if (row.isChanged) {
+      painter.drawPicture(canvas, painter.pictures.star, middle - 20, y, 20, 255);
+    }
+    painter.parts.arrow(canvas, middle + 30, y, -1, row.canGoLower);
+    painter.parts.arrow(canvas, right - 34, y, 1, row.canGoHigher);
+    painter.parts.value(canvas, middle + 54, top + 6, right - 58, bottom - 6);
+    painter.drawFitted(canvas, painter.din, row.label, (middle + 54 + right - 58) / 2, y + 6, 17, right - middle - 140,
+        Letters.ROUND_X, Color.WHITE);
+  }
+}

@@ -3,6 +3,8 @@ package nl.sasrt;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
+import nl.sasrt.common.Words;
+import nl.sasrt.menu.MenuView;
 
 /** Android lets an app install only after the player has turned that on in its settings, once for each app. */
 final class InstallPermission {

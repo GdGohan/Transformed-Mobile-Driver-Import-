@@ -3,6 +3,8 @@ package nl.sasrt;
 import android.content.Intent;
 import android.net.Uri;
 import java.io.IOException;
+import nl.sasrt.common.Words;
+import nl.sasrt.files.SaveFile;
 
 /** The player's progress as a file (SaveFile): put somewhere, or taken from there, with what has to be asked. */
 final class SaveTransfer {

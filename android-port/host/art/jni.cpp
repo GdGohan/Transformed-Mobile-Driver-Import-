@@ -1,4 +1,4 @@
-// What app/java/nl/sasrt/Art.java calls.
+// What app/java/nl/sasrt/files/Art.java calls.
 #include "art.h"
 #include "packs.h"
 #include <exception>
@@ -47,17 +47,17 @@ namespace
 
 extern "C"
 {
-	JNIEXPORT jstring JNICALL Java_nl_sasrt_Art_menu(JNIEnv* env, jclass, jstring data, jstring out)
+	JNIEXPORT jstring JNICALL Java_nl_sasrt_files_Art_menu(JNIEnv* env, jclass, jstring data, jstring out)
 	{
 		return Try(env, [&] { art::MakeStartScreen(TextOf(env, data), TextOf(env, out)); });
 	}
 
-	JNIEXPORT jstring JNICALL Java_nl_sasrt_Art_touch(JNIEnv* env, jclass, jstring data, jstring ios, jstring out)
+	JNIEXPORT jstring JNICALL Java_nl_sasrt_files_Art_touch(JNIEnv* env, jclass, jstring data, jstring ios, jstring out)
 	{
 		return Try(env, [&] { art::MakeTouchScreens(TextOf(env, data), TextOf(env, ios), TextOf(env, out)); });
 	}
 
-	JNIEXPORT jlongArray JNICALL Java_nl_sasrt_Art_sizes(JNIEnv* env, jclass, jbyteArray toc)
+	JNIEXPORT jlongArray JNICALL Java_nl_sasrt_files_Art_sizes(JNIEnv* env, jclass, jbyteArray toc)
 	{
 		try
 		{
@@ -69,7 +69,7 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT jlongArray JNICALL Java_nl_sasrt_Art_find(JNIEnv* env, jclass, jbyteArray toc, jstring name)
+	JNIEXPORT jlongArray JNICALL Java_nl_sasrt_files_Art_find(JNIEnv* env, jclass, jbyteArray toc, jstring name)
 	{
 		try
 		{
@@ -83,7 +83,8 @@ extern "C"
 		}
 	}
 
-	JNIEXPORT void JNICALL Java_nl_sasrt_Art_unpack64(JNIEnv*, jclass, jint from, jlong offset, jlong size, jint to)
+	JNIEXPORT void JNICALL Java_nl_sasrt_files_Art_unpack64(
+		JNIEnv*, jclass, jint from, jlong offset, jlong size, jint to)
 	{
 		try
 		{

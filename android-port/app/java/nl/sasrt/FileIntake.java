@@ -1,6 +1,11 @@
 package nl.sasrt;
 
 import android.net.Uri;
+import nl.sasrt.common.Words;
+import nl.sasrt.files.GameFiles;
+import nl.sasrt.menu.MenuStatus;
+import nl.sasrt.menu.MenuView;
+import nl.sasrt.menu.SlotMachine;
 
 /** Looks at the files that the player chose and copies them, while the start screen shows how it goes. */
 final class FileIntake {

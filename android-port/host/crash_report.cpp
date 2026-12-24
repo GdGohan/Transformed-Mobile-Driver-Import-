@@ -1,6 +1,6 @@
 // When something goes wrong in a way that would end the program: tells in the log where it was and which calls led
 // there, with the names of the game's functions, and ends it.
-#include "loader.h"
+#include "image/loader.h"
 #include "run.h"
 #include <atomic>
 #include <signal.h>

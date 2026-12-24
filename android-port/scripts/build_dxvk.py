@@ -22,7 +22,7 @@ LIBRARY = OUT / 'libdxvk_d3d9.so'
 ONLY_CHANGED = '-i' in sys.argv
 
 HEADERS = include(
-    GENERATED, PORT / 'host', DXVK / 'include', DXVK / 'include/vulkan/include', DXVK / 'include/spirv/include',
+    GENERATED, PORT / 'host/dxvk', DXVK / 'include', DXVK / 'include/vulkan/include', DXVK / 'include/spirv/include',
     DXVK / 'include/native', DXVK / 'include/native/windows', DXVK / 'include/native/directx', DXVK / 'src', DXVK / 'src/d3d9',
     DXVK / 'src/dxvk', DXVK / 'src/dxvk/hud', TRANSLATOR, TRANSLATOR / 'submodules/spirv_headers/include')
 FLAGS = [ANDROID_TARGET, '-O2', '-fPIC', '-ffunction-sections', '-fvisibility=hidden', '-DNDEBUG', '-DDXVK_WSI_ANDROID',
@@ -38,7 +38,7 @@ def listed(folder, suffixes):
 def sources():
     files = [path for part in ('util', 'spirv', 'vulkan', 'dxvk', 'd3d9') for path in listed(DXVK / 'src' / part, 'cpp|c')]
     files += [DXVK / 'src/wsi/wsi_platform.cpp']
-    files += [PORT / 'host' / name for name in ('wsi_android.cpp', 'vk_compat.cpp', 'vk_empty_slots.cpp')]
+    files += sorted((PORT / 'host/dxvk').glob('*.cpp'))
     return files + [path for path in listed(TRANSLATOR, 'cpp') if path.parent.name != 'dxbc']
 
 

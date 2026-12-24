@@ -1,0 +1,121 @@
+package nl.sasrt.settings;
+
+import android.graphics.Point;
+import android.view.Display;
+import nl.sasrt.common.Words;
+
+/** All settings of the picture that a level has, in the order in which they are shown. */
+public final class SettingList {
+  /** The place of these two in the list. */
+  public static final int RESOLUTION = 0;
+  public static final int FRAME_RATE = 1;
+
+  private static final int[] RESOLUTIONS = {50, 60, 70, 75, 85, 100};
+  /** Milliseconds for a frame of the races that the costs were measured in, at the High level. */
+  private static final double FRAME_TIME = 19.16;
+
+  static Setting[] forScreen(Display display) {
+    int[] rates = frameRates(display);
+    int[] offOn = {0, 1};
+    String[] offOnLabels = {say("Off"), say("On")};
+    return new Setting[] {
+        new Setting("scene", "SASRT_SCENE", say("Resolution"),
+            say("How sharp the 3D world is. Buttons and texts always stay at full resolution."), RESOLUTIONS,
+            resolutionLabels(display), null),
+        new Setting("rate", "SART_FRAMECAP", say("Frames a second"),
+            say("More than 60 is smoother, but takes far more battery and heats the device up sooner."), rates,
+            texts(rates), null),
+        new Setting("shadow", "SART_SHADOWLEVEL", say("Shadows"), say("How sharp the shadows are drawn."),
+            new int[] {0, 1, 2, 3}, new String[] {say("Low"), say("Medium"), say("High"), say("Very high")},
+            milliseconds(-.2, -.15, 0, .7)),
+        new Setting("edges", "SART_SHADOWQUALITY", say("Shadow edges"), say("How smooth the edges of shadows are."),
+            new int[] {1, 2}, new String[] {say("Normal"), say("Extra soft")}, milliseconds(0, .2)),
+        new Setting("occlusion", "SART_AMBIENTOCCLUSION", say("Ambient occlusion"),
+            say("Soft shade in corners and under cars. Fine and Finest cost a lot."), new int[] {0, 1, 2, 3},
+            new String[] {say("Off"), say("Normal"), say("Fine"), say("Finest")}, milliseconds(-1.9, 0, 6.9, 21.6)),
+        new Setting("antialias", "SART_ANTIALIAS", say("Smooth edges"), say("Takes the steps off edges (FXAA)."), offOn,
+            offOnLabels, milliseconds(0, 0)),
+        new Setting("filter", "SART_TEXTUREFILTER", say("Texture filter"), say("Keeps the road sharp in the distance."),
+            new int[] {0, 1, 2, 3, 4}, new String[] {say("Off"), "2x", "4x", "8x", "16x"},
+            milliseconds(-.3, -.2, 0, .4, .9)),
+        new Setting("texture", "SART_TEXTURELEVEL", say("Textures"),
+            say("Lower saves memory, but makes everything blurrier."), new int[] {0, 1, 2},
+            new String[] {say("Low"), say("Medium"), say("Full")}, milliseconds(0, 0, 0)),
+        new Setting("model", "SART_MODELLEVEL", say("Detailed cars"), say("How many cars get their detailed model."),
+            new int[] {0, 1, 2}, new String[] {say("Few"), say("Normal"), say("All")}, milliseconds(-1, 0, 0)),
+        new Setting("water", "SART_WATERLEVEL", say("Water"), say("How fine the waves are."), new int[] {0, 1, 2, 3},
+            new String[] {say("Low"), say("Medium"), say("High"), say("Very high")}, milliseconds(0, 0, 0, 0)),
+        new Setting("reflections", "SART_REFLECTIONS", say("Water reflections"),
+            say("The scenery and the cars show in the water."), offOn, offOnLabels, milliseconds(0, .75)),
+        new Setting("blur", "SART_MOTIONBLUR", say("Motion blur"), say("Blurs the picture at high speed."), offOn,
+            offOnLabels, milliseconds(0, 0)),
+    };
+  }
+
+  /** Every level as it comes: a value for each setting, in the order of the list. */
+  static int[][] levels() {
+    // Only what makes a race measurably faster is lower in Low: smaller shadows, no FXAA and a lesser texture filter
+    // gain next to nothing, so they stay.
+    // clang-format off
+    return new int[][] {
+        // resolution, frames, shadows, edges, occlusion, FXAA, filter, textures, models, water, reflections, blur
+        { 60, 60, 2, 1, 0, 1, 2, 2, 0, 2, 0, 0},
+        { 75, 60, 2, 1, 1, 1, 2, 2, 1, 2, 0, 0},
+        {100, 60, 2, 1, 1, 1, 2, 2, 1, 2, 0, 0},
+        {100, 60, 3, 2, 2, 1, 4, 2, 2, 3, 1, 0},
+    };
+    // clang-format on
+  }
+
+  /** What the screen can show. */
+  private static int[] frameRates(Display display) {
+    float fastest = 60;
+    for (Display.Mode mode : display.getSupportedModes()) {
+      fastest = Math.max(fastest, mode.getRefreshRate());
+    }
+    if (fastest > 115) {
+      return new int[] {60, 90, 120};
+    }
+    return fastest > 85 ? new int[] {60, 90} : new int[] {60};
+  }
+
+  private static String[] resolutionLabels(Display display) {
+    Point size = new Point();
+    display.getRealSize(size);
+    int width = Math.max(size.x, size.y);
+    int height = Math.min(size.x, size.y);
+    String[] labels = new String[RESOLUTIONS.length];
+    for (int i = 0; i < labels.length; i++) {
+      int percent = RESOLUTIONS[i];
+      labels[i] = percent == 100 ? say("Native %s", width + "x" + height)
+                                 : percent + "%  " + part(width, percent) + "x" + part(height, percent);
+    }
+    return labels;
+  }
+
+  /** The same rounding as the game's (SeWindow_Tasks_Create.cpp, PhoneSceneScale). */
+  private static int part(int size, int percent) {
+    return (int) Math.floor(size * percent / 400f + 0.5f) * 4;
+  }
+
+  private static String[] texts(int[] values) {
+    String[] texts = new String[values.length];
+    for (int i = 0; i < texts.length; i++) {
+      texts[i] = String.valueOf(values[i]);
+    }
+    return texts;
+  }
+
+  /** Costs told in milliseconds more than at the High level, as shares of the frame they were measured with. */
+  private static double[] milliseconds(double... costs) {
+    double[] shares = new double[costs.length];
+    for (int i = 0; i < shares.length; i++) {
+      shares[i] = costs[i] / FRAME_TIME;
+    }
+    return shares;
+  }
+
+  private static String say(String english, Object... with) {
+    return Words.say(english, with);
+  }
+}

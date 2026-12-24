@@ -13,21 +13,20 @@ from common import ANDROID_TARGET, BUILD, CLANG, CLANGXX, PORT, WORKERS, include
 HOST = PORT / 'host'
 OUT = BUILD / 'host'
 DXVK_HEADERS = PORT / 'third_party/dxvk/include/native'
-JXRLIB = HOST / 'jxr'
-LIBARCHIVE = HOST / 'archive/libarchive'
-LIBLZMA = HOST / 'archive/liblzma'
+JXRLIB = HOST / 'libraries/jxr'
+LIBARCHIVE = HOST / 'libraries/libarchive'
+LIBLZMA = HOST / 'libraries/liblzma'
 
-ONLY_IN_THE_APP = {'app.cpp', 'archive.cpp', 'frame_cost.cpp', 'performance_hints.cpp', 'speed_test.cpp',
-                   'tilt.cpp'}  # and everything in host/art
-ONLY_IN_THE_PROGRAM = {'main.cpp', 'test_input.cpp'}
+SHARED = ('.', 'crt', 'd3d9', 'image', 'movie', 'sound', 'windows')  # the folders of host/ that both are made of
+ONLY_IN_THE_APP = ('app', 'art')
+ONLY_IN_THE_PROGRAM = ('shell',)
 # What the image asks for and nothing may give: the insides of the game's own movie player, which never runs (host/movie).
 NOT_MADE = re.compile(r'_(DCT_|mpvcdec_|mpvidct_|mpvlib_|mpvmc_|mpvsl_)\w+')
-PART_OF_DXVK = {'vk_compat.cpp', 'vk_empty_slots.cpp', 'wsi_android.cpp'}  # compiled by build_dxvk.py
 
 NO_BUILD_PATHS = f'-ffile-prefix-map={PORT}=.'  # where it was built is nobody's business
 OWN_FLAGS = ['-std=c++17', '-O2', '-g1', '-fPIC', NO_BUILD_PATHS, '-fno-strict-aliasing', '-Wall', '-Wno-return-type-c-linkage',
              '-Wno-unused-function', '-Wno-unknown-pragmas', '-Wno-switch',
-             *include(DXVK_HEADERS / 'directx', DXVK_HEADERS / 'windows', option='-isystem')]
+             *include(HOST, BUILD / 'gen'), *include(DXVK_HEADERS / 'directx', DXVK_HEADERS / 'windows', option='-isystem')]
 LIBRARY_FLAGS = ['-O2', '-w', '-fPIC', '-fvisibility=hidden', NO_BUILD_PATHS]
 JXR_FLAGS = ['-D__ANSI__', '-DDISABLE_PERF_MEASUREMENT', *include(JXRLIB / 'image/sys', JXRLIB / 'common/include')]
 ART_FLAGS = [*JXR_FLAGS, '-ffp-contract=off', *include(BUILD / 'gen')]  # the same pictures on every device
@@ -58,7 +57,12 @@ def own_flags(source):
 
 
 def object_file(source):
-    return OUT / f'{"lib_" if source.suffix == ".c" else ""}{source.stem}.o'
+    """All in one folder, so the name begins with the source's own folder: sound/objects.cpp gives sound_objects.o."""
+    return OUT / f'{source.parent.name}_{source.stem}.o'
+
+
+def sources_in(folders):
+    return [source for folder in folders for source in sorted((HOST / folder).glob('*.cpp'))]
 
 
 def compile_own(source):
@@ -96,9 +100,8 @@ def main():
     art_names.main()
     gen_d3d9.main()
     OUT.mkdir(parents=True, exist_ok=True)
-    art = sorted((HOST / 'art').glob('*.cpp'))
-    parts = sorted([*HOST.glob('*.cpp'), *HOST.glob('movie/*.cpp'), *HOST.glob('sound/*.cpp')])
-    own = [source for source in parts if source.name not in PART_OF_DXVK] + art
+    shared, only_app, only_program = (sources_in(folders) for folders in (SHARED, ONLY_IN_THE_APP, ONLY_IN_THE_PROGRAM))
+    own = [*shared, *only_app, *only_program]
     libraries = [*jxrlib_sources(), *sorted(LIBARCHIVE.glob('*.c')), *sorted(LIBLZMA.rglob('*.c'))]
 
     failed = False
@@ -112,11 +115,9 @@ def main():
         sys.exit(1)
     print(len(own), 'files of the port and', len(libraries), 'of the libraries ok')
 
-    program = [object_file(source) for source in own if source not in art and source.name not in ONLY_IN_THE_APP]
-    app = [object_file(source) for source in [*own, *libraries] if source.name not in ONLY_IN_THE_PROGRAM]
-    program_linked = link('sasrt', program)
-    app_linked = link('libsasrt.so', app, '-shared', '-Wl,-soname,libsasrt.so', '-Wl,-z,max-page-size=16384',
-                      '-Wl,--no-undefined', '-Wl,--exclude-libs,ALL', '-llog', '-landroid')
+    program_linked = link('sasrt', map(object_file, [*shared, *only_program]))
+    app_linked = link('libsasrt.so', map(object_file, [*shared, *only_app, *libraries]), '-shared',
+                      '-Wl,-soname,libsasrt.so', '-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--exclude-libs,ALL', '-llog', '-landroid')
     if not (program_linked and app_linked):
         sys.exit(1)
     if missing := missing_functions(OUT / 'libsasrt.so'):

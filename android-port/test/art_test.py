@@ -45,7 +45,7 @@ def build():
         target = WORK / f'{source.stem}.o'
         if not target.exists():
             must(run(CLANG, TARGET, '-O2', '-w', '-fPIC', '-Wno-error=implicit-function-declaration', *ART_FLAGS,
-                     '-I', PORT / 'host/jxr/image/decode', '-c', source, '-o', target))
+                     '-I', PORT / 'host/libraries/jxr/image/decode', '-c', source, '-o', target))
         objects.append(target)
     must(run(CLANGXX, TARGET, '-std=c++17', '-O2', '-Wall', *ART_FLAGS, *(PORT / 'host/art').glob('*.cpp'),
              PORT / 'test/art_test.cpp', *objects, '-static-libstdc++', '-lz', '-o', WORK / 'art_test'))
@@ -55,7 +55,7 @@ def kept_ios_files():
     """The files that the app keeps of the iOS version, as Art.java names them."""
     folder = WORK / 'sip'
     if not folder.exists():
-        source = (PORT / 'app/java/nl/sasrt/Art.java').read_text(encoding='utf-8')
+        source = (PORT / 'app/java/nl/sasrt/files/Art.java').read_text(encoding='utf-8')
         names = re.findall(r'"(\w+/\w+)"', source[source.index('IOS = {'):].split('}', 1)[0])
         pack = Pack('ios', 'common')
         folder.mkdir(parents=True)

@@ -1,10 +1,11 @@
 package nl.sasrt;
 
-import android.app.ActivityManager;
 import android.app.ActivityManager.RunningAppProcessInfo;
+import android.app.ActivityManager;
 import android.content.Intent;
 import android.os.Process;
 import java.util.List;
+import nl.sasrt.game.GameActivity;
 
 /** Starts the game, which runs in a process of its own (GameActivity). */
 final class GameStarter {

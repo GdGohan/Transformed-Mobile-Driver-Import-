@@ -1,4 +1,4 @@
-package nl.sasrt;
+package nl.sasrt.install;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

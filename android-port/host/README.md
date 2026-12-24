@@ -14,59 +14,49 @@ its sizes and longs have 32 bits, and it calls host functions by name through sm
 
 ## From start to picture
 
-1. The app starts `GameActivity`, which calls `start` in `app.cpp`: the log goes to a file, the options become arguments
-   and environment variables. (`main.cpp` does the same for a run from a shell, without the app.)
-2. `run.cpp` sets up the folders and the crash report, and lets `loader.cpp` load the image: copy it below 4 GB, adjust
+1. The app starts `GameActivity`, which calls `start` in `app/game_screen.cpp`: the log goes to a file, the options
+   become arguments and environment variables. (`shell/main.cpp` does the same for a run from a shell, without the app.)
+2. `run.cpp` sets up the folders and the crash report, and lets `image/loader.cpp` load the image: copy it below 4 GB, adjust
    its addresses, and connect every function it wants to one of the host (`imports.cpp`). What the host doesn't have is
    listed in the log as "missing".
-3. A thread with a stack below 4 GB (`guest_threads.cpp`) runs the game's constructors and then its `WinMain`.
-4. The game opens its window (`user.cpp`), reads its files (`kernel_files.cpp`, with the paths from `host_path.cpp`),
+3. A thread with a stack below 4 GB (`image/guest_threads.cpp`) runs the game's constructors and then its `WinMain`.
+4. The game opens its window (`windows/user.cpp`), reads its files (`kernel_files.cpp`, with the paths from `host_path.cpp`),
    starts its threads (`kernel_threads.cpp`), and asks for Direct3D 9.
 5. The graphics part gives it objects that look like Direct3D's, and passes every call on to DXVK, which draws with
    Vulkan on the app's window.
 6. Each frame ends in `Present`. Before it, `HostFrameWait` holds the game while the app is away; after it,
    `HostFrameShown` counts the frame and tells Android what it cost.
 
-Meanwhile the app passes on fingers, keys and pads (`app.cpp` to `input.cpp`); the game finds them as Windows would have
-given them.
+Meanwhile the app passes on fingers, keys and pads (`app/game_screen.cpp` to `windows/input.cpp`); the game finds them
+as Windows would have given them.
 
-## Which file does what
+## Which folder does what
 
-| Files | Subject |
+| Folder | Subject |
 |---|---|
 | `guest.h` | what every file builds on: types, the rules for calls, `Log`, the tables of functions (`EXPORTS`) |
-| `run`, `crash_report` | the log, starting the game, and what is told when it crashes |
-| `loader`, `imports`, `guest_threads`, `function_names` | the image: reading it, connecting it, its threads and their variables, names for the log |
-| `lowmem.cpp` | memory below 4 GB, also the game's `malloc` |
-| `kernel_*.cpp`, `host_path.cpp` | Windows' kernel32: handles and waiting (`objects`), `threads`, `files`, `time`, and the rest (`system`) |
-| `user.cpp`, `input.cpp` | Windows' user32: the window and its messages; fingers, keys and pads |
-| `crt_*.cpp` | the C library: memory and text, files, maths, zlib |
-| `app.cpp`, `tilt.cpp` | the app's game screen; steering by tilting the device |
-| `frame_cost`, `performance_hints`, `speed_test` | what a frame costs, told to Android and to the start screen's test |
-| `archive.cpp`, `archive/` | reads the player's packed files (.7z, .rar, .tar ...), with libarchive and liblzma |
-| `main.cpp`, `test_input.cpp` | the program for test runs without the app: pictures to files, pretended fingers |
+| `run`, `crash_report` | starting the game, the log, and what is told when it crashes |
+| `image/` | the game's image: reading it (`loader`), connecting it (`imports`), its threads and their variables (`guest_threads`), its memory below 4 GB (`lowmem`), names for the log (`function_names`) |
+| `windows/` | what the game asks of Windows. `kernel_*` is kernel32: handles and waiting (`objects`), `threads`, `files` with `host_path`, `time`, and the rest (`system`). `user` is the window and its messages, `input` what is pressed in it: fingers, keys and pads |
+| `crt/` | the C library: memory and text, files, maths, zlib |
+| `d3d9/` | Direct3D 9, passed on to DXVK. `d3d9.cpp` tells how |
+| `dxvk/` | what is built into DXVK for Android: its window (`wsi_android`), and what many drivers lack (`vk_compat`, `vk_empty_slots`) |
+| `sound/` | plays the game's own sound banks and mixes them for Android's audio output. The start screen uses it too. `sound.h` explains the words and the files |
+| `movie/` | plays the game's movie files (.usm): the picture (MPEG-1, `video`) and the sound (`adx`), decoded a few pictures ahead on a thread of their own |
+| `art/` | makes the app's look, from pictures and letters to touch buttons, out of the player's own copies of the game. `art.h` explains it |
+| `app/` | only in the app: its game screen, steering by `tilt`, the player's packed files (`archive`), and what a frame costs, told to Android (`performance_hints`) and to the start screen's test (`speed_test`) |
+| `shell/` | only in the program for test runs without the app: pictures to files, pretended fingers |
+| `libraries/` | code of others, left as it is: `libarchive` and `liblzma` (packed files), `jxr` (JPEG XR pictures) |
 
-And the larger subjects:
-
-- **Sound** (`sound/`): plays the game's own sound banks, and mixes them for Android's audio output. The start screen uses
-  it too. `sound/sound.h` explains the words and the files.
-- **Direct3D 9** (`d3d9*.cpp`): the objects the game draws with. Most of their functions are generated
-  (`scripts/gen_d3d9.py`); those that lock memory, make devices or present are written by hand. The work is done by DXVK,
-  a library of its own (`scripts/build_dxvk.py`).
-  - `dxt`, `astc`: the PC's packed pictures, made into the kind that phone video chips know.
-  - `scene_scale`: how large the 3D scene is drawn.
-  - Built into DXVK: `wsi_android` (its window), and `vk_compat`, `vk_empty_slots` (what many Android drivers lack).
-- **Movies** (`movie.cpp`, `movie/`): plays the game's movie files (.usm). Both the picture (MPEG-1, `video`) and the
-  sound (`adx`) are decoded here, a few pictures ahead, on a thread of their own.
-- **Art** (`art/`): makes the app's look, from pictures and letters to touch buttons, out of the player's own copies of
-  the game. `art/art.h` explains it.
-- **Third-party code**, left as it is: `archive/libarchive`, `archive/liblzma`, `jxr` (JPEG XR pictures).
+More about `d3d9/`: most functions are generated (`scripts/gen_d3d9.py`); those that lock memory, make devices or
+present are written by hand. `dxt` and `astc` make the PC's packed pictures into the kind that phone video chips know,
+and `scene_scale` says how large the 3D scene is drawn. DXVK itself is a library of its own (`scripts/build_dxvk.py`).
 
 ## Building and testing
 
 `python scripts/build_host.py` compiles every `.cpp` here and links two things: `libsasrt.so` for the app, and `sasrt`,
-the program for a shell. The few files that belong to only one of them are listed at the top of that script. A new `.cpp`
-is found by itself; its name must differ from every other one, as the object files share a folder.
+the program for a shell. Which folders go in which is at the top of that script. A new `.cpp` is found by itself.
+`#include` names a file from this folder (`"image/loader.h"`), or one beside it by its name alone.
 
 To give the game another function: write it in the file of its subject, with a prefix for where it comes from (`K_`,
 `U_`, `C_`, or `h_` for the port's own), and add it to the table at the end of that file. The name in the table is the C

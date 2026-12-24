@@ -1,6 +1,6 @@
 """Takes out of build/game.macho every stretch that is, byte for byte, also in the PC version's program (its ready-made
 shaders, tables and texts, which Re-Transformed's source repeats). The app puts them back out of the player's own program
-(app/java/nl/sasrt/Image.java).
+(app/java/nl/sasrt/game/Image.java).
 
 Made: build/share_image/game.macho, the image with those stretches empty, and holes.bin:
   how many there are (int32)

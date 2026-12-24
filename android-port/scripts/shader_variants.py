@@ -1,7 +1,7 @@
 """Writes every variant the game can ask for of its own shaders to build/shaders, for make_shaders.py to compile.
 Their sources are inside build/game.macho, as texts.
 
-A file is what the host sums up to find the shader again (host/d3d9_shaders.cpp): the entry point, the target, the macros
+A file is what the host sums up to find the shader again (host/d3d9/shaders.cpp): the entry point, the target, the macros
 one a line, an empty line, and the source. Its name is that sum.
 
 usage: python scripts/shader_variants.py [-t]     (-t: also the variants that are only for measuring, SART_LIGHTWAYS)

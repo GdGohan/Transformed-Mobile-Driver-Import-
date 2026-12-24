@@ -1,0 +1,160 @@
+package nl.sasrt.files;
+
+import android.content.Context;
+import android.util.Log;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import nl.sasrt.common.SafeFiles;
+
+/**
+ * The look of the game's own menus and the iOS version's buttons and race screen, made on the phone out of the player's
+ * own files (host/art; what it makes is checked by test/art_test.py). None of it comes with the app.
+ *
+ * <p>An empty file marks what has been made, such as menu_made.3, with the version of the way it was made.
+ */
+public final class Art {
+  /**
+   * Goes up when an update of the app makes them in another way: they are then made anew, out of the files that are on
+   * the phone.
+   */
+  private static final int VERSION = 3;
+
+  /** What is kept of the iOS version. */
+  static final String[] IOS = {"ioshud_elements/ioshud_elements_en", "iostrack_intro/iostrack_intro_en",
+      "iostrack_intro/iostrack_intro_fr", "iostrack_intro/iostrack_intro_ge", "iostrack_intro/iostrack_intro_it",
+      "iostrack_intro/iostrack_intro_sp", "pausemenu/pausemenu_en", "pausemenu/pausemenu_fr", "pausemenu/pausemenu_ge",
+      "pausemenu/pausemenu_it", "pausemenu/pausemenu_sp", "ioscommonprojects/ioscommonprojects_en",
+      "ioscommonprojects/ioscommonprojects_fr", "ioscommonprojects/ioscommonprojects_ge",
+      "ioscommonprojects/ioscommonprojects_it", "ioscommonprojects/ioscommonprojects_sp"};
+
+  private static final String MENU_MADE = "menu_made";
+  private static final String TOUCH_MADE = "touch_made";
+  /** Another iOS version, whose files are not as this app expects them. */
+  private static final String TOUCH_LACKS = "touch_lacks";
+  private static final String[] TOUCH_FILES = {"touch_ios.tex", "hud_ios.bin", "intro_ios.bin", "pause_ios.bin"};
+  /** With less than this left on the device, that may be why making something fails. */
+  private static final long ENOUGH_SPACE = 100L << 20;
+
+  static {
+    System.loadLibrary("sasrt");
+  }
+
+  // These two give what went wrong, or null.
+
+  private static native String menu(String data, String out);
+
+  private static native String touch(String data, String ios, String out);
+
+  /** Where a file is in a pack: the pack's number, the place in it and the size; null when it is not there. */
+  static native long[] find(byte[] toc, String name);
+
+  /** How large each part of a pack has to be, by its list; null when that is not one. */
+  static native long[] sizes(byte[] toc);
+
+  /** Unpacks Deflate64 from one open file to another, and closes both. */
+  static native void unpack64(int from, long place, long size, int to);
+
+  private final File folder;
+
+  public Art(Context context) {
+    this(context.getFilesDir());
+  }
+
+  public Art(File folder) {
+    this.folder = folder;
+  }
+
+  /** Where the start screen's pictures and letters are. */
+  public File menu() {
+    return new File(folder, "menu");
+  }
+
+  /** Where one of the IOS files is kept. */
+  File ios(String name) {
+    return new File(folder, "ios/" + name.substring(name.indexOf('/') + 1) + ".sip");
+  }
+
+  /** Where the icons of the iOS version are kept, the best one first: the picture for iTunes, and the app's own. */
+  public File[] icons() {
+    return new File[] {new File(folder, "ios/icon_itunes"), new File(folder, "ios/icon_app")};
+  }
+
+  public boolean hasMenu() {
+    return mark(MENU_MADE, VERSION).isFile();
+  }
+
+  boolean hasTouch() {
+    return mark(TOUCH_MADE, VERSION).isFile();
+  }
+
+  /** Whether the buttons and the race screen can't be made of the player's iOS version: then it is as on Windows. */
+  public boolean lacksTouch() {
+    return mark(TOUCH_LACKS, VERSION).isFile();
+  }
+
+  /** Whether the iOS version was taken; an older one may not have all of the files. */
+  public boolean hasIos() {
+    return iosTaken().isFile();
+  }
+
+  /** Is there once all that is kept of the iOS version is. */
+  File iosTaken() {
+    return new File(folder, "ios/taken");
+  }
+
+  /** Makes the start screen's pictures and letters; needs only the PC version's Frontend pack. */
+  void makeMenu(File data) throws IOException {
+    menu().mkdirs();
+    failIf(menu(data.getPath(), menu().getPath()));
+    SafeFiles.settle(menu());
+    setMark(MENU_MADE);
+  }
+
+  /**
+   * Makes the touch buttons, the race screen and the pause menu; needs also what is kept of the iOS version. When that
+   * is one that can't be used for it, the game does without (lacksTouch).
+   */
+  void makeTouch(File data) throws IOException {
+    File[] made = new File[TOUCH_FILES.length];
+    for (int i = 0; i < made.length; i++) {
+      made[i] = new File(folder, TOUCH_FILES[i]);
+    }
+    String problem = touch(data.getPath(), new File(folder, "ios").getPath(), folder.getPath());
+    if (problem == null) {
+      SafeFiles.settle(made);
+      setMark(TOUCH_MADE);
+      return;
+    }
+    if (folder.getUsableSpace() < ENOUGH_SPACE) {
+      throw new IOException(problem);
+    }
+    Log.w("sasrt", "touch buttons: " + problem);
+    for (File file : made) {
+      file.delete();
+    }
+    setMark(TOUCH_LACKS);
+  }
+
+  void forgetTouch() {
+    mark(TOUCH_MADE, VERSION).delete();
+    mark(TOUCH_LACKS, VERSION).delete();
+  }
+
+  private static void failIf(String problem) throws IOException {
+    if (problem != null) {
+      throw new IOException(problem);
+    }
+  }
+
+  private File mark(String what, int version) {
+    return new File(folder, what + "." + version);
+  }
+
+  private void setMark(String what) throws IOException {
+    for (int older = 1; older < VERSION; older++) {
+      mark(what, older).delete();
+    }
+    Files.write(mark(what, VERSION).toPath(), new byte[0]);
+  }
+}

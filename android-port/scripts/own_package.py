@@ -57,7 +57,7 @@ class Maker:
 
     def make(self, shared, icon, target, *options):
         """The name of the signature that belongs to it."""
-        result = run('java', '-cp', self.classes, 'nl.sasrt.MakeOwnPackage', shared, icon, target, *options)
+        result = run('java', '-cp', self.classes, 'nl.sasrt.install.MakeOwnPackage', shared, icon, target, *options)
         if result.returncode:
             sys.exit(f'the app with an icon: {result.stdout}{result.stderr}')
         return result.stdout.strip()
