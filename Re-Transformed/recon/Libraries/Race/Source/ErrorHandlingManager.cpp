@@ -4,6 +4,7 @@
 #include "Libraries/Race/Source/RacingGame/RaceHandler.h"
 #include "SeCore/Common/SeRTTI.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SceneManager.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "SlInput/Common/SlGamepad.h"
 #include "SlInput/Common/SlGamepadTouchTilt_Platform.h"
 #include "SlInput/Common/SlInput.h"
@@ -246,7 +247,8 @@ void PopUpManager::TouchMenu_Progress()
 	if (m_current.m_displayed != 0)
 	{
 		m_pGamepad = g_pTouchScreenDevice;
-		if (m_touchedAgain != 0)
+		// in the mobile version the first tap on a button already presses it; the Windows version wants a second one
+		if (m_touchedAgain != 0 || TouchMode::IsMobile())
 		{
 			m_touchedAgain = 0;
 			const unsigned int button = static_cast<unsigned int>(m_highlighted);

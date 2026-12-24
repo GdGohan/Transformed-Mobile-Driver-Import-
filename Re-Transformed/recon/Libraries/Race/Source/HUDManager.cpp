@@ -38,6 +38,7 @@
 #include "SeCore/Common/SeCreateNode.h"
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "MsgID.h"
+#include "MobilePauseMenu.h"
 #include "VehicleAudioTweaks.h"
 #include <new>
 #include "GenHashTable_TextHashes.h"
@@ -422,6 +423,7 @@ namespace HUD
 		CreateViewportOverlayInstance();
 		m_overlayScene = new HUD::HUDOverlayScene();
 		HUD::HUDOverlayScene::Create();
+		MobilePauseMenu::Prepare();  // not in the original
 	}
 
 	// On the render thread: the instances and the overlay scene go.

@@ -209,6 +209,10 @@ int cTouchMenuHelper::UpdateArea(TouchArea* area, unsigned int touch, float x, f
 {
 	int told = 0;
 	int inside = 0;
+	// where the finger is, for the ring that shows it. (In the original its scene was fitted to the screen as the area's
+	// scene, and it got the point after the area's transform.)
+	const float touchX = x;
+	const float touchY = y;
 	if ((area->m_flags & TouchArea::kFlag_OwnEdges) == 0)
 	{
 		const unsigned int objectHash = area->m_rect.m_objectHash;
@@ -259,8 +263,8 @@ int cTouchMenuHelper::UpdateArea(TouchArea* area, unsigned int touch, float x, f
 			{
 				float corners[8];
 				feedback->GetCornerVerts(corners);
-				state->m_x = x;
-				state->m_y = y;
+				state->m_x = touchX;
+				state->m_y = touchY;
 			}
 			feedback->SetOverrideType(static_cast<OverrideType>(feedback->GetOverrideType() | OverrideType_Position));
 		}
@@ -347,10 +351,10 @@ int cTouchMenuHelper::UpdateArea(TouchArea* area, unsigned int touch, float x, f
 			CurrentKeyFrameState* const flareState = flare->GetKeyFrameState();
 			if (feedbackState != 0 && flareState != 0)
 			{
-				feedbackState->m_x = x;
-				feedbackState->m_y = y;
-				flareState->m_y = y;
-				flareState->m_x = x;
+				feedbackState->m_x = touchX;
+				feedbackState->m_y = touchY;
+				flareState->m_y = touchY;
+				flareState->m_x = touchX;
 			}
 			feedback->SetOverrideType(static_cast<OverrideType>(feedback->GetOverrideType() | OverrideType_Position));
 			flare->SetOverrideType(static_cast<OverrideType>(flare->GetOverrideType() | OverrideType_Position));

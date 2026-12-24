@@ -1,5 +1,6 @@
 #include "WTEventInfo.h"
 #include "GamePause.h"
+#include "MobilePauseMenu.h"
 #include "Libraries/Race/Source/RacingGame/CameraManager.h"
 #include "ToolSceneManager.h"
 #include "PauseHandler.h"
@@ -586,7 +587,7 @@ bool PauseHandler::IsPaused()
 	{
 		return false;
 	}
-	return m_pActiveMenu != 0 || g_AudioDebugMenu.m_request == AudioDebugMenu::kRequest_Open;
+	return m_pActiveMenu != 0 || MobilePauseMenu::IsOpen() || g_AudioDebugMenu.m_request == AudioDebugMenu::kRequest_Open;
 }
 
 void PauseHandler::AudioStartPause()
@@ -651,7 +652,8 @@ void PauseHandler::ChangeRumbleValue(void* value)
 	}
 }
 
-// INVERT_STUNTS (shown the other way round)
+// INVERT_STUNTS. (In the original this row said ON for stunts that are not inverted, the opposite of the mobile version, whose
+// meaning both menus have here.)
 void PauseHandler::ChangeStuntInverse(void* value)
 {
 	const bool on = *static_cast<int*>(value) != 0;
@@ -659,7 +661,7 @@ void PauseHandler::ChangeStuntInverse(void* value)
 	::User* const user = car != 0 ? car->m_pUser : 0;
 	if (user != 0)
 	{
-		user->m_controlOptions.m_invertStunts = !on;
+		user->m_controlOptions.m_invertStunts = on;
 	}
 }
 
@@ -1164,7 +1166,7 @@ void PauseHandler::StartTheClock()
 // the "little pause" (a pop-up over the race): stats, physics, the clock and rumble stop
 void PauseHandler::StartLittlePause(unsigned int withAudio)
 {
-	if (!(m_forced != 0 || (m_pActiveMenu == 0 && g_AudioDebugMenu.m_request != AudioDebugMenu::kRequest_Open)))
+	if (IsPaused())
 	{
 		return;
 	}
@@ -1195,7 +1197,7 @@ void PauseHandler::StartLittlePause(unsigned int withAudio)
 
 void PauseHandler::EndLittlePause(unsigned int withAudio)
 {
-	if (!(m_forced != 0 || (m_pActiveMenu == 0 && g_AudioDebugMenu.m_request != AudioDebugMenu::kRequest_Open)))
+	if (IsPaused())
 	{
 		return;
 	}
@@ -1230,6 +1232,7 @@ void PauseHandler::StartPausePlatformCallback(int racer, unsigned int controller
 void PauseHandler::EndPauseImmediately(unsigned int showHud, unsigned int restart)
 {
 	PauseHandler_PauseTestEnded();  // not in the original: a test run's pause key (SART_PAUSETEST)
+	MobilePauseMenu::Close();  // not in the original
 	PauseMenu* const menu = m_pActiveMenu;
 	if (menu != 0)
 	{
@@ -1513,7 +1516,8 @@ void PauseHandler::OnControllerOptionExit(PauseMenu* menu, unsigned int stage)
 		Racer* const car = RaceHandler::GetCar(m_racer);
 		if (car != 0 && car->m_pUser != 0 && g_ASNProfile != 0)
 		{
-			g_ASNProfile->m_invertFlight = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_FLIGHT)->m_value != 0;
+			// (its row says ON for 0; the original kept the opposite of what it showed)
+			g_ASNProfile->m_invertFlight = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_FLIGHT)->m_value == 0;
 			g_ASNProfile->m_invertStunts = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_STUNTS)->m_value != 0;
 			g_ASNProfile->m_userFlags = menu->GetOptionFromHash(HASH_RUMBLE)->m_value != 0;
 			g_ASNProfile->m_flightAssist = menu->GetOptionFromHash(HASH_FLIGHT_ASSIST)->m_value != 0;
@@ -1700,7 +1704,12 @@ void PauseHandler::StartPause(int racerIndex, unsigned int takeFocus, unsigned i
 	bar->m_pGamepad = static_cast<SlGamepad*>(g_InputDevicesByPad[pad]);
 	bar->m_gamepadIndex = 0;
 	m_racer = racerIndex;
-	if (openMenu == 1 && m_pActiveMenu == 0)
+	const bool mobileMenu = MobilePauseMenu::IsWanted(racerIndex);  // not in the original: the mobile version's menu for touch
+	if (mobileMenu)
+	{
+		MobilePauseMenu::Open(this);
+	}
+	else if (openMenu == 1 && m_pActiveMenu == 0)
 	{
 		const int mode = GetGameMode();
 		PauseMenu* menu;
@@ -1723,7 +1732,7 @@ void PauseHandler::StartPause(int racerIndex, unsigned int takeFocus, unsigned i
 	{
 		GameState_ManageRaceEnd::Hide(RaceHandler::GetCar(racerIndex)->m_view);
 	}
-	if (GameManager::ms_pSE_RTTI_SINGLETON->m_noControllerScreen == 0)
+	if (GameManager::ms_pSE_RTTI_SINGLETON->m_noControllerScreen == 0 && !mobileMenu)
 	{
 		const unsigned int member = PartyManager::GetPadIndexByCount(racerIndex);
 		if (PartyManager::HasMemberPadTypeChanged(member) != 0)
@@ -1757,21 +1766,10 @@ void PauseHandler::StartPause(int racerIndex, unsigned int takeFocus, unsigned i
 	}
 	SecondaryScreenManager::ms_pSE_RTTI_SINGLETON->SetPaused(1);
 	SecondaryScreenManager::ms_pSE_RTTI_SINGLETON->SetCloneRenderList(1, renderList);
-	m_allowed = ToolSceneManager()->CreateScene(Hash("GRADS"), true, renderList) != 0;
-	if (m_allowed != 0)
+	if (!mobileMenu)
 	{
-		ToolSceneManager()->PlayObjectAnimByHash(Hash("GRADS\\MAINGROUP"), Hash("OFF"), Hash("ON"), PLAYBACK_LINEAR, true);
+		StartPauseScreens(renderList);
 	}
-	const unsigned int headerList = GetPauseRenderList();
-	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pHeader->SetDetails(Hash("HEADER"), Hash("GAME_PAUSED"), 0, 1, headerList);
-	if (PartyManager::IsInitialised() != 0)
-	{
-		const char* const name = PartyManager::GetMemberName(PartyManager::GetPadIndexByCount(racerIndex));
-		strcpy_s(m_pSubTitle->m_pBuffer, 64, name);
-	}
-	ToolSceneManager()->ShowObject(Hash("HEADER\\SUB_TITLE_TEXT"), true);
-	ToolSceneManager()->ChangeTextObjectString(Hash("HEADER\\SUB_TITLE_TEXT"), m_pSubTitle);
-	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pHeader->TriggerOn();
 	m_fadeSoundPlayed = 0;
 	m_fadeDelay = 0.15f;
 	m_fadeLength = 0.15f;
@@ -1791,6 +1789,26 @@ void PauseHandler::StartPause(int racerIndex, unsigned int takeFocus, unsigned i
 			racer->ClearRecordedInputs();
 		}
 	}
+}
+
+// the pause's backdrop and its header, with the racer's name
+void PauseHandler::StartPauseScreens(unsigned int renderList)
+{
+	m_allowed = ToolSceneManager()->CreateScene(Hash("GRADS"), true, renderList) != 0;
+	if (m_allowed != 0)
+	{
+		ToolSceneManager()->PlayObjectAnimByHash(Hash("GRADS\\MAINGROUP"), Hash("OFF"), Hash("ON"), PLAYBACK_LINEAR, true);
+	}
+	const unsigned int headerList = GetPauseRenderList();
+	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pHeader->SetDetails(Hash("HEADER"), Hash("GAME_PAUSED"), 0, 1, headerList);
+	if (PartyManager::IsInitialised() != 0)
+	{
+		const char* const name = PartyManager::GetMemberName(PartyManager::GetPadIndexByCount(m_racer));
+		strcpy_s(m_pSubTitle->m_pBuffer, 64, name);
+	}
+	ToolSceneManager()->ShowObject(Hash("HEADER\\SUB_TITLE_TEXT"), true);
+	ToolSceneManager()->ChangeTextObjectString(Hash("HEADER\\SUB_TITLE_TEXT"), m_pSubTitle);
+	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pHeader->TriggerOn();
 }
 
 // the start button pressed again by the racer who paused ends the pause
@@ -2022,7 +2040,7 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 	}
 	UserControlOptions& options = user->m_controlOptions;
 	menu->ChangeOptionValue(HASH_OPTIONS_INVERT_FLIGHT, options.m_invertFlight == 0);
-	menu->ChangeOptionValue(HASH_OPTIONS_INVERT_STUNTS, options.m_invertStunts == 0);
+	menu->ChangeOptionValue(HASH_OPTIONS_INVERT_STUNTS, options.m_invertStunts != 0);
 	menu->ChangeOptionValue(HASH_RUMBLE, options.m_rumble);
 	menu->ChangeOptionValue(HASH_FLIGHT_ASSIST, options.m_flightAssist);
 	menu->ChangeOptionValue(HASH_OPTIONS_CONTROLLERTYPE, (options.m_advanced & 0xFFFF) | 2 << 16);
@@ -2736,6 +2754,17 @@ void PauseHandler::Update()
 			}
 		}
 	}
+	if (MobilePauseMenu::IsOpen())  // not in the original
+	{
+		if (m_racer == -1 || (Network_IsNetworkGame() && RaceHandler::m_iNumActiveRacers == RaceHandler::m_iNumFinishers))
+		{
+			EndPauseImmediately(1, 1);
+			return;
+		}
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->UpdateControllers(1, true);
+		MobilePauseMenu::Update();
+		return;
+	}
 	if (m_forced == 0 && m_pActiveMenu == 0 && g_AudioDebugMenu.m_request != AudioDebugMenu::kRequest_Open)
 	{
 		const int racer = GetPausingRacer();
@@ -2752,6 +2781,10 @@ void PauseHandler::Update()
 			return;
 		}
 		StartPause(racer, 1, 0);
+		if (MobilePauseMenu::IsOpen())
+		{
+			return;
+		}
 		const int mode = GetGameMode();
 		PauseMenu* menu;
 		if (mode == eGameMode_PartyPlay)

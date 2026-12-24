@@ -49,6 +49,7 @@ public:
 	void OnControllerOptionExit(PauseMenu*, unsigned int);  // 0x00726160
 	int GetPausingRacer();  // 0x00726890
 	void StartPause(int, unsigned int, unsigned int);  // 0x00726910
+	void StartPauseScreens(unsigned int renderList);  // (a part of StartPause)
 	void HandlePause();  // 0x00726CD0
 	void ChangeTiltValue(void*);  // 0x00726DC0
 	void ChangeMicrophoneEnabled(void*);  // 0x00727050

@@ -137,7 +137,7 @@ void cOptionsController::SetupMenu()
 		static_cast<int>(m_numRows), m_uiSelectedPos,
 		0, Hash("IN_GAME_CONTROLS"), 3, m_controlType,
 		0, Hash("OPTIONS_INVERT_FLIGHT"), 1, m_invertFlight == 0,
-		0, Hash("OPTIONS_INVERT_STUNTS"), 1, m_invertStunts == 0,
+		0, Hash("OPTIONS_INVERT_STUNTS"), 1, m_invertStunts != 0,  // (== 0 in the original: see PauseHandler::ChangeStuntInverse)
 		0, Hash("OPTIONS_FLIGHT_ASSIST"), 1, static_cast<int>(m_flightAssist),
 		0, Hash("OPTIONS_VIBRATION"), 1, static_cast<int>(m_vibration),
 		0, Hash("OPTIONS_CONTROLLERTYPE"), 3, static_cast<int>(m_advanced),
@@ -602,8 +602,9 @@ void cOptionsController::TouchMenu_ValueChanged(unsigned int row, unsigned int v
 			ShowControlRows(static_cast<int>(value));
 			break;
 		case kRow_InvertFlight:
-			changed = m_invertFlight != (value != 0);
-			m_invertFlight = value != 0;
+			// (its row says ON for 0; the original kept the opposite of what was touched)
+			changed = m_invertFlight != (value == 0);
+			m_invertFlight = value == 0;
 			break;
 		case kRow_InvertStunts:
 			changed = m_invertStunts != (value != 0);

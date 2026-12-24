@@ -108,6 +108,12 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GamePause.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GameDataLoader.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -2227,6 +2233,12 @@
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GamePause.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.h">
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameState_Idle.h">

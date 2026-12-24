@@ -110,6 +110,8 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\RacingGame\Race_GameTypeBase.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cFrontEndScene.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GamePause.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GameDataLoader.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\AnimSequenceManager.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\RacingGame\DynamicObject_ChevronControl.cpp" />
@@ -819,6 +821,8 @@
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameModeInformation.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameMusicCB.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GamePause.h" />
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.h" />
+    <ClInclude Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameState_Idle.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameState_LoadGameData.h" />
     <ClInclude Include="$(SartRecon)Libraries\Race\Source\GameState_PostResults.h" />
