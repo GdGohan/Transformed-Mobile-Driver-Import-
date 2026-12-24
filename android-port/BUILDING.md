@@ -18,7 +18,7 @@ python build.py --ipa "C:\path\to\game.ipa" --pc "C:\Program Files (x86)\Steam\s
 
 The two places are remembered in `paths.json`; after that `python build.py` is enough. It takes about eight minutes.
 `python build.py check` only looks whether everything is there, and `python build.py install` also puts the app on the connected device.
-DXVK's source is downloaded the first time.
+DXVK's source is downloaded the first time, and gets the changes in `patches\dxvk.patch`. After changing it yourself, `python scripts\dxvk_patch.py` writes them there.
 
 To build only what you changed, in this order:
 

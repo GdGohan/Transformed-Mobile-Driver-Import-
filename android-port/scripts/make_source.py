@@ -17,6 +17,7 @@ import sys
 import tempfile
 import zipfile
 
+import dxvk_patch
 import paths
 from common import BUILD, PORT, RE_TRANSFORMED
 
@@ -28,7 +29,6 @@ NOT_COPIED = shutil.ignore_patterns('*.jks', '__pycache__', '*.o')
 TEXT_FILES = {'.py', '.sh', '.md', '.cpp', '.h', '.inl', '.c', '.java', '.xml', '.patch', '.txt', '.commit', '.json', '.0bsd',
               '.in', '.clang-format', '.gitignore', ''}
 GIT_IGNORE = '/build/\n/third_party/\n/paths.json\n__pycache__/\n*.jks\n*.ipa\n*.apk\n'
-AS_THEY_ARE = ('-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'user.name=x', '-c', 'user.email=x')
 
 
 def git(*arguments, folder, index=None):
@@ -55,22 +55,6 @@ def patch_of_re_transformed(temporary):
     patch = git('diff', '--cached', '--no-color', '--no-ext-diff', base, folder=RE_TRANSFORMED, index=index)
     (OUT / 'patches/re-transformed.patch').write_bytes(patch)
     (OUT / 'patches/re-transformed.commit').write_text(base + '\n', newline='\n')
-
-
-def patch_of_dxvk(temporary):
-    """The changes to DXVK, held against a fresh copy."""
-    ours = PORT / 'third_party/dxvk'
-    original = temporary / 'dxvk'
-    original.mkdir()
-    subprocess.run([sys.executable, PORT / 'scripts/fetch_dxvk.py', str(original)], check=True, stdin=subprocess.DEVNULL,
-                   stdout=subprocess.DEVNULL)
-    git(*AS_THEY_ARE, 'init', '-q', folder=original)
-    git(*AS_THEY_ARE, 'add', '-A', '-f', folder=original)
-    git(*AS_THEY_ARE, 'commit', '-q', '-m', 'x', folder=original)
-    compare = (f'--git-dir={original / ".git"}', f'--work-tree={ours}', *AS_THEY_ARE)
-    git(*compare, 'add', '-A', '-f', folder=ours)
-    patch = git(*compare, 'diff', '--cached', '--no-color', '--no-ext-diff', 'HEAD', folder=ours)
-    (OUT / 'patches/dxvk.patch').write_bytes(patch)
 
 
 def private_words():
@@ -105,9 +89,9 @@ def main():
         shutil.rmtree(SHARE)
     (OUT / 'patches').mkdir(parents=True)
     copy_own_files()
+    (OUT / 'patches/dxvk.patch').write_bytes(dxvk_patch.changes())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         patch_of_re_transformed(pathlib.Path(temporary))
-        patch_of_dxvk(pathlib.Path(temporary))
 
     files = [path for path in SHARE.rglob('*') if path.is_file()]
     words = private_words()

@@ -17,7 +17,8 @@ import sys
 import typing
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'scripts'))
-from common import BUILD, PORT, RE_TRANSFORMED  # noqa: E402  (in scripts/)
+import dxvk_patch  # noqa: E402  (in scripts/)
+from common import BUILD, PORT, RE_TRANSFORMED  # noqa: E402
 
 OUT = BUILD / 'github'
 INDEX = OUT / 'publish_index'
@@ -125,6 +126,8 @@ def check():
 
 
 def main():
+    if dxvk_patch.PATCH.read_bytes() != dxvk_patch.changes():
+        sys.exit('DXVK was changed since: run scripts/dxvk_patch.py, and commit patches/dxvk.patch')
     commits = own_commits()
     if not OUT.exists():
         OUT.mkdir(parents=True)

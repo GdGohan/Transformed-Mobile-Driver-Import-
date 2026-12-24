@@ -22,6 +22,7 @@ from common import BUILD, NDK, PORT, RE_TRANSFORMED, SDK  # noqa: E402
 
 PATCHES = PORT / 'patches'
 DXVK = PORT / 'third_party/dxvk'
+AS_IT_IS = ('git', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'user.name=builder', '-c', 'user.email=builder')
 RE_TRANSFORMED_URL = 'https://github.com/Tyaap/Re-Transformed.git'
 
 
@@ -66,8 +67,11 @@ def fetch_re_transformed():
 
 def fetch_dxvk():
     script('DXVK fetched', 'fetch_dxvk.py')
-    step('DXVK prepared', 'git', 'init', '-q', folder=DXVK)  # a repository of its own, for git to find its files anywhere
-    step('DXVK changed for Android', 'git', '-c', 'core.autocrlf=false', 'apply', '--whitespace=nowarn', PATCHES / 'dxvk.patch',
+    # a history of its own, so that scripts/dxvk_patch.py can tell what the port changes
+    step('DXVK prepared', 'git', 'init', '-q', folder=DXVK)
+    step('DXVK put in it', *AS_IT_IS, 'add', '-A', '-f', folder=DXVK)
+    step('DXVK kept as fetched', *AS_IT_IS, 'commit', '-q', '-m', 'DXVK 3.2.1 with its submodules, as fetched', folder=DXVK)
+    step('DXVK changed for Android', *AS_IT_IS, 'apply', '--whitespace=nowarn', PATCHES / 'dxvk.patch',
          folder=DXVK)
 
 
