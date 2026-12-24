@@ -1,5 +1,0 @@
-# Decoder test on the phone, without any sound.  usage: sound_test.sh <name.pck> [id]
-export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")"; ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"; a() { "$ADB" -s SERIAL "$@" < /dev/null; }; G="/c/Program Files (x86)/Steam/steamapps/common/Sonic & All-Stars Racing Transformed/Data/sound"
-python -c "from build_guest import NDK; import subprocess,sys; sys.exit(subprocess.run([str(NDK/'bin/clang++.exe'),'--target=aarch64-linux-android30','-std=c++17','-O2','-Wall','-Wno-misleading-indentation','-static-libstdc++','test/sound_test.cpp','-o','build/sound_test']).returncode)" < /dev/null || exit 1
-D=/data/local/tmp/sasrt_test; a shell mkdir -p $D/sound; [ "$(a shell "stat -c %s $D/sound/$1 2>/dev/null")" = "$(stat -c %s "$G/$1")" ] || a push "$(cygpath -m "$G/$1")" $D/sound/ | tail -1
-a push build/sound_test build/books.bin $D/ | tail -1; a shell "cd $D && chmod 755 sound_test && ./sound_test books.bin sound/$1 $2"; [ -n "$2" ] && a pull $D/out.wav build/out.wav | tail -1

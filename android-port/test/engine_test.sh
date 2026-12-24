@@ -1,5 +1,0 @@
-# The sound engine by itself on the phone; the result goes to build/engine.wav, nothing is heard.  usage: engine_test.sh <orders...>
-export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")"; ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"; a() { "$ADB" -s ${ANDROID_SERIAL:-SERIAL} "$@" < /dev/null; }; G="/c/Program Files (x86)/Steam/steamapps/common/Sonic & All-Stars Racing Transformed/Data/sound"; D=/data/local/tmp/sasrt_test
-[ -n "$SKIP" ] || python -c "from build_guest import NDK; import subprocess,sys; sys.exit(subprocess.run([str(NDK/'bin/clang++.exe'),'--target=aarch64-linux-android30','-std=c++17','-O2','-g1','-Wall','-Wno-misleading-indentation','-static-libstdc++','test/engine_test.cpp','-o','build/engine_test']).returncode)" < /dev/null || exit 1
-for f in SoundBanks.pck StreamsEng.pck StreamsMulti.pck; do [ "$(a shell "stat -c %s $D/sound/$f 2>/dev/null")" = "$(stat -c %s "$G/$f")" ] || a push "$(cygpath -m "$G/$f")" $D/sound/ | tail -1; done
-a push build/engine_test build/books.bin $D/ | tail -1; a shell "cd $D && chmod 755 engine_test && ./engine_test books.bin sound out.wav $*"; a pull $D/out.wav build/engine.wav | tail -1

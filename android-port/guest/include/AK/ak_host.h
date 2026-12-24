@@ -1,4 +1,4 @@
-// The host's sound functions (host/sound.cpp), which the stand-in for Wwise is made of. The h_ in front says that the
+// The host's sound functions (host/sound/), which the stand-in for Wwise is made of. The h_ in front says that the
 // loader looks them up in the host. Part of ak_min.h.
 //
 // An id is a sum of a name (h_SndHash). A cookie is the game's own pointer, given back with whatever the engine tells;

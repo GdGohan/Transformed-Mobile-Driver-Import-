@@ -1,26 +1,350 @@
-// Runs the sound engine by a list of orders and writes what it would play; nothing is heard.  usage: engine_test <books.bin> <folder of the packages> <out.wav> <orders...>
-#include "../host/sound_engine.h"
-#include <stdio.h>
-#include <stdlib.h>
+// Runs the sound engine by a list of orders and writes what it would play; for sound_test.py. Nothing is heard.
+//
+// usage: engine_test <the game's program> <folder of the packages> <out.wav> <orders...>
+//
+// The orders, with names as the game has them, or #number:
+//   load <bank>|all          rtpc <name> <value>        state <group> <state>     switch <group> <value>
+//   post <event>             seek <event> <milliseconds>                          stop
+//   object <number>          the one that the following orders are about; at first 1
+//   at <x> <y> <z>           where the object is; the listener stays at 0 0 0
+//   send <bus> <level>       how much of the object goes to an auxiliary bus
+//   wait <milliseconds>      plays so long
+//   every                    plays each event for a moment, and tells of which nothing is heard
+//   cut                      stops each event before it could be heard, in each of the ways that the game can
+#include "../host/sound/engine.h"
+#include "sound_files.h"
+#include <algorithm>
 #include <chrono>
-using namespace sound;
-static Id Name(const char* s) { return *s == '#' ? (Id)strtoul(s + 1, nullptr, 10) : Hash(s); }
-int main(int n, char** a)
+#include <cmath>
+#include <cstring>
+#include <map>
+
+using sound::Id;
+
+namespace
 {
-	auto* e = new Engine; std::vector<uint8_t> raw; { FILE* f = fopen(a[1], "rb"); fseek(f, 0, SEEK_END); raw.resize(ftell(f)); rewind(f); fread(raw.data(), 1, raw.size(), f); fclose(f); } e->lib.books.m_at.resize(599); memcpy(e->lib.books.m_at.data(), raw.data(), 2396); e->lib.books.m_data = raw.data() + 2396;
-	auto t0 = std::chrono::steady_clock::now(); for (const char* p : { "StreamsEng.pck", "StreamsMulti.pck", "SoundBanks.pck" }) printf("%s %d\n", p, e->lib.Package(std::string(a[2]) + "/" + p)); e->lib.Link(); e->Language("English(US)");
-	printf("%zu nodes %zu events %zu buses %zu banks %zu media %zu streams %zu dialogues, %d not understood, language %u, threshold %g, %.0f ms\n", e->lib.nodes.size(), e->lib.events.size(), e->lib.buses.size(), e->lib.banks.size(), e->lib.media.size(), e->lib.streams.size(), e->lib.dialogues.size(), e->lib.bad, e->m_language, e->lib.threshold, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() * 1000); for (Id i : e->lib.unknown) printf("  not understood: %u\n", i);
-	std::vector<int16_t> all; double spent = 0; int blocks = 0; auto render = [&](int ms) { double sum = 0; int peak = 0; const int from = (int)all.size(); for (int64_t end = e->m_now + Frames(ms); e->m_now < end;) { float out[2 * kFrames]; auto t = std::chrono::steady_clock::now(); e->Commit(); e->Render(out); e->Tick(); spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); ++blocks; for (float v : out) { const int s = (int)(v * 32767); all.push_back((int16_t)s); sum += v * v; peak = std::max(peak, abs(s)); } } Told t; int told[2] = { }; while (e->Take(t)) ++told[t.type != 1]; printf("  at %.1f s: level %.1f dB, highest %.1f dB, %zu voices, %d ends and %d beats told, %u missing\n", e->m_now / 48000.0, 10 * log10(sum / std::max<size_t>(1, all.size() - from) + 1e-12), 20 * log10(peak / 32767.0 + 1e-6), e->Voices(), told[0], told[1], e->m_missing); };
-	Id object = 1; e->Know(1, true); std::vector<Id> last{ 0 };
-	for (int i = 4; i < n; ++i)
+	const uint32_t kAllCallbacks = sound::Callback::kAllMusic | sound::Callback::kEndOfEvent;
+	const Id kObjectForAll = 5; // on which every and cut post
+
+	class EngineTest
 	{
-		std::string o = a[i]; auto arg = [&] { return i + 1 < n ? a[++i] : ""; }; if (o == "load") { const char* b = arg(); if (!strcmp(b, "all")) { int k = 0; for (auto& x : e->lib.banks) k += e->Load(x.first, true); printf("%d banks\n", k); } else printf("bank %s: %d\n", b, e->Load(Name(b), true)); }
-		else if (o == "post") { const char* v = arg(); last.push_back(e->Post(Name(v), object, 0xff01, 7)); printf("post %s: %u\n", v, last.back()); } else if (o == "object") { object = (Id)atoi(arg()); e->Know(object, true); }
-		else if (o == "rtpc") { const Id r = Name(arg()); const float v = (float)atof(arg()); e->SetRtpc(r, kAll, v, false); } else if (o == "state") { const Id g = Name(arg()), v = Name(arg()); e->SetState(g, v); } else if (o == "switch") { const Id g = Name(arg()), v = Name(arg()); e->SetSwitch(g, v, object); }
-		else if (o == "at") { Vec p; p.x = (float)atof(arg()); p.y = (float)atof(arg()); p.z = (float)atof(arg()); const Id k = object; e->Do([=] { e->Of(k)->at = p; }); } else if (o == "send") { const Id b = Name(arg()); const float v = (float)atof(arg()); const Id k = object; e->Do([=] { e->Of(k)->sends = { { b, v } }; }); } else if (o == "stop") e->StopObject(object); else if (o == "wait") render(atoi(arg())); else if (o == "seek") { const Id x = Name(arg()); e->Seek(x, object, atoi(arg()), -1); }
-		// every event, stopped before it was ever heard, in each of the ways the game can
-		else if (o == "cut") { float out[2 * kFrames]; int k = 0; for (int way = 0; way < 3; ++way) for (auto& x : e->lib.events) { e->Know(5, true); const Id p = e->Post(x.first, 5, 1, 0); if (!p) continue; ++k; if (way == 0) e->StopObject(5); if (way == 1) e->StopPlay(p, 100); if (way == 2) { e->Post(x.first, 5, 1, 0); e->Commit(); e->Render(out); e->Tick(); e->StopObject(kAll, 50); e->StopObject(5); } e->Know(5, false); e->Commit(); for (int j = 0; j < 3; ++j) { e->Render(out); e->Tick(); } Told q; while (e->Take(q)) {} } printf("cut: %d posts, %zu voices left\n", k, e->Voices()); }
-		else if (o == "every") { int good = 0, none = 0, silent = 0; for (auto& x : e->lib.events) { bool plays = false; for (Id c : x.second.actions) plays |= e->lib.actions[c].kind >> 8 == 4; if (!plays) continue; e->Know(5, true); const unsigned s = e->m_started; if (!e->Post(x.first, 5, 1, 0)) { ++none; continue; } float out[2 * kFrames]; float top = 0; for (int k = 0; k < 150; ++k) { e->Commit(); e->Render(out); e->Tick(); for (float v : out) top = std::max(top, fabsf(v)); } if (e->m_started == s || top == 0) { ++silent; printf("  event %u: %s", x.first, e->m_started == s ? "starts nothing" : "not heard"); for (Id c : x.second.actions) if (e->lib.actions[c].kind >> 8 == 4) { Node* k = e->lib.Of(e->lib.actions[c].target); printf(" [type %d", k ? k->type : -1); for (int g = 0; k && k->type != 2 && g < 5; ++g) { if (k->type == 6 || k->type == 12) printf(" group %u state %d default %u choices %zu", k->group, k->byState, k->standard, k->choices.size()); k = k->children.empty() ? nullptr : e->lib.Of(k->children[0]); if (k) printf(" > %d", k->type); } if (k && k->type == 2) printf(" source %x %u", k->source.plugin, k->source.id); printf("]"); } printf("\n"); } else ++good; e->StopObject(5); for (int k = 0; k < 4; ++k) { e->Commit(); e->Render(out); e->Tick(); } } printf("every event: %d heard, %d silent, %d refused; %zu voices left, %u missing\n", good, silent, none, e->Voices(), e->m_missing); }
+	public:
+		EngineTest(const char* program, const std::string& folder)
+		{
+			sound::Library& library = m_engine.GetLibrary();
+			UseCodebooksOf(program, library);
+			const auto begin = Clock::now();
+			for (const char* package : {"StreamsEng.pck", "StreamsMulti.pck", "SoundBanks.pck"})
+			{
+				printf("%s %d\n", package, library.AddPackage(folder + "/" + package));
+			}
+			library.Link();
+			m_engine.SetLanguage("English(US)");
+			printf("%zu nodes %zu events %zu buses %zu banks %zu media %zu streams %zu dialogues, %d not understood, "
+				   "language %u, threshold %g, %.0f ms\n",
+				library.nodes.size(), library.events.size(), library.buses.size(), library.banks.size(),
+				library.bankMedia.size(), library.packageMedia.size(), library.dialogues.size(), library.misreadObjects,
+				m_engine.Language(), library.threshold, MillisecondsSince(begin));
+			for (Id id : library.firstMisread)
+			{
+				printf("  not understood: %u\n", id);
+			}
+			m_engine.RegisterObject(m_object);
+		}
+
+		void Run(char** orders, char** end)
+		{
+			const std::map<std::string, void (EngineTest::*)()> kOrders = {
+				{"load", &EngineTest::Load},
+				{"rtpc", &EngineTest::SetRtpc},
+				{"state", &EngineTest::SetState},
+				{"switch", &EngineTest::SetSwitch},
+				{"post", &EngineTest::Post},
+				{"seek", &EngineTest::Seek},
+				{"stop", &EngineTest::Stop},
+				{"object", &EngineTest::TakeObject},
+				{"at", &EngineTest::SetPosition},
+				{"send", &EngineTest::Send},
+				{"wait", &EngineTest::Wait},
+				{"every", &EngineTest::PlayEveryEvent},
+				{"cut", &EngineTest::CutEveryEvent},
+			};
+			m_next = orders;
+			m_end = end;
+			while (m_next < m_end)
+			{
+				const char* const name = Word();
+				const auto order = kOrders.find(name);
+				if (order == kOrders.end())
+				{
+					printf("no such order: %s\n", name);
+					exit(1);
+				}
+				(this->*order->second)();
+			}
+		}
+
+		void Finish(const char* path) const
+		{
+			printf("%d buffers, %.3f ms each (10.7 ms of sound), at most %u voices\n", m_buffers,
+				m_spent / std::max(1, m_buffers), m_engine.m_statistics.mostAtOnce);
+			WriteWave(path, m_samples, 2, sound::kSampleRate);
+		}
+
+	private:
+		using Clock = std::chrono::steady_clock;
+
+		static double MillisecondsSince(Clock::time_point begin)
+		{
+			return std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
+		}
+
+		// ---- the words of an order
+
+		const char* Word() { return m_next < m_end ? *m_next++ : ""; }
+
+		float Number() { return float(atof(Word())); }
+
+		static Id Named(const char* name)
+		{
+			return *name == '#' ? Id(strtoul(name + 1, nullptr, 10)) : sound::Hash(name);
+		}
+
+		Id Named() { return Named(Word()); }
+
+		// ---- the orders
+
+		void Load()
+		{
+			const char* const name = Word();
+			if (strcmp(name, "all"))
+			{
+				printf("bank %s: %d\n", name, m_engine.LoadBank(Named(name)));
+				return;
+			}
+			int count = 0;
+			for (const auto& bank : m_engine.GetLibrary().banks)
+			{
+				count += m_engine.LoadBank(bank.first);
+			}
+			printf("%d banks\n", count);
+		}
+
+		void SetRtpc()
+		{
+			const Id rtpc = Named();
+			m_engine.SetRtpc(rtpc, sound::kAllObjects, Number());
+		}
+
+		void SetState()
+		{
+			const Id group = Named();
+			m_engine.SetState(group, Named());
+		}
+
+		void SetSwitch()
+		{
+			const Id group = Named();
+			m_engine.SetSwitch(group, Named(), m_object);
+		}
+
+		void Post()
+		{
+			const char* const event = Word();
+			printf("post %s: %u\n", event, m_engine.Post(Named(event), m_object, kAllCallbacks, 7));
+		}
+
+		void Seek()
+		{
+			const Id event = Named();
+			m_engine.Seek(event, m_object, atoi(Word()), -1);
+		}
+
+		void Stop() { m_engine.StopObject(m_object); }
+
+		void TakeObject()
+		{
+			m_object = Id(atoi(Word()));
+			m_engine.RegisterObject(m_object);
+		}
+
+		void SetPosition()
+		{
+			sound::Vector position;
+			position.x = Number();
+			position.y = Number();
+			position.z = Number();
+			m_engine.SetPosition(m_object, position);
+		}
+
+		void Send()
+		{
+			const Id bus = Named();
+			m_engine.SetSends(m_object, {{bus, Number()}});
+		}
+
+		void Wait()
+		{
+			const int64_t end = m_engine.Now() + sound::ToFrames(atoi(Word()));
+			const size_t first = m_samples.size();
+			double sum = 0;
+			int peak = 0;
+			while (m_engine.Now() < end)
+			{
+				const auto begin = Clock::now();
+				MakeBuffer();
+				m_spent += MillisecondsSince(begin);
+				++m_buffers;
+				for (float sample : m_buffer)
+				{
+					const int whole = int(sample * 32767);
+					m_samples.push_back(int16_t(whole));
+					sum += sample * sample;
+					peak = std::max(peak, abs(whole));
+				}
+			}
+			int ends = 0, beats = 0;
+			sound::Callback callback;
+			while (m_engine.TakeCallback(callback))
+			{
+				++(callback.type == sound::Callback::kEndOfEvent ? ends : beats);
+			}
+			const double level = 10 * log10(sum / std::max<size_t>(1, m_samples.size() - first) + 1e-12);
+			printf("  at %.1f s: level %.1f dB, highest %.1f dB, %zu voices, %d ends and %d beats told, %u missing\n",
+				m_engine.Now() / double(sound::kSampleRate), level, 20 * log10(peak / 32767.0 + 1e-6),
+				m_engine.Voices(), ends, beats, m_engine.m_statistics.notFound);
+		}
+
+		void MakeBuffer()
+		{
+			m_engine.Commit();
+			m_engine.Render(m_buffer);
+		}
+
+		// ---- all events
+
+		bool Plays(const sound::Event& event)
+		{
+			const auto isPlay = [&](Id action)
+			{
+				return m_engine.GetLibrary().actions.at(action).type == sound::ActionType::kPlay;
+			};
+			return std::any_of(event.actions.begin(), event.actions.end(), isPlay);
+		}
+
+		void PlayEveryEvent()
+		{
+			const int kBuffersEach = 150; // 1.6 seconds
+			int heard = 0, silent = 0, refused = 0;
+			for (const auto& event : m_engine.GetLibrary().events)
+			{
+				if (!Plays(event.second))
+				{
+					continue;
+				}
+				m_engine.RegisterObject(kObjectForAll);
+				const unsigned startedBefore = m_engine.m_statistics.started;
+				if (!m_engine.Post(event.first, kObjectForAll, sound::Callback::kEndOfEvent, 0))
+				{
+					++refused;
+					continue;
+				}
+				float peak = 0;
+				for (int i = 0; i < kBuffersEach; ++i)
+				{
+					MakeBuffer();
+					for (float sample : m_buffer)
+					{
+						peak = std::max(peak, fabsf(sample));
+					}
+				}
+				const bool startsNothing = m_engine.m_statistics.started == startedBefore;
+				if (startsNothing || peak == 0)
+				{
+					++silent;
+					printf("  event %u: %s\n", event.first, startsNothing ? "starts nothing" : "not heard");
+				}
+				else
+				{
+					++heard;
+				}
+				m_engine.StopObject(kObjectForAll);
+				for (int i = 0; i < 4; ++i)
+				{
+					MakeBuffer();
+				}
+			}
+			printf("every event: %d heard, %d silent, %d refused; %zu voices left, %u missing\n", heard, silent,
+				refused, m_engine.Voices(), m_engine.m_statistics.notFound);
+		}
+
+		void CutEveryEvent()
+		{
+			int posts = 0;
+			for (int way = 0; way < 3; ++way)
+			{
+				for (const auto& event : m_engine.GetLibrary().events)
+				{
+					m_engine.RegisterObject(kObjectForAll);
+					const Id playing = m_engine.Post(event.first, kObjectForAll, sound::Callback::kEndOfEvent, 0);
+					if (!playing)
+					{
+						continue;
+					}
+					++posts;
+					Cut(way, event.first, playing);
+					m_engine.UnregisterObject(kObjectForAll);
+					m_engine.Commit();
+					for (int i = 0; i < 3; ++i)
+					{
+						m_engine.Render(m_buffer);
+					}
+					sound::Callback callback;
+					while (m_engine.TakeCallback(callback))
+					{
+					}
+				}
+			}
+			printf("cut: %d posts, %zu voices left\n", posts, m_engine.Voices());
+		}
+
+		void Cut(int way, Id event, Id playing)
+		{
+			switch (way)
+			{
+			case 0:
+				m_engine.StopObject(kObjectForAll);
+				break;
+			case 1:
+				m_engine.StopPlaying(playing, 100);
+				break;
+			case 2:
+				m_engine.Post(event, kObjectForAll, sound::Callback::kEndOfEvent, 0);
+				MakeBuffer();
+				m_engine.StopObject(sound::kAllObjects, 50);
+				m_engine.StopObject(kObjectForAll);
+				break;
+			}
+		}
+
+		sound::Engine m_engine;
+		Id m_object = 1;
+		char **m_next = nullptr, **m_end = nullptr; // the words that are left
+		float m_buffer[2 * sound::kBufferFrames];
+		std::vector<int16_t> m_samples; // everything of all waits
+		double m_spent = 0;             // on the buffers of the waits, in milliseconds
+		int m_buffers = 0;
+	};
+} // namespace
+
+int main(int count, char** arguments)
+{
+	if (count < 4)
+	{
+		printf("usage: engine_test <the game's program> <folder of the packages> <out.wav> <orders...>\n");
+		return 1;
 	}
-	printf("%d buffers, %.3f ms each (10.7 ms of sound), at most %u voices\n", blocks, spent * 1000 / std::max(1, blocks), e->m_loudest); FILE* f = fopen(a[3], "wb"); const uint32_t bytes = (uint32_t)all.size() * 2, h[11] = { 0x46464952, 36 + bytes, 0x45564157, 0x20746d66, 16, 1 | 2 << 16, 48000, 192000, 4 | 16 << 16, 0x61746164, bytes }; fwrite(h, 4, 11, f); fwrite(all.data(), 2, all.size(), f); fclose(f); fflush(stdout); _exit(0);
+	EngineTest test(arguments[1], arguments[2]);
+	test.Run(arguments + 4, arguments + count);
+	test.Finish(arguments[3]);
 }
