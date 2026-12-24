@@ -54,13 +54,15 @@ def build():
 def kept_ios_files():
     """The files that the app keeps of the iOS version, as Art.java names them."""
     folder = WORK / 'sip'
-    if not folder.exists():
-        source = (PORT / 'app/java/nl/sasrt/files/Art.java').read_text(encoding='utf-8')
-        names = re.findall(r'"(\w+/\w+)"', source[source.index('IOS = {'):].split('}', 1)[0])
+    source = (PORT / 'app/java/nl/sasrt/files/Art.java').read_text(encoding='utf-8')
+    names = re.findall(r'"(\w+/\w+)"', source[source.index('IOS = {'):].split('}', 1)[0])
+    missing = {name: folder / f'{name.split("/")[1]}.sip' for name in names}
+    missing = {name: path for name, path in missing.items() if not path.exists()}
+    if missing:
         pack = Pack('ios', 'common')
-        folder.mkdir(parents=True)
-        for name in names:
-            (folder / f'{name.split("/")[1]}.sip').write_bytes(pack.get(f'ui/felores/{name}.sta.sip'))
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, path in missing.items():
+            path.write_bytes(pack.get(f'ui/felores/{name}.sta.sip'))
     return folder
 
 

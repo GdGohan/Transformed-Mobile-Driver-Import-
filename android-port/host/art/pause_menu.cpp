@@ -3,7 +3,8 @@
 // It holds the scenes of two of the iOS version's files as the game's own chunks, which it then loads like any file of
 // its own: everything but the texts once, and the texts for each language. What is changed in them:
 //   - only the scenes that the pause menu uses are kept, with the pictures and letters they show;
-//   - the pictures are on one sheet of a kind the game knows, small ones twice as large;
+//   - the pictures are on one sheet of a kind the game knows, twice as large and with sharp edges: they were made for
+//     a screen half as high as today's;
 //   - the letters are the Windows version's larger ones, at the same size on the screen;
 //   - the button to go back has names of its own, as the Windows version has another one with the same names.
 #include "art.h"
@@ -23,7 +24,22 @@ namespace art
 		const Id kButtonBar = 0x64448f7d;                         // the scene of that button
 		const Id kMissingPicture = 0x10601bec;                    // named by an object, but in neither version
 		const Id kIcons[] = {0xd8da74fa, 0x71101cb2, 0x194eb136}; // which the game puts in the scenes itself
-		const int kSmallPicture = 100;                            // up to this size a picture is made twice as large
+
+		// Icons for the options in the main menu. An app from before those were there did not keep the file they are
+		// in: then another picture that it does have.
+		const char* const kMainMenuFile = "iosmainfe/iosmainfe_en";
+
+		struct MainMenuIcon
+		{
+			Id name;
+			Id standIn;
+			double size; // of the stand-in, as part of the icon
+		};
+
+		const MainMenuIcon kMainMenuIcons[] = {
+			{0x52c94121, 0x1fbea8d3, 1.6}, // the credits; a star
+			{0xf53ce159, 0x924e5f64, 0.6}, // the defaults; the same, larger
+		};
 
 		struct SourceFile
 		{
@@ -259,6 +275,46 @@ namespace art
 			return {"PTEX", data, RelocationsOf({8, sheetList})};
 		}
 
+		// On a tile as the icons are: above the middle, where the text is below it. size: the picture's, as part of the
+		// icon; what falls off it (of one with much air of its own) is left out.
+		Picture AsIcon(const Picture& picture, double size)
+		{
+			const double kMiddle = 0.375; // of the height
+			const int side = int(picture.width / size);
+			const int left = (side - picture.width) / 2, top = int(side * kMiddle) - picture.height / 2;
+			Picture result(side, side);
+			for (int y = std::max(0, -top); y < std::min(picture.height, side - top); ++y)
+			{
+				for (int x = std::max(0, -left); x < std::min(picture.width, side - left); ++x)
+				{
+					std::copy_n(picture.At(x, y), 4, result.At(left + x, top + y));
+				}
+			}
+			return result;
+		}
+
+		std::map<Id, Picture> MainMenuIcons(const std::string& ios, IosScene& scene)
+		{
+			std::map<Id, Picture> result;
+			if (IosScene::IsKept(ios, kMainMenuFile))
+			{
+				IosScene mainMenu(ios, kMainMenuFile);
+				for (const MainMenuIcon& icon : kMainMenuIcons)
+				{
+					result[icon.name] = mainMenu.PictureOf(icon.name);
+				}
+				return result;
+			}
+			for (const MainMenuIcon& icon : kMainMenuIcons)
+			{
+				if (scene.HasPicture(icon.standIn))
+				{
+					result[icon.name] = AsIcon(scene.PictureOf(icon.standIn), icon.size);
+				}
+			}
+			return result;
+		}
+
 		// ---- the objects
 
 		void CollectParts(const IosScene& scene, Id name, std::set<Id>& to)
@@ -386,22 +442,28 @@ namespace art
 			const Shown shown(scene, scenes);
 
 			std::map<Id, Picture> larger;
-			std::vector<NamedPicture> pictures;
+			const auto add = [&larger](Id name, const Picture& picture)
+			{
+				if (std::min(picture.width, picture.height) > 0)
+				{
+					larger[name] = WithNarrowEdges(TwiceAsLarge(picture));
+				}
+			};
 			for (Id name : shown.pictures)
 			{
-				const Picture& picture = scene.PictureOf(name);
-				if (std::min(picture.width, picture.height) <= 0)
+				add(name, scene.PictureOf(name));
+			}
+			if (file.scenes.count(kButtonBar)) // the options
+			{
+				for (const auto& icon : MainMenuIcons(ios, scene))
 				{
-					continue;
+					add(icon.first, icon.second);
 				}
-				if (std::max(picture.width, picture.height) <= kSmallPicture)
-				{
-					pictures.push_back({name, &(larger[name] = TwiceAsLarge(picture))});
-				}
-				else
-				{
-					pictures.push_back({name, &picture});
-				}
+			}
+			std::vector<NamedPicture> pictures;
+			for (const auto& picture : larger)
+			{
+				pictures.push_back({picture.first, &picture.second});
 			}
 			std::set<Id> pages;
 			for (Id font : shown.fonts)

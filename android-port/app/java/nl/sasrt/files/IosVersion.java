@@ -99,7 +99,7 @@ final class IosVersion {
   }
 
   /**
-   * Keeps the few files that the app uses, together some 20 MB, and the icons (Own). An older version may not have all
+   * Keeps the few files that the app uses, together some 30 MB, and the icons (Own). An older version may not have all
    * of them: see Art.lacksTouch.
    */
   static void keep(Map<String, SuppliedFile> files, Art art) throws IOException {

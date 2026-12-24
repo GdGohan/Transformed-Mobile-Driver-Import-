@@ -13,15 +13,15 @@ To play you need your own copy of both versions:
 | Your copy of | Used for |
 |---|---|
 | The PC version (Steam) | the tracks, cars, sound, movies and menus |
-| The iOS version (an `.ipa` file) | the touch buttons, race screen, track introduction and pause menu |
+| The iOS version (an `.ipa` file) | the touch buttons, race screen, track introduction, pause menu and options |
 
 ## What it does
 
 - **Full resolution at 60 fps.** The default level runs at the screen's own resolution with the PC version's graphics. See [Performance](#performance).
 - **The touch controls of the iOS version.** Automatic throttle, a steering wheel under the left thumb, one button for drifting and stunts, and an item button to tap or swipe. Steering by tilting the device works too.
-- **Or those of the Windows version.** One setting switches the buttons, the race screen and the pause menu together.
+- **Or those of the Windows version.** One setting switches the buttons, the race screen, the pause menu and the options together.
 - **Controllers.** Connect one at any moment and the game switches to it.
-- **Any screen shape.** The race screen hangs from the screen's real edges, from 4:3 tablets to ultrawide phones.
+- **Any screen shape.** The race screen hangs from the screen's real edges, from 4:3 tablets to ultrawide phones, and on a wide screen so do the menus.
 - **Four picture levels.** Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
 - **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.
 - **Quick start.** A setting that skips the logos and the movie, straight to the title screen.
@@ -52,7 +52,7 @@ What you chose is never changed, and may go afterwards.
 | Items | tap; swipe up or down to throw forwards or backwards | tap; steer up or down |
 | Pause | button top right, or Android's back | button, or Android's back |
 
-The pause menu of the mobile version has its own option pages: touch, tilt and controller, sound, and general settings.
+The pause menu and the main menu have the option pages of the mobile version: sound, tilting and touch, with settings for each way of steering.
 *Inverted flight* and *inverted stunts* mean the same in every menu; the Windows version's stunt setting said the opposite of what it did.
 
 ## Picture levels

@@ -18,7 +18,7 @@ public final class Art {
    * Goes up when an update of the app makes them in another way: they are then made anew, out of the files that are on
    * the phone.
    */
-  private static final int VERSION = 3;
+  private static final int VERSION = 4;
 
   /** What is kept of the iOS version. */
   static final String[] IOS = {"ioshud_elements/ioshud_elements_en", "iostrack_intro/iostrack_intro_en",
@@ -26,7 +26,7 @@ public final class Art {
       "iostrack_intro/iostrack_intro_sp", "pausemenu/pausemenu_en", "pausemenu/pausemenu_fr", "pausemenu/pausemenu_ge",
       "pausemenu/pausemenu_it", "pausemenu/pausemenu_sp", "ioscommonprojects/ioscommonprojects_en",
       "ioscommonprojects/ioscommonprojects_fr", "ioscommonprojects/ioscommonprojects_ge",
-      "ioscommonprojects/ioscommonprojects_it", "ioscommonprojects/ioscommonprojects_sp"};
+      "ioscommonprojects/ioscommonprojects_it", "ioscommonprojects/ioscommonprojects_sp", "iosmainfe/iosmainfe_en"};
 
   private static final String MENU_MADE = "menu_made";
   private static final String TOUCH_MADE = "touch_made";

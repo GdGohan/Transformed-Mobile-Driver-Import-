@@ -50,6 +50,7 @@ namespace art
 	Cut CutOf(const Sheet& sheet, const Corners& corners);
 	Picture Multiplied(const Sheet& sheet, const Cut& cut); // that part of the sheet, to calculate with
 	Picture TwiceAsLarge(const Picture& picture);
+	Picture WithNarrowEdges(const Picture& picture); // for one that was made larger: its edges look sharp again
 
 	void SavePng(const std::string& path, int width, int height, int channels, const Bytes& pixels);
 } // namespace art

@@ -94,9 +94,12 @@ Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoo
 ### Terug-knop van Android
 Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt binnen als eigen toets, niet als Escape van een toetsenbord.
 
-## Pauzemenu van iOS
-- `MobilePauseMenu.cpp` en `MobilePauseScenes.cpp`; de schermen, letters en teksten staan in `pause_ios.bin`, dat de app maakt (`host/art/pause_menu.cpp`). De echte objecten en bewegingen van iOS, 30 beeldjes per seconde, in vijf talen.
-- Pagina's: touch, kantelen, controller, geluid en algemeen, met de tegels eronder zoals op iOS. Een tegel van een manier van sturen schakelt meteen over.
+## Pauzemenu en opties van iOS
+- `MobilePauseMenu.cpp` (de ronde knoppen), `MobileOptions.cpp` (de opties) en `MobilePauseScenes.cpp`; de schermen, letters en teksten staan in `pause_ios.bin`, dat de app maakt (`host/art/pause_menu.cpp`). De echte objecten en bewegingen van iOS, 30 beeldjes per seconde, in vijf talen.
+- Pagina's: geluid, kantelen, touch en de instellingen van de gekozen manier van sturen, met de tegels eronder zoals op iOS. Een tegel van een manier van sturen schakelt meteen over.
+- **Opties in het hoofdmenu** (`cOptionsMobile.cpp`): dezelfde pagina's, met twee tegels erbij: makers en standaardinstellingen. In de Windows-stand en met een controller opent de lijst van de pc-versie.
+- **Scherpte.** De plaatjes van iOS zijn gemaakt voor 1136 x 640 en staan op een telefoon bijna twee keer zo groot; grotere bestaan er niet. Daarom gaan ze twee keer zo groot in het bestand en worden hun randen smaller gemaakt (`WithNarrowEdges`). De letters zijn die van de pc-versie.
+- De twee extra iconen staan in `iosmainfe_en`, dat de app pas sinds `Art.VERSION` 4 bewaart. Wie de .ipa eerder gaf, ziet een ster en een groter pijltje tot de .ipa opnieuw gegeven is.
 - Opnieuw starten kostte op iOS ringen; hier staat alleen het woord op de knop. In een Grand Prix ontbreekt die knop, zoals op iOS.
 - **Omgekeerd vliegen en omgekeerde stunts.** Vliegen betekent in beide versies hetzelfde. Bij stunts zei de Windows-versie AAN waar iOS NEE zegt voor dezelfde stunts. Nu geldt overal de betekenis van iOS, ook in de menu's van de Windows-versie.
 - **Bewaren.** Het origineel onthield de manier van sturen, de hulp bij het sturen en de hoogte van de knoppen alleen vanuit het hoofdmenu, en vergat er twee bij het laden. Nu ook vanuit het pauzemenu (`cASNProfile.cpp`).
@@ -111,7 +114,14 @@ Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt
 - De gewone Time Attack houdt het paneel van de pc: iOS heeft die stand niet (de groep `TIME_ATTACK` ontbreekt in het scherm). De tijdritten van de World Tour wel; dat paneel is overgezet.
 
 ### Elke schermvorm
-Onderdelen hangen aan de echte rand van het scherm, van 4:3 tot 21:9 en breder, ook bij de Windows-indeling (`SiffScreenFit.h`, `HudOverlay::EdgeShift`). Wat van buiten beeld komt, begint buiten het echte beeld; vlakken over het hele scherm en donkere hoeken in menu's lopen door tot de rand.
+Onderdelen hangen aan de echte rand van het scherm, van 4:3 tot 21:9 en breder, ook bij de Windows-indeling (`SiffScreenFit.h`, `HudOverlay::EdgeShift`). Vlakken over het hele scherm en donkere hoeken in menu's lopen door tot de rand.
+
+De menu's gaan via `ScreenEdges.cpp`, bij het laden van een bestand:
+- `kSides`: welk onderdeel hoe ver naar links of rechts gaat, in procenten van de zijrand. Wat in een groep zit gaat mee; staat het zelf ook in de tabel, dan telt dat op.
+- `kMovers`: wat van de ene plek naar de andere beweegt en op elke plek een ander deel van de weg moet.
+- Wat van buiten beeld komt, begint buiten het echte beeld. Dat gaat vanzelf: een beweging van minstens 30% van het scherm die buiten 16:9 eindigt.
+- Vensters in het midden, de uitslagenlijst en de helften van een gedeeld scherm blijven staan.
+- Alleen opzij: op een scherm dat hoger is dan 16:9 blijven de gewone menu's in het midden, op volle breedte.
 
 ## Snelheid (Motorola Edge 70 Pro, Mali-G720 MC8, 2772x1272)
 **60 beelden per seconde op volle resolutie zolang het toestel koel is.** Zonder limiet 65-71. Rond 40 graden behuizing houdt het toestel de videochip op 858 MHz (koel tot 1508): dan 40 tot 57. Aan die grens is niets veranderd.
@@ -202,5 +212,6 @@ Hersteld: startte een geluid dat niets te spelen had, en werd datzelfde object b
 **In de emulator** (Android 16, x86_64 met ARM64-vertaling, RTX 4060): eerste start met zip + .ipa, map + .ipa en .7z + .ipa in een map, bestanden daarna gelijk aan de pc-versie; verkeerd bestand, .ipa in het pc-vak, archief met verkeerd .exe; update met goed en fout controlegetal en met een verkeerde sleutel; zonder internet; alle filmpjes; menu's, World Tour, Grand Prix, losse race, gedeeld scherm met twee en vier spelers; touch, kantelen en pauzemenu; save inladen, terugzetten en exporteren.
 Na het opruimen van de code (24 december 2026) opnieuw, zelfde emulator: van gedeelde naar eigen app met zip + .ipa, daarna de map erbij; apparaattest; bijwerken van 1.0 naar 1.1; race op 20:9, 16:9 en 4:3; Time Attack; pauzemenu met alle pagina's; kantelen; Windows-stand; intro. Alle tests in `test` slagen.
 Het vervangen (24 december 2026), zelfde emulator: eerste start met zip + .ipa (133 seconden tot de nieuwe app er staat); schakelaar geweigerd, terugknop, app afgesloten en installeren door Android geweigerd: steeds terug op het installatiescherm; bijwerken van 1.0 naar 1.1 met behoud van icoon en bestanden; iOS-versie 1.1 met race, pauzemenu en opties; .ipa als .zip, in een zip en uitgepakt; nagemaakte .ipa's met een onbekend icoon, ontbrekende bestanden en onleesbare knoppen.
+De menu's aan de rand en de iOS-opties (24 december 2026), zelfde emulator op 20:9: titelscherm, hoofdmenu, carrière, World Tour, Grand Prix, Time Attack en losse race met alle keuzeschermen, licentie, eigen spel, gokmachine, introductie, pauze, uitslag en einde van een race en een World Tour-onderdeel; de opties met alle tegels, vanuit het hoofdmenu en de pauze; Windows-stand; hoofdmenu en opties ook op 4:3 en 16:9. Niet gezien, alleen in de tabel gezet: online lobby, het einde van een tijdrit.
 **Op een echte telefoon** (Motorola Edge 70 Pro): alle twintig banen, snelheid, warmte en stroom.
 **Niet**: de opgeruimde versie op een echte telefoon, Android 11 en 12, een echte tablet, een andere videochip dan Mali op een echt apparaat, een .rar van het spel zelf (wel voorbeelden), en een update vanaf GitHub zelf.

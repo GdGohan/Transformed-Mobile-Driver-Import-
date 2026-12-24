@@ -3,6 +3,7 @@
 #include "scene.h"
 #include <algorithm>
 #include <cmath>
+#include <unistd.h>
 
 namespace art
 {
@@ -51,6 +52,11 @@ namespace art
 			return streams;
 		}
 	} // namespace
+
+	bool IosScene::IsKept(const std::string& folder, const std::string& name)
+	{
+		return access((folder + "/" + KeptName(name)).c_str(), R_OK) == 0;
+	}
 
 	IosScene::IosScene(const std::string& folder, const std::string& name)
 	{

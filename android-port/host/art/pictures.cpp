@@ -176,6 +176,86 @@ namespace art
 			return result;
 		}
 
+		// One value for each pixel of a picture.
+		struct Field
+		{
+			int width, height;
+			std::vector<double> values;
+
+			Field(int w, int h) : width(w), height(h), values(size_t(w) * h) {}
+
+			double& At(int x, int y) { return values[size_t(y) * width + x]; }
+
+			// the nearest one that there is
+			double Near(int x, int y) const
+			{
+				const int column = std::max(0, std::min(width - 1, x)), row = std::max(0, std::min(height - 1, y));
+				return values[size_t(row) * width + column];
+			}
+
+			double SlopeAcross(int x, int y) const { return (Near(x + 1, y) - Near(x - 1, y)) / 2; }
+
+			double SlopeDown(int x, int y) const { return (Near(x, y + 1) - Near(x, y - 1)) / 2; }
+		};
+
+		Field Blurred(const Field& from)
+		{
+			Field across(from.width, from.height), result(from.width, from.height);
+			for (int y = 0; y < from.height; ++y)
+			{
+				for (int x = 0; x < from.width; ++x)
+				{
+					across.At(x, y) = (from.Near(x - 1, y) + 2 * from.Near(x, y) + from.Near(x + 1, y)) / 4;
+				}
+			}
+			for (int y = 0; y < from.height; ++y)
+			{
+				for (int x = 0; x < from.width; ++x)
+				{
+					result.At(x, y) = (across.Near(x, y - 1) + 2 * across.Near(x, y) + across.Near(x, y + 1)) / 4;
+				}
+			}
+			return result;
+		}
+
+		// How much of an edge there is at each pixel, 0 to 255.
+		Field EdgesOf(const Picture& picture)
+		{
+			Field light(picture.width, picture.height), edges(picture.width, picture.height);
+			for (int y = 0; y < picture.height; ++y)
+			{
+				for (int x = 0; x < picture.width; ++x)
+				{
+					const double* const pixel = picture.At(x, y);
+					light.At(x, y) = (pixel[0] + pixel[1] + pixel[2]) / 6 + pixel[3] / 2;
+				}
+			}
+			for (int y = 0; y < picture.height; ++y)
+			{
+				for (int x = 0; x < picture.width; ++x)
+				{
+					edges.At(x, y) = std::min(255.0, 4 * hypot(light.SlopeAcross(x, y), light.SlopeDown(x, y)));
+				}
+			}
+			return Blurred(Blurred(edges));
+		}
+
+		// The colour at a place between pixels.
+		void Mix(const Picture& from, double x, double y, double* to)
+		{
+			x = std::max(0.0, std::min(from.width - 1.0, x));
+			y = std::max(0.0, std::min(from.height - 1.0, y));
+			const int left = int(x), top = int(y);
+			const int right = std::min(left + 1, from.width - 1), bottom = std::min(top + 1, from.height - 1);
+			const double across = x - left, down = y - top;
+			for (int c = 0; c < 4; ++c)
+			{
+				const double above = from.At(left, top)[c] * (1 - across) + from.At(right, top)[c] * across;
+				const double below = from.At(left, bottom)[c] * (1 - across) + from.At(right, bottom)[c] * across;
+				to[c] = above * (1 - down) + below * down;
+			}
+		}
+
 		void AddBigEndian(Bytes& to, uint32_t value)
 		{
 			for (int shift = 24; shift >= 0; shift -= 8)
@@ -455,6 +535,27 @@ namespace art
 			for (int c = 0; c < 3; ++c)
 			{
 				pixel[c] = std::min(pixel[c], pixel[3]);
+			}
+		}
+		return result;
+	}
+
+	// Each pixel near an edge takes the colour from a little further away from that edge, on its own side. The edge
+	// gets narrower that way, without the light and dark lines beside it that other ways of sharpening give.
+	Picture WithNarrowEdges(const Picture& picture)
+	{
+		const double kStrength = 1 / 8.0, kFurthest = 1; // (in pixels)
+		const Field edges = EdgesOf(picture);
+		const auto step = [&](double slope)
+		{
+			return std::max(-kFurthest, std::min(kFurthest, slope * kStrength));
+		};
+		Picture result(picture.width, picture.height);
+		for (int y = 0; y < picture.height; ++y)
+		{
+			for (int x = 0; x < picture.width; ++x)
+			{
+				Mix(picture, x - step(edges.SlopeAcross(x, y)), y - step(edges.SlopeDown(x, y)), result.At(x, y));
 			}
 		}
 		return result;

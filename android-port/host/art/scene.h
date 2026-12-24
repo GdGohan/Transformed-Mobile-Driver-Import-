@@ -167,6 +167,9 @@ namespace art
 		// folder: with the files that the app keeps of the iOS version; name: such as "pausemenu/pausemenu_en"
 		IosScene(const std::string& folder, const std::string& name);
 
+		// whether the app kept it
+		static bool IsKept(const std::string& folder, const std::string& name);
+
 		struct State
 		{
 			double width, height, originX, originY, x, y, scaleX, scaleY, rotation, opacity;
