@@ -1,9 +1,9 @@
 # The guest: the game's own code, for ARM64
 
-Transformed Mobile runs the PC version of Sonic & All-Stars Racing Transformed on Android. The game's source is not in this folder: it is
-[Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap, which this builds on. It was written for 32-bit
-Windows, and it is compiled here nearly as it is. That compiled game is called the *guest*. The Android program that
-loads it and stands in for Windows is the *host* (`host/README.md`).
+Transformed Mobile runs the PC version of Sonic & All-Stars Racing Transformed on Android. The game's source is not in
+this folder: it is [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap, which this builds on. It was
+written for 32-bit Windows, and it is compiled here nearly as it is. That compiled game is called the *guest*. The
+Android program that loads it and stands in for Windows is the *host* (`host/README.md`).
 
 This folder has what the compiler needs for that and a phone doesn't have: headers with the names of Windows, Wwise,
 Steam and x86, and a handful of source files.
@@ -51,7 +51,7 @@ Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 | File | What it is |
 |---|---|
 | `rt_text.cpp` | the C library's `printf`, `scanf`, `strtok`, `rand` and `qsort`, as Visual C++ has them. Functions with `...` pass their arguments in another way in the guest than in the host, so they can't be the host's |
-| `rt_win.cpp` | critical sections, counting between threads, and what the C++ compiler and library ask for |
+| `rt_win.cpp` | locks, counting between threads, and what the C++ compiler and library ask for |
 | `rt_sound.cpp` | the part of the Wwise stand-in that calls back into the game |
 | `steam_storage.cpp` | the save game, as a file on the device |
 | `inline_bodies.cpp` | functions that Visual C++ makes in some other file than where clang wants them |
@@ -71,5 +71,6 @@ These files of the game are replaced:
 | `CriSmpMvSoundPc.cpp`, `m2vamc`, `m2vaprd`, `dct/` | the movies' sound and x86 picture decoder | `rt_left_out.cpp`, empty: the host plays the movies |
 | `DataConvert/`, `DataLayouts` | turns data files into the layout of a 64-bit build | `rt_plain.cpp`, does nothing: pointers have 32 bits here |
 | `SlDisplayVrr.cpp`, `SlFrameLatency.cpp` | pace frames for PC screens and drivers | `rt_plain.cpp`, does nothing |
+| `SlDxvk.cpp` | starts the DXVK that is linked into the PC version | `rt_plain.cpp`: the host's Direct3D 9 is DXVK already |
 
 `rt_left_out.cpp` also has DirectInput (a keyboard and the pads) and one small function of Wwise.

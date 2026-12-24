@@ -127,6 +127,11 @@ typedef struct _RTL_CRITICAL_SECTION
 	ULONG_PTR SpinCount;
 } CRITICAL_SECTION, *LPCRITICAL_SECTION;
 
+typedef struct _RTL_SRWLOCK
+{
+	PVOID Ptr;
+} SRWLOCK, *PSRWLOCK;
+
 extern "C"
 {
 	DWORD WaitForSingleObject(HANDLE, DWORD);
@@ -151,6 +156,8 @@ extern "C"
 	void DeleteCriticalSection(LPCRITICAL_SECTION);
 	void EnterCriticalSection(LPCRITICAL_SECTION);
 	void LeaveCriticalSection(LPCRITICAL_SECTION);
+	void AcquireSRWLockExclusive(PSRWLOCK);
+	void ReleaseSRWLockExclusive(PSRWLOCK);
 }
 
 // ---- numbers that several threads change. guest/src/rt_win.cpp has five of these as ordinary functions too, for the

@@ -56,9 +56,47 @@ extern "C"
 		return expected;
 	}
 
-	// ---- critical sections. LockCount is the lock itself, as a futex:
+	// ---- locks: a number that a thread can sleep on (a futex). A free one is 0, as Windows' SRWLOCK is.
 
 	const int kFree = 0, kHeld = 1, kHeldWithWaiters = 2;
+
+	static void Lock(int* lock)
+	{
+		// most are held for a moment only: tried for a while before the thread goes to sleep
+		for (int i = 0; i < 200; ++i)
+		{
+			int found = kFree;
+			if (__atomic_compare_exchange_n(lock, &found, kHeld, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+			{
+				return;
+			}
+			__builtin_arm_yield();
+		}
+		while (__atomic_exchange_n(lock, kHeldWithWaiters, __ATOMIC_ACQUIRE) != kFree)
+		{
+			h_FutexWait(lock, kHeldWithWaiters);
+		}
+	}
+
+	static void Unlock(int* lock)
+	{
+		if (__atomic_exchange_n(lock, kFree, __ATOMIC_RELEASE) == kHeldWithWaiters)
+		{
+			h_FutexWake(lock, 1);
+		}
+	}
+
+	void AcquireSRWLockExclusive(SRWLOCK* lock)
+	{
+		Lock((int*)&lock->Ptr);
+	}
+
+	void ReleaseSRWLockExclusive(SRWLOCK* lock)
+	{
+		Unlock((int*)&lock->Ptr);
+	}
+
+	// ---- critical sections: LockCount is the lock
 
 	void InitializeCriticalSection(CRITICAL_SECTION* section)
 	{
@@ -81,25 +119,7 @@ extern "C"
 			return;
 		}
 
-		int* const lock = (int*)&section->LockCount;
-		int found = kFree;
-		// most are held for a moment only: tried for a while before the thread goes to sleep
-		for (int i = 0; i < 200; ++i)
-		{
-			found = kFree;
-			if (__atomic_compare_exchange_n(lock, &found, kHeld, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-			{
-				break;
-			}
-			__builtin_arm_yield();
-		}
-		if (found != kFree)
-		{
-			while (__atomic_exchange_n(lock, kHeldWithWaiters, __ATOMIC_ACQUIRE) != kFree)
-			{
-				h_FutexWait(lock, kHeldWithWaiters);
-			}
-		}
+		Lock((int*)&section->LockCount);
 		__atomic_store_n(&section->OwningThread, self, __ATOMIC_RELAXED);
 		section->RecursionCount = 1;
 	}
@@ -111,10 +131,7 @@ extern "C"
 			return;
 		}
 		__atomic_store_n(&section->OwningThread, (HANDLE)0, __ATOMIC_RELAXED);
-		if (__atomic_exchange_n((int*)&section->LockCount, kFree, __ATOMIC_RELEASE) == kHeldWithWaiters)
-		{
-			h_FutexWake((int*)&section->LockCount, 1);
-		}
+		Unlock((int*)&section->LockCount);
 	}
 
 	// ---- small ones
