@@ -11,11 +11,11 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Copies the files that the player chose, and makes the look of the start screen and the race screen out of them, and
- * the start screen's sound, each as soon as the files for it are there.
+ * Copies the files that the player chose, and makes out of them, as soon as the files for it are there, the start
+ * screen's look and its sound, which come together, and then the look of the race screen.
  */
 final class FileCopier {
-  /** What the start screen itself needs comes first: its pictures, then its sound. */
+  /** What the start screen itself needs comes first: for its pictures and for its sound. */
   private static final List<String> FIRST =
       List.of(PcVersion.FRONTEND_LIST, PcVersion.FRONTEND_PART, PcVersion.PROGRAM, Sounds.BANKS, Sounds.STREAMS);
   private static final long SPACE_TO_LEAVE = 200L << 20;
@@ -35,6 +35,7 @@ final class FileCopier {
   private boolean isFrontendNew;
   private boolean hasLook;
   private boolean hasSound;
+  private boolean isSoundNew;
 
   FileCopier(GameFiles files, File appFolder, GameFiles.Progress progress) {
     this.files = files;
@@ -185,33 +186,55 @@ final class FileCopier {
   }
 
   private void makeWhatCan(boolean mayReadIos) throws IOException {
-    if (isHere(PcVersion.FRONTEND_LIST) && isHere(PcVersion.FRONTEND_PART)) {
-      makeLook(mayReadIos);
+    boolean canMakeSound = isHere(PcVersion.PROGRAM) && isHere(Sounds.BANKS) && isHere(Sounds.STREAMS);
+    if (!hasSound && canMakeSound) {
+      makeSound();
     }
-    if (!hasSound && isHere(PcVersion.PROGRAM) && isHere(Sounds.BANKS) && isHere(Sounds.STREAMS)) {
-      if (files.pc != null) {
-        byte[] program = Files.readAllBytes(new File(files.folder, PcVersion.PROGRAM).toPath());
-        Sounds.make(Sounds.file(new File(files.folder, Sounds.BANKS)),
-            Sounds.file(new File(files.folder, Sounds.STREAMS)), program, soundFolder);
-      }
-      hasSound = true;
+    if (!isHere(PcVersion.FRONTEND_LIST) || !isHere(PcVersion.FRONTEND_PART)) {
+      return;
+    }
+    if (!hasLook && (hasSound || !isSoundNear())) {
+      makeLook();
+    }
+    if (hasLook) {
+      makeTouch(mayReadIos);
+    }
+  }
+
+  /** Whether the files for the sound come next. In an archive with an order of its own they may be the last. */
+  private boolean isSoundNear() {
+    return files.pc != null && !files.pc.get(Sounds.STREAMS).isInOrder();
+  }
+
+  private void makeSound() throws IOException {
+    if (files.pc != null) {
+      byte[] program = Files.readAllBytes(new File(files.folder, PcVersion.PROGRAM).toPath());
+      Sounds.make(Sounds.file(new File(files.folder, Sounds.BANKS)),
+          Sounds.file(new File(files.folder, Sounds.STREAMS)), program, soundFolder);
+    }
+    hasSound = true;
+    isSoundNew = true;
+    if (hasLook) {
       progress.hasSound();
     }
   }
 
-  private void makeLook(boolean mayReadIos) throws IOException {
-    File data = new File(files.folder, "Data");
-    if (!hasLook) {
-      if (!art.hasMenu() || isFrontendNew) {
-        show(Words.say("Unpacking the pictures"));
-        art.makeMenu(data);
-      }
-      if (isFrontendNew) {
-        art.forgetTouch();
-      }
-      hasLook = true;
-      progress.hasLook();
+  private void makeLook() throws IOException {
+    if (!art.hasMenu() || isFrontendNew) {
+      show(Words.say("Unpacking the pictures"));
+      art.makeMenu(data());
     }
+    if (isFrontendNew) {
+      art.forgetTouch();
+    }
+    hasLook = true;
+    if (isSoundNew) {
+      progress.hasSound(); // (first, so that the music is there when the pictures come)
+    }
+    progress.hasLook();
+  }
+
+  private void makeTouch(boolean mayReadIos) throws IOException {
     if (mayReadIos && files.ios != null) {
       show(Words.say("Reading the iOS version"));
       art.forgetTouch();
@@ -220,7 +243,11 @@ final class FileCopier {
     }
     if (files.ios == null && art.hasIos() && !art.hasTouch() && !art.lacksTouch()) {
       show(Words.say("Making the touch buttons"));
-      art.makeTouch(data);
+      art.makeTouch(data());
     }
+  }
+
+  private File data() {
+    return new File(files.folder, "Data");
   }
 }

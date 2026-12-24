@@ -231,12 +231,12 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   protected void onResume() {
     super.onResume();
     isResumed = true;
-    music.onResume();
-    menu.invalidate();
     if (isTesting && !gameStarter.isStarting()) {
       isTesting = false;
       showTestResult();
     }
+    music.onResume(); // (after that, as the test's page has music of its own)
+    menu.invalidate();
   }
 
   @Override

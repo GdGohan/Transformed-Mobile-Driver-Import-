@@ -19,14 +19,15 @@ final class MenuMusic {
 
   /**
    * The music of where the player is: the game's whole loading music while the files are copied, the music of its
-   * options at Settings and Files and as long as the files are not there.
+   * options at Settings, the device test and Files, and as long as the files are not there.
    */
   private String current() {
     if (launcher.menu().status.copying != null) {
       return Sound.MUSIC_COPYING;
     }
     MenuView.Page page = launcher.menu().page();
-    boolean isOptions = page == MenuView.Page.SETTINGS || page == MenuView.Page.FILES || !launcher.files().isReady();
+    boolean isOptions = page == MenuView.Page.SETTINGS || page == MenuView.Page.TEST || page == MenuView.Page.FILES
+        || !launcher.files().isReady();
     return isOptions ? Sound.MUSIC_OPTIONS : Sound.MUSIC_MENU;
   }
 
