@@ -60,7 +60,7 @@ index bfaaa22..c8ffb12 100644
                                | VK_ACCESS_TRANSFER_WRITE_BIT
                                | VK_ACCESS_SHADER_READ_BIT;
 diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
-index 6de0072..d82bcaa 100644
+index 6de0072..0f47256 100644
 --- a/src/d3d9/d3d9_device.cpp
 +++ b/src/d3d9/d3d9_device.cpp
 @@ -1,4 +1,9 @@
@@ -221,7 +221,7 @@ index 6de0072..d82bcaa 100644
      // Only dirty the framebuffer if we need to make changes for a new hazard
      if (unlikely(m_textureSlotTracking.hazardDS != oldHazardMask
        || m_textureSlotTracking.unresolvableHazardDS != oldUnresolvableHazardMask)) {
-@@ -6751,7 +6839,29 @@ namespace dxvk {
+@@ -6751,7 +6839,12 @@ namespace dxvk {
          // If the DS is also bound as a texture for sampling
          // and it's either unused as DS or not written to,
          // use the readonly layout.
@@ -231,28 +231,11 @@ index 6de0072..d82bcaa 100644
 +        D3D9CommonTexture* dsTexture = m_state.depthStencil->GetCommonTexture();
 +        m_dsReadOnlyBound &= m_dsReadOnlyOf == dsTexture;
 +        m_dsReadOnlyOf = dsTexture;
-+        // SASRT_DEPTHSHARED: depth both read and written in one layout from the first such use on, so the pass goes on when
-+        // depth is written again (what is read is the pixel's own depth of before the pass, so no wait is needed)
-+        static const bool s_shared = []() { const char* e = getenv("SASRT_DEPTHSHARED"); return e ? e[0] != '0' : true; }();
-+        if (s_shared && m_textureSlotTracking.hazardDS != 0 && !dsTexture->MarkTransitionedToHazardLayout()) {
-+          EmitCs([
-+            cImage  = dsTexture->GetImage(),
-+            cLayout = m_hazardLayout
-+          ] (DxvkContext* ctx) mutable {
-+            DxvkImageUsageInfo usage = { };
-+            usage.layout = cLayout;
-+
-+            if (cLayout == VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT)
-+              usage.usage = VK_IMAGE_USAGE_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
-+
-+            ctx->ensureImageCompatibility(std::move(cImage), usage);
-+          });
-+        }
 +        bool readOnly = m_textureSlotTracking.hazardDS != 0 || m_dsReadOnlyBound;
          readOnly &= !m_state.renderStates[D3DRS_ZENABLE]
            || !m_state.renderStates[D3DRS_ZWRITEENABLE];
  
-@@ -6759,6 +6869,7 @@ namespace dxvk {
+@@ -6759,6 +6852,7 @@ namespace dxvk {
          // if it has been transitioned to the feedback loop layout.
          readOnly &= !m_state.depthStencil->GetCommonTexture()->HasBeenTransitionedToHazardLayout();
  
@@ -260,7 +243,7 @@ index 6de0072..d82bcaa 100644
          attachments.depth.view = m_state.depthStencil->GetDepthStencilView(!readOnly);
        }
      }
-@@ -6798,7 +6909,7 @@ namespace dxvk {
+@@ -6798,7 +6892,7 @@ namespace dxvk {
        if (hasHazard && !writtenTo)
          continue;
  
@@ -269,7 +252,7 @@ index 6de0072..d82bcaa 100644
      }
  
      // Work out feedback loop layouts based on bound render targets
-@@ -6811,6 +6922,16 @@ namespace dxvk {
+@@ -6811,6 +6905,16 @@ namespace dxvk {
          feedbackLoopAspects |= VK_IMAGE_ASPECT_DEPTH_BIT;
      }
  
@@ -286,7 +269,7 @@ index 6de0072..d82bcaa 100644
      // Create and bind the framebuffer object to the context
      EmitCs([
        cAttachments         = std::move(attachments),
-@@ -7356,6 +7477,35 @@ namespace dxvk {
+@@ -7356,6 +7460,35 @@ namespace dxvk {
      if (unlikely(!UseProgrammablePS()) && m_dirty.test(D3D9DeviceDirtyFlag::FFPixelShader))
        UpdateFixedFunctionPS();
  

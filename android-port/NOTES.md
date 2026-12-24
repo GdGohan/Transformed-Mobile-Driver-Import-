@@ -129,7 +129,7 @@ De menu's gaan via `ScreenEdges.cpp`, bij het laden van een bestand:
 ### Wat hielp, zonder zichtbaar verlies
 - **Licht in een stap** (`guest/src/scene/SlSceneOnePass.cpp`): zon met schaduw, omgevingslicht, donkere hoekjes en mist samen, lucht overgeslagen. Kan het niet (meer zonnen, gedeeld scherm), dan de vier stappen van het origineel. `SART_ONEPASS=0` uit, `=2` vergelijkt.
 - **Halve precisie waar het spel dat aangeeft** (`d3d9.useFP16`), behalve voor alles wat naar een textuurpositie leidt (`KeepCoordinatesPrecise`): anders korrelt chroom.
-- **Minder losse rondes over het hele beeld**: diepte in een vaste indeling, kopie + water + doorzichtig in een, randverzachting + HUD in een, schaduwkaart in een keer gewist.
+- **Minder losse rondes over het hele beeld**: kopie + water + doorzichtig in een, randverzachting + HUD in een, schaduwkaart in een keer gewist.
 - **Onnodig wachten weg** (`getShaderPipelineStages` in `dxvk_device.cpp`): de wachtregels noemden geometrie- en tessellatiestappen, die Direct3D 9 niet heeft. 4 tot 6 beelden per seconde op Sky Sanctuary en Shinobi. `SASRT_GEOMETRYWAIT=1` zet het terug.
 - **Schaduw op halve maat** (`HALF` in `SlSceneLightShaders.h`): het hele filter een keer per vier pixels, met de diepte erbij; klopt die niet (randen, verte), dan rekent de pixel zelf. 1,2 tot 1,5 ms sneller, en maar 0,1 tot 0,4% van de pixels meer dan 8 stappen anders dan de volledige berekening. `SART_SHADOWSHARED=2` deelt met de buren, `=0` elke pixel zelf.
 - Compacter programma voor de donkere hoekjes (`SlSceneOcclusion.cpp`), kleurstap met een deling in plaats van drie, kopie van het beeld voor water alleen als iets hem leest, natuurkunde op 60 Hz.
@@ -146,6 +146,7 @@ Op 858 MHz ging Billy Hatcher daarmee van 21,4 naar 19,2 ms per beeld. Stroom: o
 - Threads vastzetten op snelle of zuinige kernen, hints uitzetten, `APerformanceHint_setPreferPowerEfficiency` (juist meer stroom), `floatEmulation` anders, mengen uitzetten zonder lampen, minder kijkpunten in de halve schaduw (patroon zichtbaar).
 - Donkere hoekjes delen met de buren: het beeld wordt te donker, of wijkt na het vervagen 5 tot 8% af.
 - Kleurstap en randverzachting samen: de randverzachting heeft de kleuren van de buren nodig.
+- **Diepte lezen en schrijven in een vaste indeling** (zat er tot 24 december in, scheelt 0,1 ms): de Mali geeft dan soms per blokje een fout antwoord op de dieptetoets. Zwarte of felle blokjes van een paar beeldpunten, een of twee beelden lang, op de randen van verre rotsen en bomen. DXVK wisselt nu weer zelf van indeling.
 - Wereld en licht in een keer tekenen (`VK_KHR_dynamic_rendering_local_read`): wegschrijven en teruglezen kosten samen maar 0,45 ms, terwijl de diepte dan apart vooraf moet (0,7-0,8 ms).
 - Eerst de diepte tekenen: zonder bladeren en hekken geen winst, met die erbij trager.
 - **Afgewezen**: grover inkleuren (`VK_KHR_fragment_shading_rate`). De chip kan het, maar het kost beeldkwaliteit.
@@ -177,6 +178,11 @@ In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en aut
 - Hersteld: grove traptreden in schaduwen in de verte (palm op de muur en de tempel van Ocean View). Een punt van de verre schaduwkaarten is daar tientallen beeldpunten groot en werd over 1,5 punt verzacht; nu over 3 (`kLeastReachFarOff`), met evenveel leeswerk.
 - Op etalageruiten evenwijdig aan de zon (Dream Valley) toont ook het origineel schaduwruis, bij ons met een ander patroon.
 - Hersteld: bij de wissel van camera was een beeld lang de oude nog te zien. Een overgang begint nu op zijn eigen tik (`SumoToolFader_Behind`).
+
+- Hersteld: een rollende steen van Ocean View stond na Restart een of twee beelden lang midden op de weg. Een object ging aan met de houding van zijn vorige keer, want zijn animatie rekent pas in de volgende tik. Het krijgt nu bij het aangaan zijn beginhouding mee (`SeInstanceEntityNode::OnActivateRender`).
+- Hersteld: wisselt een object van animatie (de octopus van Ocean View), dan was er een beeld halverwege de twee houdingen. Nu springt het meteen, zoals in het origineel (`SeAnimationSample::IsCut`).
+- De stenen verdwijnen daar door een luik in de weg; van laag gezien lijken ze op te lossen. Hoort zo.
+- Schaduwen lopen tot 400 eenheden van de camera en vervagen daar; die rand schuift mee tijdens het rijden. Dezelfde afstand als de hoogste stand van de pc-versie, op elk niveau van de app.
 
 ## De app
 Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app heet. Zonder de bestanden van de speler heeft hij een kaal uiterlijk en een eigen icoon.
