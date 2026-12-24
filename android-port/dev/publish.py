@@ -28,11 +28,14 @@ Based on its commit {commit} (branch enhanced).'''
 SNAPSHOT_MESSAGE = '''Re-Transformed by Tyaap, as it was when this port began
 
 This is not the port's own code. It is a snapshot of the rebuilt source of the
-PC version, used with permission under the GPL 3, without its history.
+PC version, used with permission under the GPL 3, without its history and
+without the game's icon.
 
 ''' + CREDIT
 OWNER = ('JustMLC4real', '146988216+JustMLC4real@users.noreply.github.com')
+GAMES_OWN = 'Re-Transformed/recon/Game/Build/ASN_App.ico'  # the game's icon, for a Windows build; nothing of the game goes out
 DEVICE_SERIAL = re.compile(rb'\bZY[0-9A-Z]{8}\b')  # of a phone, in old test scripts: nobody else's business
+REMOVED = ('0', '0' * 40)  # what `git update-index` takes as a mode and a name for a file that goes
 PRIVATE_WORDS = PORT / 'private_words.txt'  # of this computer: what may be in no file and no message, one on each line
 
 
@@ -92,10 +95,11 @@ def write_tree(trees, cleaned):
                 cleaned[blob] = clean
             if clean != blob:
                 changes[path] = (mode, clean)
+    changes[GAMES_OWN] = REMOVED
     changes['LICENSE.txt'] = tuple(entries['Re-Transformed/LICENSE.txt'])
     if 'android-port/BUILDING.md' in entries:  # from then on the README is about the whole
         changes['README.md'] = tuple(entries['android-port/README.md'])
-        changes['android-port/README.md'] = ('0', '0' * 40)
+        changes['android-port/README.md'] = REMOVED
     lines = ''.join(f'{mode} {blob}\t{path}\n' for path, (mode, blob) in changes.items())
     git('update-index', '--index-info', data=lines.encode())
     return text('write-tree')
