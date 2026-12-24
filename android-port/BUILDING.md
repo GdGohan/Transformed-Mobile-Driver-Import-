@@ -26,8 +26,8 @@ To build only what you changed, in this order:
 |---|---|
 | The game's source or `guest\` | `python scripts\build_guest.py "<part of the path>" -v` (must end with `0 failed`), then `python scripts\link_guest.py` (`0 errors`) |
 | The text of a shader | `python scripts\shader_variants.py`, then `python scripts\make_shaders.py local`: Android has no Direct3D compiler, so every variant is made beforehand |
-| `host\` | `python scripts\build_host.py` |
-| DXVK, `host\vk_compat.cpp` or `host\wsi_android.cpp` | `python scripts\build_dxvk.py -i` |
+| The rest of `host\` | `python scripts\build_host.py` |
+| DXVK or `host\dxvk\` | `python scripts\build_dxvk.py -i` |
 | `app\`, and after any of the above | `python scripts\build_apk.py`, or with `install` |
 | Before sharing | `python scripts\check_apk.py` |
 

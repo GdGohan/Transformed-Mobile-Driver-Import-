@@ -49,24 +49,27 @@ After an update of the app, step 3 makes anew what the new version makes in anot
 
 ## Which class does what
 
-| Classes | Subject |
-|---|---|
-| `LauncherActivity` | the start screen's activity; the work is in `FileIntake`, `IconTaker`, `GameStarter`, `SaveTransfer`, `UpdateOffer`, `InstallPermission`, `MenuMusic` |
-| `MenuView`, `MenuPage` | the start screen; its pages are `HomePage`, `SettingsPage`, `TestPage`, `FilesPage`, `CopyingPage`, `CreditsPage` and `QuestionPage` |
-| `MenuTouch`, `MenuKeys`, `MenuItems`, `MenuScroll` | what fingers, keys and pads do there |
-| `MenuPainter`, `Parts`, `Pictures`, `Letters`, `MenuLayout` | how it is drawn, and where; `SlotMachine` is the game's own, to pass the time |
-| `Options`, `SettingList`, `LanguageChoice`, `DeviceTest`, `FrameRates` | the settings, and what the test says of them |
-| `Words` | all texts, in every language. The code asks for them in English: `say("PLAY")`; `python dev/check_words.py` looks whether all is there |
-| `GameFiles`, `FileCopier`, `Supply`, `ZipReader`, `Archive`, `Packs` | the player's files: finding, checking and copying them |
-| `Art`, `Sound`, `Sounds`, `SoundPackage`, `CodeBooks` | the look and the sound out of those files |
-| `Own`, `OwnPackage`, `ApkMaker`, `IconFile` | the app with the icon of the player's iOS version |
-| `Updater`, `Release`, `AppInstaller` | new versions of the app |
-| `SaveFile` | the player's progress, as a file that the PC version knows too |
-| `GameActivity`, `GamePads`, `GameParts`, `Image` | the game's window |
-| `Lying`, `SystemBars` | the picture always lies on its side; Android's bars are hidden |
+| Package | Classes | Subject |
+|---|---|---|
+| `nl.sasrt` | `LauncherActivity` | the start screen's activity. Its work is divided over `FileIntake`, `IconTaker`, `GameStarter`, `SaveTransfer`, `UpdateOffer`, `InstallPermission` and `MenuMusic` |
+| `menu` | `MenuView`, `MenuPage` | the start screen; its pages are `HomePage`, `SettingsPage`, `TestPage`, `FilesPage`, `CopyingPage`, `CreditsPage` and `QuestionPage` |
+| | `MenuTouch`, `MenuKeys`, `MenuItems`, `MenuScroll` | what fingers, keys and pads do there |
+| | `MenuPainter`, `Parts`, `Pictures`, `Letters`, `MenuLayout` | how it is drawn, and where; `SlotMachine` is the game's own, to pass the time |
+| `settings` | `Options`, `SettingList`, `LanguageChoice`, `DeviceTest`, `FrameRates` | the settings, and what the test says of them |
+| `files` | `GameFiles`, `FileCopier`, `Supply`, `ZipReader`, `Archive`, `Packs` | the player's files: finding, checking and copying them |
+| | `Art` | the look out of those files |
+| | `SaveFile` | the player's progress, as a file that the PC version knows too |
+| `sound` | `Sound`, `Sounds`, `SoundPackage`, `CodeBooks` | the start screen's sound, out of the same files |
+| `install` | `Own`, `OwnPackage`, `ApkMaker`, `IconFile` | the app with the icon of the player's iOS version |
+| | `Updater`, `Release`, `AppInstaller` | new versions of the app |
+| `game` | `GameActivity`, `GamePads`, `GameParts`, `Image` | the game's window, and the translated game |
+| `common` | `Words` | all texts, in every language. The code asks for them in English: `say("PLAY")`; `python dev/check_words.py` looks whether all is there |
+| | `Lying`, `SystemBars` | the picture always lies on its side; Android's bars are hidden |
+| | `SafeFiles`, `Bytes` | writing a file whole or not at all; numbers in the game's files |
 
-A method that is `native` is in `../host`: `app.cpp` (`GameActivity`), `archive.cpp` (`Archive`), `art/` (`Art`) and
-`sound/` (`Sound`). The two sides find each other by the names of the class and the method: change those on both.
+A method that is `native` is in `../host`: `app/game_screen.cpp` (`GameActivity`), `app/archive.cpp` (`Archive`), `art/`
+(`Art`) and `sound/` (`Sound`). The two sides find each other by the names of the package, the class and the method:
+change those on both.
 
 ## Where files are kept
 

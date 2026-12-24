@@ -13,11 +13,11 @@ Wat gemeten is, waarom dingen zijn zoals ze zijn, en wat al geprobeerd is. Hoe d
 ## Aanpak
 - De spelcode wordt gebouwd als echte ARM64-code met 32-bits pointers (`arm64_32`). Daardoor kloppen alle structuren met de spelbestanden zonder die om te zetten.
 - Het resultaat is `build/game.macho`. De lader (`host`) zet dat onder de 4 GB in het Android-proces.
-- Direct3D 9 gaat via DXVK 3.2.1 naar Vulkan, met een eigen vensterlaag (`host/wsi_android.cpp`).
+- Direct3D 9 gaat via DXVK 3.2.1 naar Vulkan, met een eigen vensterlaag (`host/dxvk/wsi_android.cpp`).
 - `-fms-volatile` in `build_guest.py` moet blijven: het spel gebruikt `volatile` tussen threads en rekent op de volgorde die Microsofts compiler geeft. `-mcpu=generic+lse` hoort daarbij: zonder die vlag gebruikt de compiler `ldapr`, en dat kent de emulator niet.
 
 ### Weggelaten en aangepast bij de update van 23 december
-De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroept is leeg in `guest/src/rt_plain.cpp`, zodat zijn code verder gelijk blijft. `LICENSE.txt` is gebleven.
+De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroept is leeg in `guest/src/replaced/`, zodat zijn code verder gelijk blijft. `LICENSE.txt` is gebleven.
 
 ## Valkuilen
 - **Vergrendelde buffers.** Het spel schrijft in een kopie onder de 4 GB; bij `Unlock` gaat alleen het vergrendelde stuk naar de echte buffer. Op Windows valt schrijven buiten dat stuk niet op, hier geeft het rommel in beeld. Het origineel deed dat op twee plekken, hersteld: water (`Water13Renderable_Platform.cpp`) en exemplaren van modellen (`SlModel.cpp`). Bij nieuwe grafische fouten hier eerst kijken.
@@ -89,7 +89,7 @@ Tik = gewoon, omhoog = vooruit, omlaag = achteruit (`TouchSwipe.h`). De wachttij
 Het knopje gaat bij elk getekend beeld naar de nieuwste plek van de vinger; het sturen zelf blijft in de spelstap. Android bundelt vingerbewegingen op de maat van het scherm en dat loopt soms niet gelijk: `GameActivity` vraagt daarom bij elke aanraking `requestUnbufferedDispatch`. Gemeten over 570 beelden: 16 keer stil en 16 sprongen zonder, 0 en 3 met.
 
 ### Kantelen
-Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoogte hoog, midden of laag (`TouchLayout.h`). De sensor loopt alleen zolang ermee gestuurd wordt (`h_WantTilt`, `host/tilt.cpp`).
+Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoogte hoog, midden of laag (`TouchLayout.h`). De sensor loopt alleen zolang ermee gestuurd wordt (`h_WantTilt`, `host/app/tilt.cpp`).
 
 ### Terug-knop van Android
 Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt binnen als eigen toets, niet als Escape van een toetsenbord.
@@ -117,11 +117,11 @@ Onderdelen hangen aan de echte rand van het scherm, van 4:3 tot 21:9 en breder, 
 **60 beelden per seconde op volle resolutie zolang het toestel koel is.** Zonder limiet 65-71. Rond 40 graden behuizing houdt het toestel de videochip op 858 MHz (koel tot 1508): dan 40 tot 57. Aan die grens is niets veranderd.
 
 ### Wat hielp, zonder zichtbaar verlies
-- **Licht in een stap** (`guest/src/SlSceneOnePass.cpp`): zon met schaduw, omgevingslicht, donkere hoekjes en mist samen, lucht overgeslagen. Kan het niet (meer zonnen, gedeeld scherm), dan de vier stappen van het origineel. `SART_ONEPASS=0` uit, `=2` vergelijkt.
+- **Licht in een stap** (`guest/src/scene/SlSceneOnePass.cpp`): zon met schaduw, omgevingslicht, donkere hoekjes en mist samen, lucht overgeslagen. Kan het niet (meer zonnen, gedeeld scherm), dan de vier stappen van het origineel. `SART_ONEPASS=0` uit, `=2` vergelijkt.
 - **Halve precisie waar het spel dat aangeeft** (`d3d9.useFP16`), behalve voor alles wat naar een textuurpositie leidt (`KeepCoordinatesPrecise`): anders korrelt chroom.
 - **Minder losse rondes over het hele beeld**: diepte in een vaste indeling, kopie + water + doorzichtig in een, randverzachting + HUD in een, schaduwkaart in een keer gewist.
 - **Onnodig wachten weg** (`getShaderPipelineStages` in `dxvk_device.cpp`): de wachtregels noemden geometrie- en tessellatiestappen, die Direct3D 9 niet heeft. 4 tot 6 beelden per seconde op Sky Sanctuary en Shinobi. `SASRT_GEOMETRYWAIT=1` zet het terug.
-- **Schaduw op halve maat** (`HALF` in `SlSceneOnePass.cpp`): het hele filter een keer per vier pixels, met de diepte erbij; klopt die niet (randen, verte), dan rekent de pixel zelf. 1,2 tot 1,5 ms sneller, en maar 0,1 tot 0,4% van de pixels meer dan 8 stappen anders dan de volledige berekening. `SART_SHADOWSHARED=2` deelt met de buren, `=0` elke pixel zelf.
+- **Schaduw op halve maat** (`HALF` in `SlSceneLightShaders.h`): het hele filter een keer per vier pixels, met de diepte erbij; klopt die niet (randen, verte), dan rekent de pixel zelf. 1,2 tot 1,5 ms sneller, en maar 0,1 tot 0,4% van de pixels meer dan 8 stappen anders dan de volledige berekening. `SART_SHADOWSHARED=2` deelt met de buren, `=0` elke pixel zelf.
 - Compacter programma voor de donkere hoekjes (`SlSceneOcclusion.cpp`), kleurstap met een deling in plaats van drie, kopie van het beeld voor water alleen als iets hem leest, natuurkunde op 60 Hz.
 - DXVK bewaart vertaalde programma's op het apparaat; het versienummer bevat een som van de vertaler, dus na een wijziging vervallen ze vanzelf.
 
@@ -153,7 +153,7 @@ Hele standen: Low 9,31, Medium rond 13,1, High 19,16, Ultra 28,33. Op Ocean View
 In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en auto's. `PhoneSceneScale` rondt af op vier pixels, anders kan de lichtstap niet in een keer.
 
 ## DXVK
-- `host/vk_compat.cpp` vervangt `VK_KHR_maintenance5/6`, `load_store_op_none` en `nullDescriptor` als de driver ze niet heeft. Een leeg textuurslot krijgt een zwart plaatje; leeg laten gaf GPU-fouten die de emulator lieten crashen.
+- `host/dxvk/vk_compat.cpp` vervangt `VK_KHR_maintenance5/6`, `load_store_op_none` en `nullDescriptor` als de driver ze niet heeft. Een leeg textuurslot krijgt een zwart plaatje; leeg laten gaf GPU-fouten die de emulator lieten crashen.
 - Een venster op Android krijgt RGBA8 (BGRA bestaat er niet).
 - Staat een groot scherm rechtop, dan geeft `dxvk_presenter.cpp` `preTransform = ROTATE_270` met breedte en hoogte verwisseld; Android draait bij het samenstellen, zonder extra stap. `SurfaceControl.setGeometry` (scheef) en `TextureView` (soms een half beeld) deugden niet.
 

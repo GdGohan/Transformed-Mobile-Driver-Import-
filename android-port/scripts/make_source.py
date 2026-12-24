@@ -24,7 +24,7 @@ from common import BUILD, PORT, RE_TRANSFORMED
 SHARE = BUILD / 'share/transformed-mobile'
 OUT = SHARE / 'android-port'
 FILES = ['BUILDING.md', 'NOTES.md', 'release.json', 'build.py', '.clang-format']
-FOLDERS = ['app', 'dev', 'guest', 'host', 'scripts', 'test']
+FOLDERS = ['app', 'dev', 'docs', 'guest', 'host', 'scripts', 'test']
 NOT_COPIED = shutil.ignore_patterns('*.jks', '__pycache__', '*.o')
 TEXT_FILES = {'.py', '.sh', '.md', '.cpp', '.h', '.inl', '.c', '.java', '.xml', '.patch', '.txt', '.commit', '.json', '.0bsd',
               '.in', '.clang-format', '.gitignore', ''}

@@ -29,6 +29,8 @@ To play you need your own copy of both versions:
 
 You need a 64-bit device with Android 11 or newer, Vulkan 1.3, and about 8 GB free besides your two copies.
 
+![The app's page for choosing your files: a panel for the PC version and one for the iOS version](android-port/docs/files.png)
+
 1. Put both copies on the device, for instance in Downloads: the PC version as a folder, `.zip`, `.7z`, `.rar` or `.tar`, and the iOS version as its `.ipa` (also fine in a `.zip`, or unpacked). iOS versions 1.1 and 2.0 were tried.
 2. Install and open the app, choose both, and press **Start copying**. The app checks whether they are complete. Android first asks you to let the app install something: that is for step 4.
 3. The app copies the 6 to 8 GB that the game needs, and gets the game's own look out of your files.
@@ -87,7 +89,7 @@ See [BUILDING.md](android-port/BUILDING.md). It builds on Windows, and also asks
 | Path | What |
 |---|---|
 | `Re-Transformed\` | The game's source, by Tyaap, with this port's changes |
-| `android-port\guest\` | What that source needs to compile for Android: headers, runtime, and a few replaced files |
+| `android-port\guest\` | What that source needs to compile for Android: headers, runtime, additions to its drawing, and a few replaced files |
 | `android-port\host\` | The Android side: loader, Windows calls, sound, movies, graphics, and what is made out of your files |
 | `android-port\app\` | The start screen, installer and updater (Java) |
 | `android-port\scripts\`, `build.py` | The build |
