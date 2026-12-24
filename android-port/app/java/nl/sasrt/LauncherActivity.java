@@ -123,7 +123,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       isTesting = state.getBoolean(IS_TESTING);
     }
     if (files.isReady()) {
-      afterFilesAreReady();
+      takeIconOr(this::offerFirstTest);
     } else {
       menu.show(MenuView.Page.FILES);
       if (files.isComplete()) {
@@ -144,8 +144,8 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   }
 
   /** At each start with the game's files there, and once they are copied. */
-  void afterFilesAreReady() {
-    new IconTaker(this, installPermission).takeOr(this::offerFirstTest);
+  void takeIconOr(Runnable otherwise) {
+    new IconTaker(this, installPermission).takeOr(otherwise);
   }
 
   /** Makes the start screen, in the chosen language. */
@@ -276,7 +276,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   }
 
   /** Once, at the first start with the game's files there. */
-  private void offerFirstTest() {
+  void offerFirstTest() {
     if (options.wasTestOffered() || options.test() != null) {
       return;
     }

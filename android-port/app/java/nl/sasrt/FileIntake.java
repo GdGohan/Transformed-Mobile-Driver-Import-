@@ -108,8 +108,10 @@ final class FileIntake {
     }
     launcher.makeMenu();
     launcher.menu().rest();
-    boolean isAllThere = !launcher.files().art.lacksTouch(); // (else that page says what is not)
-    launcher.menu().show(isAllThere ? MenuView.Page.HOME : MenuView.Page.FILES);
-    launcher.afterFilesAreReady();
+    launcher.takeIconOr(() -> { // (while it is taken the loading music goes on)
+      boolean isAllThere = !launcher.files().art.lacksTouch(); // (else that page says what is not)
+      launcher.menu().show(isAllThere ? MenuView.Page.HOME : MenuView.Page.FILES);
+      launcher.offerFirstTest();
+    });
   }
 }
