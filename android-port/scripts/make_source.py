@@ -28,7 +28,7 @@ FOLDERS = ['app', 'dev', 'docs', 'guest', 'host', 'scripts', 'test']
 NOT_COPIED = shutil.ignore_patterns('*.jks', '__pycache__', '*.o')
 TEXT_FILES = {'.py', '.sh', '.md', '.cpp', '.h', '.inl', '.c', '.java', '.xml', '.patch', '.txt', '.commit', '.json', '.0bsd',
               '.in', '.clang-format', '.gitignore', ''}
-PICTURE = OUT / 'docs/files.png'  # the only one: the app's own plain page in the README, with nothing of the game
+PICTURE = OUT / 'docs/race.jpg'  # the only one: the screenshot in the README
 GIT_IGNORE = '/build/\n/third_party/\n/paths.json\n__pycache__/\n*.jks\n*.ipa\n*.apk\n'
 
 

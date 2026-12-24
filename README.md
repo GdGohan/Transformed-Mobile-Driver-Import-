@@ -1,5 +1,7 @@
 # Transformed Mobile
 
+![A race with the touch controls: a snowy village street, the steering wheel on the left, the item and drift buttons on the right](android-port/docs/race.jpg)
+
 Unofficial Android port of *Sonic & All-Stars Racing Transformed*: the PC version running natively on 64-bit phones and tablets, with the touch controls, race screen and pause menu of the iOS version.
 
 Built on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap, the rebuilt C++ source of the PC version.
@@ -22,14 +24,13 @@ To play you need your own copy of both versions:
 - **Any screen shape.** The race screen hangs from the screen's real edges, from 4:3 tablets to ultrawide phones.
 - **Four picture levels.** Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
 - **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.
+- **Quick start.** A setting that skips the logos and the movie, straight to the title screen.
 - **Your progress.** Loads the PC version's save file, and exports yours in the same format.
 - **Updates from the app itself.** Your files, progress and settings stay.
 
 ## Installing
 
 You need a 64-bit device with Android 11 or newer, Vulkan 1.3, and about 8 GB free besides your two copies.
-
-![The app's page for choosing your files: a panel for the PC version and one for the iOS version](android-port/docs/files.png)
 
 1. Put both copies on the device, for instance in Downloads: the PC version as a folder, `.zip`, `.7z`, `.rar` or `.tar`, and the iOS version as its `.ipa` (also fine in a `.zip`, or unpacked). iOS versions 1.1 and 2.0 were tried.
 2. Install and open the app, choose both, and press **Start copying**. The app checks whether they are complete. Android first asks you to let the app install something: that is for step 4.
