@@ -443,6 +443,11 @@ static QuadFade SiffRendererEm_FitQuad(float (&corners)[4][2], const SiffRenderQ
 		}
 		across[axis] = upright && low[axis] <= kEdge && high[axis] >= 1.0f - kEdge;
 	}
+	// (a shade in a corner, such as the one behind the menus' "LEADERBOARDS"; not the small pieces of a panel that slides in)
+	const float kShade = 0.1f;
+	const bool large = high[0] - low[0] >= kShade && high[1] - low[1] >= kShade;
+	const bool atEdge[2] = { low[0] <= kEdge || high[0] >= 1.0f - kEdge, low[1] <= kEdge || high[1] >= 1.0f - kEdge };
+	const bool inCorner = quad.m_pTexture == 0 && upright && large && atEdge[0] && atEdge[1];
 	// (a picture of the area's size off it along one axis is one of a row that scrolls over the screen, the transitions'
 	// clouds, or slides in: it grows about the area's middle as one on the area does, so that they still meet, cover the
 	// screen, and are off it when they are off the area)
@@ -469,7 +474,7 @@ static QuadFade SiffRendererEm_FitQuad(float (&corners)[4][2], const SiffRenderQ
 		}
 		else if (axes[axis].m_share != 1.0f && !anywhere)
 		{
-			const bool band = quad.m_pTexture == 0 && across[1 - axis] && size > 0.0f;
+			const bool band = quad.m_pTexture == 0 && (across[1 - axis] || inCorner) && size > 0.0f;
 			if (high[axis] <= 0.0f || low[axis] >= 1.0f)
 			{
 				fade.m_hidden = true;
