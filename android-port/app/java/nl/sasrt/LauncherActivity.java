@@ -51,7 +51,6 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private String menuMadeFor; // its language and screen
   private Release update; // a newer version of the app, or null
   private boolean isTesting;
-  private boolean isResumed;
 
   // ---- for the classes around this one
 
@@ -65,11 +64,6 @@ public class LauncherActivity extends Activity implements MenuView.Host {
 
   MenuMusic music() {
     return music;
-  }
-
-  /** Whether the player is at the start screen now. */
-  boolean isInFront() {
-    return isResumed;
   }
 
   void keepScreenOn(boolean on) {
@@ -143,7 +137,10 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     menu.invalidate();
   }
 
-  /** At each start with the game's files there, and once they are copied. */
+  /**
+   * At each start with the game's files there, and once they are copied. Otherwise: how it goes on when the app has the
+   * icon already (IconTaker).
+   */
   void takeIconOr(Runnable otherwise) {
     new IconTaker(this, installPermission).takeOr(otherwise);
   }
@@ -223,14 +220,12 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override
   protected void onPause() {
     super.onPause();
-    isResumed = false;
     music.onPause();
   }
 
   @Override
   protected void onResume() {
     super.onResume();
-    isResumed = true;
     if (isTesting && !gameStarter.isStarting()) {
       isTesting = false;
       showTestResult();

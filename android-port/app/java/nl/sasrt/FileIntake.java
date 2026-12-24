@@ -87,6 +87,7 @@ final class FileIntake {
     menu.showCopying(plain.usesPad());
   }
 
+  /** The copying is over: null, or what went wrong. */
   private void finish(String problem) {
     MenuView menu = launcher.menu();
     SlotMachine slotMachine = menu.slotMachine;
@@ -102,16 +103,19 @@ final class FileIntake {
       slotMachine.leave();
     }
     menu.rest();
-    if (problem != null) {
+    if (problem == null) {
+      launcher.takeIconOr(this::openMenu); // (while it is taken, this screen and the loading music go on)
+    } else {
       menu.show(MenuView.Page.FILES);
-      return;
     }
-    launcher.takeIconOr(() -> { // (while it is taken, this screen and the loading music go on)
-      launcher.makeMenu();
-      launcher.menu().rest();
-      boolean isAllThere = !launcher.files().art.lacksTouch(); // (else that page says what is not)
-      launcher.menu().show(isAllThere ? MenuView.Page.HOME : MenuView.Page.FILES);
-      launcher.offerFirstTest();
-    });
+  }
+
+  /** The start screen anew, with all that was made of the files. */
+  private void openMenu() {
+    launcher.makeMenu();
+    launcher.menu().rest();
+    boolean isAllThere = !launcher.files().art.lacksTouch(); // (else that page says what is not)
+    launcher.menu().show(isAllThere ? MenuView.Page.HOME : MenuView.Page.FILES);
+    launcher.offerFirstTest();
   }
 }
