@@ -70,7 +70,10 @@ void HostFrameShown() { ++g_frames; Hint(); Test(); }
 void HostFrameWait() { std::unique_lock<std::mutex> hold(g_lock); if (g_front && g_window) return; Log("away"); g_come.wait(hold, [] { return g_front && g_window; }); g_backAt = Seconds(); Log("back"); }
 // whether the app came back just now; told once. The game then does what it does when Steam's overlay opens: a race is paused.
 static int h_CameBack() { const double at = g_backAt; g_backAt = -10; return Seconds() - at < 2; }
-static const Export app[] = { { "_h_CameBack", (void*)&h_CameBack }, { "_h_Racing", (void*)&h_Racing } };
+// Android's back key or gesture; also told once
+static std::atomic<double> g_backKeyAt{ -10 };
+static int h_BackKey() { return Seconds() - g_backKeyAt.exchange(-10) < 1; }
+static const Export app[] = { { "_h_CameBack", (void*)&h_CameBack }, { "_h_BackKey", (void*)&h_BackKey }, { "_h_Racing", (void*)&h_Racing } };
 EXPORTS(app);
 bool HostInFront() { std::lock_guard<std::mutex> hold(g_lock); return g_front && g_window; }
 static void* Report(void*) { for (int before = 0;; ) { sleep(5); const int f = g_frames; Log("frames: %d (%.1f a second)", f, (f - before) / 5.0); HostD3DReport(f - before); before = f; } }
@@ -91,5 +94,10 @@ JAVA(void, turned)(JNIEnv*, jclass, jint quarterTurns) { SetPictureTurns(quarter
 JAVA(jboolean, tilting)(JNIEnv*, jclass) { return SteersByTilting(); }
 JAVA(void, active)(JNIEnv*, jclass, jboolean on) { { std::lock_guard<std::mutex> hold(g_lock); g_front = on; } g_come.notify_all(); }
 JAVA(void, touch)(JNIEnv* e, jclass, jintArray v, jint n) { int all[40]; if (n > 10) n = 10; e->GetIntArrayRegion(v, 0, n * 4, all); HostTouch(all, n); }
-JAVA(void, key)(JNIEnv*, jclass, jint code, jboolean down) { HostKey(code, down); }
+JAVA(void, key)(JNIEnv*, jclass, jint code, jboolean down)
+{
+	const int escape = 0x01;
+	if (code == escape && down) g_backKeyAt = Seconds();
+	HostKey(code, down);
+}
 JAVA(void, pad)(JNIEnv*, jclass, jint i, jint buttons, jfloat lt, jfloat rt, jfloat lx, jfloat ly, jfloat rx, jfloat ry) { const float v[6] = { lt, rt, lx, ly, rx, ry }; HostPad(i, buttons, v); }

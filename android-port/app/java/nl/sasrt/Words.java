@@ -174,6 +174,7 @@ final class Words {
     {"Android first has to allow this app to install something. Turn on the switch and go back.", "Android moet deze app eerst toestaan iets te installeren. Zet het schuifje aan en ga terug.", "Android doit d'abord autoriser cette application à installer quelque chose. Active l'option et reviens.",
       "Android muss dieser App zuerst erlauben, etwas zu installieren. Schalte es ein und geh zurück.", "Prima Android deve permettere a quest'app di installare qualcosa. Attiva l'interruttore e torna indietro.", "Android primero tiene que permitir que esta app instale algo. Activa el interruptor y vuelve."},
     {"Turn on the switch and go back.", "Zet het schuifje aan en ga terug.", "Active l'option et reviens.", "Schalte es ein und geh zurück.", "Attiva l'interruttore e torna indietro.", "Activa el interruptor y vuelve."},
+    {"This is the old app. The new one stays.", "Dit is de oude app. De nieuwe blijft.", "C'est l'ancienne application. La nouvelle reste.", "Das ist die alte App. Die neue bleibt.", "Questa è la vecchia app. Quella nuova resta.", "Esta es la app antigua. La nueva se queda."},
     {"GO ON", "GA DOOR", "CONTINUER", "WEITER", "CONTINUA", "SEGUIR"},
     {"What is new", "Wat is er nieuw", "Nouveautés", "Was ist neu", "Novità", "Novedades"},
     {"UPDATES", "UPDATES", "MISES À JOUR", "UPDATES", "AGGIORNAMENTI", "ACTUALIZAR"},

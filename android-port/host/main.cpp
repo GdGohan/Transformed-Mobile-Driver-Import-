@@ -14,7 +14,9 @@
 #include <vector>
 static AImageReader* g_reader; static std::atomic<int> g_frames;
 void HostFrameShown() { ++g_frames; } bool HostInFront() { return true; }
-static int h_CameBack() { return 0; } static void h_Racing() {}
+static int h_CameBack() { return 0; }
+static int h_BackKey() { return 0; }
+static void h_Racing() {}
 // SASRT_TILT: a tilt for a test, "degrees to the right,degrees back"
 static int h_HasTilt() { return getenv("SASRT_TILT") != 0; }
 static void h_WantTilt() {}
@@ -31,7 +33,7 @@ static int h_Tilt(float* down)
 	down[2] = -cosf(right) * sinf(back);
 	return 1;
 }
-static const Export alone[] = { { "_h_CameBack", (void*)&h_CameBack }, { "_h_Racing", (void*)&h_Racing }, { "_h_HasTilt", (void*)&h_HasTilt }, { "_h_WantTilt", (void*)&h_WantTilt }, { "_h_Tilt", (void*)&h_Tilt } };
+static const Export alone[] = { { "_h_CameBack", (void*)&h_CameBack }, { "_h_BackKey", (void*)&h_BackKey }, { "_h_Racing", (void*)&h_Racing }, { "_h_HasTilt", (void*)&h_HasTilt }, { "_h_WantTilt", (void*)&h_WantTilt }, { "_h_Tilt", (void*)&h_Tilt } };
 EXPORTS(alone);
 void HostFrameWait() {}
 static void* Pictures(void*)

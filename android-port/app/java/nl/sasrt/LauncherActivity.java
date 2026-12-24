@@ -153,6 +153,8 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private void sendAway() {
     if (!Own.is(this) || !Own.installed(this, Own.SHARED) || Own.key(this) == null) { offerTest(); return; }
     startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + Own.SHARED)));
+    // (both have the same name: without this it looks as if the new one goes)
+    android.widget.Toast.makeText(getApplicationContext(), say("This is the old app. The new one stays."), android.widget.Toast.LENGTH_LONG).show();
     offerTest();
   }
   /** Once, at the first start with the game's files there. */
