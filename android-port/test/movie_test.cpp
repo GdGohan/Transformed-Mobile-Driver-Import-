@@ -1,12 +1,118 @@
-// Decodes a movie by itself: its pictures (YUV 4:2:0) and sound (16 bits) to files.  usage: movie_test <usm> <out.yuv> <out.raw> <most pictures>
-#define MOVIE_TEST
-#include "../host/movie.h"
+// Decodes a movie without the player: its pictures (YUV 4:2:0) and its sound (16 bits) go to files, for movie_test.py.
+//
+// usage: movie_test <usm> <pictures file> <sound file> <most pictures>
+#include "../host/movie/adx.h"
+#include "../host/movie/usm.h"
+#include "../host/movie/video.h"
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
-int main(int c, char** v)
+#include <cstdlib>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+
+namespace
 {
-	const int f = open(v[1], O_RDONLY); struct stat s; fstat(f, &s); const uint8_t* d = (const uint8_t*)mmap(nullptr, s.st_size, PROT_READ, MAP_SHARED, f, 0); movie::Video video; movie::Adx adx; std::deque<float> heard; FILE *y = fopen(v[2], "wb"), *a = fopen(v[3], "wb"); const int most = atoi(v[4]); int n = 0; double spent = 0; auto put = [&](movie::Picture* p) { if (n++ >= most) return; for (int i = 0; i < p->height; ++i) fwrite(&p->y[i * p->stride], p->width, 1, y); for (auto* q : { &p->u, &p->v }) for (int i = 0; i < p->height / 2; ++i) fwrite(&(*q)[i * p->stride / 2], p->width / 2, 1, y); };
-	auto u = [](const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; };
-	for (size_t at = 0; at + 32 <= (size_t)s.st_size && n < most;) { const uint8_t* h = d + at; const size_t size = u(h + 4); at += 8 + size; if ((h[15] & 3) || memcmp(h, "@SF", 3)) continue; const uint8_t* p = h + 8 + h[9]; const size_t len = size - h[9] - (h[10] << 8 | h[11]); if (h[3] == 'A') { adx.Add(p, len, heard); continue; } movie::Picture* out; const auto t = std::chrono::steady_clock::now(); const bool shown = video.Decode(p, len, out); spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); if (shown) put(out); }
-	if (n < most && video.Last()) put(video.Last()); for (float x : heard) { int16_t q = (int16_t)lrintf(x * 32768); fwrite(&q, 2, 1, a); } printf("%d pictures of %dx%d, %.2f ms each; sound %d channels %d Hz, %zu of %u\n", n, video.m_width, video.m_height, spent / std::max(1, n), adx.m_channels, adx.m_rate, heard.size() / 2, adx.m_count); return 0;
+	struct File
+	{
+		const uint8_t* data = nullptr;
+		size_t size = 0;
+	};
+
+	File Map(const char* path)
+	{
+		const int file = open(path, O_RDONLY);
+		struct stat status;
+		if (file < 0 || fstat(file, &status))
+		{
+			return {};
+		}
+		void* const mapped = mmap(nullptr, status.st_size, PROT_READ, MAP_SHARED, file, 0);
+		return mapped == MAP_FAILED ? File{} : File{(const uint8_t*)mapped, size_t(status.st_size)};
+	}
+
+	void WritePlane(FILE* out, const std::vector<uint8_t>& plane, int stride, int width, int height)
+	{
+		for (int y = 0; y < height; ++y)
+		{
+			fwrite(&plane[y * stride], width, 1, out);
+		}
+	}
+
+	void Write(FILE* out, const movie::Picture& picture)
+	{
+		WritePlane(out, picture.y, picture.stride, picture.width, picture.height);
+		WritePlane(out, picture.u, picture.stride / 2, picture.width / 2, picture.height / 2);
+		WritePlane(out, picture.v, picture.stride / 2, picture.width / 2, picture.height / 2);
+	}
+
+	void DecodePictures(const File& usm, FILE* out, int most)
+	{
+		typedef std::chrono::steady_clock Clock;
+		movie::VideoDecoder decoder;
+		movie::UsmStream stream(usm.data, usm.size, movie::UsmStream::kPictures);
+		movie::UsmStream::Piece piece;
+		Clock::duration spent{};
+		int count = 0;
+		while (count < most && stream.Next(piece))
+		{
+			const Clock::time_point start = Clock::now();
+			const movie::Picture* const picture = decoder.Decode(piece.data, piece.size);
+			spent += Clock::now() - start;
+			if (picture)
+			{
+				Write(out, *picture);
+				++count;
+			}
+		}
+		if (count < most && decoder.Last())
+		{
+			Write(out, *decoder.Last());
+			++count;
+		}
+		const double each = std::chrono::duration<double, std::milli>(spent).count() / std::max(1, count);
+		printf("%d pictures of %dx%d, %.2f ms each\n", count, decoder.Width(), decoder.Height(), each);
+	}
+
+	void DecodeSound(const File& usm, FILE* out)
+	{
+		movie::AdxDecoder decoder;
+		movie::UsmStream stream(usm.data, usm.size, movie::UsmStream::kSound);
+		movie::UsmStream::Piece piece;
+		std::deque<float> samples;
+		while (stream.Next(piece))
+		{
+			decoder.Add(piece.data, piece.size, samples);
+		}
+		for (const float sample : samples)
+		{
+			const int16_t whole = int16_t(lrintf(sample * 32768));
+			fwrite(&whole, sizeof(whole), 1, out);
+		}
+		printf("sound: %d channels of %d Hz, %zu samples each; there should be %u\n", decoder.Channels(),
+			decoder.Rate(), samples.size() / 2, decoder.SampleCount());
+	}
+} // namespace
+
+int main(int count, char** arguments)
+{
+	if (count != 5)
+	{
+		return 2;
+	}
+	const File usm = Map(arguments[1]);
+	FILE* const pictures = fopen(arguments[2], "wb");
+	FILE* const sound = fopen(arguments[3], "wb");
+	if (!usm.data || !pictures || !sound)
+	{
+		printf("a file can't be opened\n");
+		return 1;
+	}
+	DecodePictures(usm, pictures, atoi(arguments[4]));
+	DecodeSound(usm, sound);
+	fclose(pictures);
+	fclose(sound);
+	return 0;
 }

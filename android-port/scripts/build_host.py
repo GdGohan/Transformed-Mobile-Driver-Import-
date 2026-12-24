@@ -3,6 +3,7 @@
 usage: python scripts/build_host.py
 """
 import concurrent.futures
+import re
 import sys
 
 import art_names
@@ -16,9 +17,12 @@ JXRLIB = HOST / 'jxr'
 LIBARCHIVE = HOST / 'archive/libarchive'
 LIBLZMA = HOST / 'archive/liblzma'
 
-ONLY_IN_THE_APP = {'app.cpp', 'archive.cpp', 'tilt.cpp'}  # and everything in host/art
-ONLY_IN_THE_PROGRAM = {'main.cpp'}
-PART_OF_DXVK = {'vk_compat.cpp', 'wsi_android.cpp'}  # build_dxvk.py
+ONLY_IN_THE_APP = {'app.cpp', 'archive.cpp', 'frame_cost.cpp', 'performance_hints.cpp', 'speed_test.cpp',
+                   'tilt.cpp'}  # and everything in host/art
+ONLY_IN_THE_PROGRAM = {'main.cpp', 'test_input.cpp'}
+# What the image asks for and nothing may give: the insides of the game's own movie player, which never runs (host/movie).
+NOT_MADE = re.compile(r'_(DCT_|mpvcdec_|mpvidct_|mpvlib_|mpvmc_|mpvsl_)\w+')
+PART_OF_DXVK = {'vk_compat.cpp', 'vk_empty_slots.cpp', 'wsi_android.cpp'}  # compiled by build_dxvk.py
 
 NO_BUILD_PATHS = f'-ffile-prefix-map={PORT}=.'  # where it was built is nobody's business
 OWN_FLAGS = ['-std=c++17', '-O2', '-g1', '-fPIC', NO_BUILD_PATHS, '-fno-strict-aliasing', '-Wall', '-Wno-return-type-c-linkage',
@@ -79,12 +83,22 @@ def link(target, objects, *options):
     return result.returncode == 0
 
 
+def missing_functions(library):
+    """What the game asks for (link_guest.py lists it) and the host doesn't have; in the game such a call gives 0."""
+    wanted = BUILD / 'undefined.txt'
+    if not wanted.exists():
+        return []
+    names = set(re.findall(rb'(?<=\0)_\w+(?=\0)', library.read_bytes()))
+    return [name for name in wanted.read_text().split() if name.encode() not in names and not NOT_MADE.fullmatch(name)]
+
+
 def main():
     art_names.main()
     gen_d3d9.main()
     OUT.mkdir(parents=True, exist_ok=True)
     art = sorted((HOST / 'art').glob('*.cpp'))
-    own = [source for source in sorted(HOST.glob('*.cpp')) if source.name not in PART_OF_DXVK] + art
+    parts = sorted([*HOST.glob('*.cpp'), *HOST.glob('movie/*.cpp'), *HOST.glob('sound/*.cpp')])
+    own = [source for source in parts if source.name not in PART_OF_DXVK] + art
     libraries = [*jxrlib_sources(), *sorted(LIBARCHIVE.glob('*.c')), *sorted(LIBLZMA.rglob('*.c'))]
 
     failed = False
@@ -103,7 +117,10 @@ def main():
     program_linked = link('sasrt', program)
     app_linked = link('libsasrt.so', app, '-shared', '-Wl,-soname,libsasrt.so', '-Wl,-z,max-page-size=16384',
                       '-Wl,--no-undefined', '-Wl,--exclude-libs,ALL', '-llog', '-landroid')
-    sys.exit(0 if program_linked and app_linked else 1)
+    if not (program_linked and app_linked):
+        sys.exit(1)
+    if missing := missing_functions(OUT / 'libsasrt.so'):
+        sys.exit('THE GAME ASKS FOR FUNCTIONS THAT THE HOST DOES NOT HAVE: ' + ' '.join(missing))
 
 
 if __name__ == '__main__':
