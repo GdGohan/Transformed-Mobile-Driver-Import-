@@ -60,7 +60,6 @@ public:
 	virtual void OnAddedToGraph(); // 0x00544640
 	virtual SlSceneRef<SlSceneObject> GetSlSceneObject(); // 0x0045BAE0
 	virtual void OnUpdatedWorldMatrix(); // 0x00542F80
-	virtual void OnActivateRender() override; // not in the original: the entity comes on in the pose it starts in
 	virtual int SetAnimatorPtr(SeGraphNode* animator); // 0x00544750
 
 	void OnSetDebugDynamicLodTask(SlRenderContext&, void*);  // 0x00542380
