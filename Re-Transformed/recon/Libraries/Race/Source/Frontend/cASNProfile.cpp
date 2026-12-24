@@ -747,6 +747,13 @@ void cASNProfile::OnLoad()
 		m_tiltOn = 1;
 		m_altControl = UserControlOptions::kAltControl_Tilt;
 	}
+#ifdef __ANDROID__
+	// (always given there, for a first start and for a save of the Windows version; who chose tilting keeps it)
+	else if (m_altControl == UserControlOptions::kAltControl_Tilt)
+	{
+		m_tiltOn = 1;
+	}
+#endif
 	else if (SeApp::ms_pSingleton->FindCommandLineArg("touch") != 0)
 	{
 		m_tiltOn = 0;
@@ -784,6 +791,18 @@ void cASNProfile::OnLoad()
 	user->m_controlOptions.m_tiltOn = m_tiltOn;
 	user->m_controlOptions.m_altControl = m_altControl;
 	user->m_controlOptions.m_advanced = m_advanced != 0;
+#ifdef __ANDROID__
+	// the original forgot these two (the profile's names for them are guesses that turned out wrong)
+	const unsigned int kLastChoice = 2;
+	if (static_cast<unsigned int>(m_lastPlayers) <= kLastChoice)
+	{
+		user->m_controlOptions.m_pilotAid = m_lastPlayers;
+	}
+	if (static_cast<unsigned int>(m_difficulty2) <= kLastChoice)
+	{
+		user->m_controlOptions.m_buttonPosition = m_difficulty2;
+	}
+#endif
 	user->m_progressFlags = m_progressFlags;
 	user->m_ratedGames = m_savedUserFlag;
 	user->m_weightedRating = m_userLuck;
@@ -1179,6 +1198,12 @@ void cASNProfile::OnSave()
 	m_flightAssist = user->m_controlOptions.m_flightAssist != 0;
 	m_tiltOn = (user->m_controlOptions.m_tiltOn != 0 || user->m_controlOptions.m_altControl != UserControlOptions::kAltControl_Pad) ? 1 : 0;
 	m_altControlSet = 1;
+#ifdef __ANDROID__
+	// the original kept these only from the main menu's options, not from the pause menu's
+	m_altControl = user->m_controlOptions.m_altControl;
+	m_lastPlayers = user->m_controlOptions.m_pilotAid;
+	m_difficulty2 = user->m_controlOptions.m_buttonPosition;
+#endif
 	m_advanced = user->m_controlOptions.m_advanced != 0;
 	m_progressWords[1] = user->m_progressWords[1];   // the two halves, high first
 	m_progressWords[0] = user->m_progressWords[0];

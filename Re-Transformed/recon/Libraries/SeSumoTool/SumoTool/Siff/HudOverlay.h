@@ -95,7 +95,11 @@ namespace HudOverlay
 		{ 0x227FA704, 0, -1 },  // LAP_FINAL
 		{ 0x3B826EE4, 0, -1 },  // WRONG_WAY
 		{ 0x3E391DCE, 0, -1 },  // TIMER_CENTRAL_GOLDEN_AXE
-		{ 0x769CA870, 0, -1 },  // TIME_ATTACK
+		{ 0x769CA870, 0, -1 },  // TIME_ATTACK: the running time; its best time is a part of it, and goes to the left
+		{ 0x871C7A12, -1, 0 },  // PERSONAL_BEST_TIME
+		{ 0x14356116, -1, 0 },  // PB_ICON
+		{ 0xDE40B9A0, -1, 0 },  // BACK_1, behind that icon
+		{ 0x28B6004C, -1, 0 },  // PERSONAL_BEST_TIME_HEADER
 		{ 0x721C3FFF, 0, -1 },  // DRIFT_TIMER
 		{ 0xD0A7BA39, 0, -1 },  // LAPS
 		{ 0xE29422E1, 0, -1 },  // TIMER_CENTRAL
@@ -135,6 +139,15 @@ namespace HudOverlay
 		return entry->m_id == id ? entry : 0;
 	}
 
+	// the name of an object's key frame list: a group begins with it, a text or a picture has two other names first
+	inline unsigned int GetKeyFrameList(const Siff::Object::TableEntry* entry)
+	{
+		const unsigned int kGroup = 0x504F5247;  // 'GROP'
+		const unsigned int kOrderedGroup = 0x44524F47;  // 'GORD'
+		const unsigned int* const data = static_cast<const unsigned int*>(entry->m_pData);
+		return entry->m_type == kGroup || entry->m_type == kOrderedGroup ? data[0] : data[2];
+	}
+
 	inline void Shift(CKeyFrameEntry& frames, float across, float down)
 	{
 		for (unsigned int i = 0; i < frames.m_count; ++i)
@@ -154,7 +167,7 @@ namespace HudOverlay
 		for (unsigned int i = 0; i < kEdgeCount && !fit.None(); ++i)
 		{
 			const Siff::Object::TableEntry* const entry = FindEntry(library, kEdges[i].m_id);
-			CKeyFrameEntry* const frames = entry != 0 ? loadSet->m_keyFrames.GetKeyFrameEntry(*static_cast<const unsigned int*>(entry->m_pData)) : 0;
+			CKeyFrameEntry* const frames = entry != 0 ? loadSet->m_keyFrames.GetKeyFrameEntry(GetKeyFrameList(entry)) : 0;
 			if (frames == 0 || frames->m_count == 0 ||
 				(s_moved[i] == frames && s_first[i][0] == frames->m_pFrames[0].m_x && s_first[i][1] == frames->m_pFrames[0].m_y))
 			{

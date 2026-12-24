@@ -11,6 +11,7 @@
 #include "Racer.h"
 #include "ToolSceneManager.h"
 #include "User.h"
+#include "Libraries/MemoryCard/Common/SeMemoryCardManager.h"
 #include "Libraries/Race/Source/Frontend/cASNProfile.h"
 #include "Libraries/Race/Source/Frontend/cFrontEndScene.h"
 #include "Libraries/Race/Source/Frontend/cTouchAreaList.h"
@@ -259,7 +260,6 @@ namespace
 		void Open(PauseHandler* handler);
 		void Update();
 		void Close();
-		void BackKey();
 
 		virtual void TouchMenu_AreaPressed(unsigned int area) override;
 		virtual void TouchMenu_AreaReleased(unsigned int area) override;
@@ -304,6 +304,7 @@ namespace
 		void ChangeVolume(int row, unsigned int volume);
 		void DragVolume();
 		void SaveVolumes();
+		void SaveOptions();
 
 		// the settings page
 		void ShowSettings();
@@ -478,7 +479,7 @@ namespace
 
 	void Menu::CloseOptions()
 	{
-		SaveVolumes();
+		SaveOptions();
 		PlaySound(cFrontEndScene::kSound_LargePaneOff);
 		Play(kPages[m_page].m_group, kAnimOffStart, kAnimOffEnd, false);
 		Play(kBackGroup, kAnimOffStart, kAnimOffEnd, false);
@@ -591,24 +592,6 @@ namespace
 		ShowPage(GetControlPage(), true);
 	}
 
-	void Menu::BackKey()
-	{
-		if (m_state == State_Menu)
-		{
-			ButtonReleased(Button_Resume);
-		}
-		else if (m_state == State_QuitQuestion)
-		{
-			PopUpManager::ms_pSE_RTTI_SINGLETON->PostCloseRequest(Hash("kQUIT"));
-			QuitAnswered(this, 0);
-		}
-		else if (m_state == State_Options && !IsSliding())
-		{
-			PlaySound(cFrontEndScene::kSound_Select);
-			BackReleased();
-		}
-	}
-
 	bool Menu::IsSliding() const
 	{
 		SceneManager* const scenes = ToolSceneManager();
@@ -662,6 +645,17 @@ namespace
 		for (const VolumeRow& row : kVolumes)
 		{
 			g_ASNProfile->*row.m_saved = m_pHandler->*row.m_volume;
+		}
+	}
+
+	// (the profile takes the ways of steering and their settings from the user itself)
+	void Menu::SaveOptions()
+	{
+		SaveVolumes();
+		if (g_ASNProfile != 0)
+		{
+			g_ASNProfile->OnSave();
+			SeMemoryCardManager::ms_pSE_RTTI_SINGLETON->StartAutoSave();
 		}
 	}
 
@@ -1047,11 +1041,6 @@ namespace MobilePauseMenu
 	void Update()
 	{
 		s_menu.Update();
-	}
-
-	void Back()
-	{
-		s_menu.BackKey();
 	}
 
 	void Close()

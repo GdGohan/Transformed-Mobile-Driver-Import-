@@ -1635,6 +1635,9 @@ void cFrontEndManager::HandleCursorMovement(unsigned int pad, bool held, unsigne
 	}
 }
 
+#ifdef __ANDROID__
+extern "C" int h_BackKey();  // whether the device's back key was pressed; told once
+#endif
 void cFrontEndManager::UpdateControllers(unsigned int channel, bool held)
 {
 	const int lastType = g_LastMenuDeviceType;
@@ -1666,6 +1669,13 @@ void cFrontEndManager::UpdateControllers(unsigned int channel, bool held)
 			bar->RefreshButtonPrompts(m_MasterPlayerDevice, 0xFFFFFFFF);
 		}
 	}
+
+#ifdef __ANDROID__
+	if (h_BackKey() != 0)
+	{
+		AddButtonPress(m_MasterPlayerDevice, Button_Cancel);
+	}
+#endif
 
 	// the first mouse moves the cursor
 	const unsigned int mice = g_pMouseDevices != 0 ? static_cast<unsigned int>(g_pMouseDevices->size()) : 0;

@@ -18,9 +18,6 @@ namespace MobilePauseMenu
 	bool IsOpen();
 	void Update();
 
-	// the device's back key: as the button to go back, and on the first screen as the one to resume
-	void Back();
-
 	// off at once
 	void Close();
 #else
@@ -29,7 +26,6 @@ namespace MobilePauseMenu
 	inline void Open(PauseHandler*) {}
 	inline bool IsOpen() { return false; }
 	inline void Update() {}
-	inline void Back() {}
 	inline void Close() {}
 #endif
 }

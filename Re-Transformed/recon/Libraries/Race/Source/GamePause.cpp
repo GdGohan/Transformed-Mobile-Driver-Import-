@@ -2754,9 +2754,6 @@ void PauseHandler::Update()
 	{
 		GameManager_OnPlatformEvent(6, 0, 0);
 	}
-	const bool backKey = h_BackKey() != 0;
-#else
-	const bool backKey = false;
 #endif
 	PauseHandler_PauseTest();  // not in the original: a test run's pause key (SART_PAUSETEST)
 	if (m_requestPending != 0)
@@ -2787,10 +2784,6 @@ void PauseHandler::Update()
 			return;
 		}
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->UpdateControllers(1, true);
-		if (backKey)
-		{
-			MobilePauseMenu::Back();
-		}
 		MobilePauseMenu::Update();
 		return;
 	}
@@ -2798,9 +2791,10 @@ void PauseHandler::Update()
 	{
 		int racer = GetPausingRacer();
 #ifdef __ANDROID__
-		if (racer < 0 && backKey)
+		if (racer < 0)
 		{
-			racer = GetTouchRacer(this);
+			const int touchRacer = GetTouchRacer(this);
+			racer = touchRacer >= 0 && h_BackKey() != 0 ? touchRacer : -1;
 		}
 #endif
 		if (racer < 0)
@@ -2854,18 +2848,15 @@ void PauseHandler::Update()
 	}
 	else
 	{
-		cFrontEndManager::ms_pSE_RTTI_SINGLETON->UpdateControllers(1, true);
 #ifdef __ANDROID__
-		if (backKey && m_step == 0 && m_menuOpened == 0 && m_pActiveMenu->IsTakingInput())
+		// (in the other menus and questions the key counts as cancelling: UpdateControllers)
+		if (m_pActiveMenu->m_pParentMenu == 0 && m_step == 0 && m_menuOpened == 0 && m_pActiveMenu->IsTakingInput() && h_BackKey() != 0)
 		{
-			if (m_pActiveMenu->m_pParentMenu == 0)
-			{
-				EndPause(0);
-				return;
-			}
-			m_pActiveMenu->GoBack(1);
+			EndPause(0);
+			return;
 		}
 #endif
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->UpdateControllers(1, true);
 		m_pActiveMenu->Update();
 	}
 	if (m_racer == -1 || (Network_IsNetworkGame() && RaceHandler::m_iNumActiveRacers == RaceHandler::m_iNumFinishers))
