@@ -1,0 +1,57 @@
+package nl.sasrt;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+
+/** Writes files in such a way that a phone that goes out in the middle leaves no half ones that look whole. */
+final class SafeFiles {
+  /** What a file is called until all of it is there. */
+  static final String UNFINISHED = ".part";
+
+  /**
+   * Waits until these files (or what is in these folders) are really on the disk: a phone that goes out just after must
+   * not leave empty files behind a mark that says they are there.
+   */
+  static void settle(File... files) throws IOException {
+    for (File file : files) {
+      if (file.isDirectory()) {
+        settle(file.listFiles());
+      } else if (file.isFile()) {
+        try (FileInputStream in = new FileInputStream(file)) {
+          in.getFD().sync();
+        }
+      }
+    }
+  }
+
+  /** Writes a file, which has its name only once all of it is on the disk. */
+  static void write(File to, byte[] data) throws IOException {
+    File unfinished = new File(to.getPath() + UNFINISHED);
+    to.getParentFile().mkdirs();
+    try (OutputStream out = new FileOutputStream(unfinished)) {
+      out.write(data);
+    }
+    settle(unfinished);
+    rename(unfinished, to);
+  }
+
+  static void rename(File from, File to) throws IOException {
+    if (!from.renameTo(to)) {
+      throw new IOException(to.getName());
+    }
+  }
+
+  /** Deletes a file, or a folder with all that is in it. */
+  static void wipe(File file) {
+    File[] inside = file.listFiles();
+    if (inside != null) {
+      for (File each : inside) {
+        wipe(each);
+      }
+    }
+    file.delete();
+  }
+}

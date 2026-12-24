@@ -39,4 +39,5 @@ AllowShortBlocksOnASingleLine: Empty
 SeparateDefinitionBlocks: Always
 SortIncludes: Never
 ReflowComments: true
+BreakStringLiterals: false  # dev/check_words.py looks for whole texts
 ...

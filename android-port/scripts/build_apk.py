@@ -142,8 +142,8 @@ def compile_java():
     classes.mkdir()
     must('javac', '-encoding', 'UTF-8', '--release', '17', '-Xlint:-options', '-cp', android_jar(), '-d', classes,
          *(APP / 'java').rglob('*.java'))
-    must(newest('build-tools') / 'd8.bat', '--min-api', '30', '--lib', android_jar(), '--output', WORK,
-         *classes.rglob('*.class'))
+    packed = shutil.make_archive(WORK / 'classes', 'zip', classes)  # (all their names together are too long for a command)
+    must(newest('build-tools') / 'd8.bat', '--min-api', '30', '--lib', android_jar(), '--output', WORK, packed)
     return WORK / 'classes.dex'
 
 

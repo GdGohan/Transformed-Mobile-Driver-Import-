@@ -2,11 +2,19 @@ package nl.sasrt;
 
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
 
-/** The start screen's texts, by the English one. */
+/**
+ * The start screen's texts: the code asks for one by its English text, with say(). dev/check_words.py checks that each
+ * is there in all languages, is used, and has only letters that the game's own fonts have.
+ */
 final class Words {
   static final String[] CODES = {"en", "nl", "fr", "de", "it", "es"};
-  /** The languages' names, in the language of the start screen. */
+  static final int ENGLISH = 0;
+
+  // clang-format off
+  /** The languages' names, for each language of the start screen. */
   private static final String[][] NAMES = {
     {"English", "Dutch", "French", "German", "Italian", "Spanish"},
     {"Engels", "Nederlands", "Frans", "Duits", "Italiaans", "Spaans"},
@@ -14,10 +22,8 @@ final class Words {
     {"Englisch", "Niederländisch", "Französisch", "Deutsch", "Italienisch", "Spanisch"},
     {"Inglese", "Olandese", "Francese", "Tedesco", "Italiano", "Spagnolo"},
     {"Inglés", "Neerlandés", "Francés", "Alemán", "Italiano", "Español"}};
-  static String name(int language) { return NAMES[now][language]; }
-  static int now() { return now; }
-  /** The language with this name, in English or in that language itself, or -1. */
-  static int called(String name) { for (int i = 0; i < CODES.length; i++) if (name.equalsIgnoreCase(NAMES[0][i]) || name.equalsIgnoreCase(NAMES[i][i]) || name.equalsIgnoreCase(CODES[i])) return i; return -1; }
+
+  /** Every text in the languages of CODES. A %s is filled in by say(). */
   private static final String[][] ALL = {
     // the main menu
     {"LOW", "LAAG", "BAS", "NIEDRIG", "BASSO", "BAJO"},
@@ -219,18 +225,67 @@ final class Words {
     {"Your progress is loaded. It is there when you start the game.", "Je voortgang is ingeladen. Hij is er zodra je het spel start.", "Ta progression est chargée. Elle sera là quand tu lanceras le jeu.", "Dein Fortschritt ist geladen. Er ist da, wenn du das Spiel startest.", "I tuoi progressi sono caricati. Li trovi quando avvii il gioco.", "Tu progreso está cargado. Estará ahí cuando inicies el juego."},
     {"Back", "Terug", "Retour", "Zurück", "Indietro", "Atrás"},
   };
-  private static final HashMap<String, String[]> BY = new HashMap<>();
-  static { for (String[] w : ALL) BY.put(w[0], w); }
-  private static int now;
+  // clang-format on
 
-  static int of(String code) { for (int i = 0; i < CODES.length; i++) if (CODES[i].equals(code)) return i; return -1; }
+  private static final Map<String, String[]> BY_ENGLISH = new HashMap<>();
+
+  static {
+    for (String[] row : ALL) {
+      BY_ENGLISH.put(row[ENGLISH], row);
+    }
+  }
+
+  /** The language of the start screen. */
+  private static int current;
+
+  static int now() {
+    return current;
+  }
+
+  /** The name of a language, in the language of the start screen. */
+  static String name(int language) {
+    return NAMES[current][language];
+  }
+
+  /** The language with this name, in English or in that language itself, or with this code; else -1. */
+  static int called(String name) {
+    for (int i = 0; i < CODES.length; i++) {
+      if (name.equalsIgnoreCase(NAMES[ENGLISH][i]) || name.equalsIgnoreCase(NAMES[i][i])
+          || name.equalsIgnoreCase(CODES[i])) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The language with this code, or -1. */
+  static int of(String code) {
+    for (int i = 0; i < CODES.length; i++) {
+      if (CODES[i].equals(code)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   /** The phone's language as far as the start screen has it, else English. */
-  static int phone() { return Math.max(0, of(Locale.getDefault().getLanguage())); }
-  static void choose(String code) { int i = of(code); now = i < 0 ? phone() : i; }
+  static int phone() {
+    return Math.max(ENGLISH, of(Locale.getDefault().getLanguage()));
+  }
+
+  /** The phone's when there is none with this code. */
+  static void choose(String code) {
+    int language = of(code);
+    current = language < 0 ? phone() : language;
+  }
+
+  /** The text in the language of the start screen, with these in the places of its %s. */
   static String say(String english, Object... with) {
-    String[] w = BY.get(english);
-    String s = w == null ? english : w[now];
-    for (Object o : with) s = s.replaceFirst("%s", java.util.regex.Matcher.quoteReplacement(String.valueOf(o)));
-    return s;
+    String[] row = BY_ENGLISH.get(english);
+    String text = row == null ? english : row[current];
+    for (Object each : with) {
+      text = text.replaceFirst("%s", Matcher.quoteReplacement(String.valueOf(each)));
+    }
+    return text;
   }
 }

@@ -7,14 +7,36 @@ import android.graphics.Point;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
 
-/** The app's picture always lies on its side. On a phone Android turns the screen for an app that asks for it. On a large screen (a tablet, a phone that was folded open) it may
- * not: held upright, it would show the app small, in the middle. There the app takes the screen as it is, and turns its own picture by a quarter: x goes down the screen and y to the left. */
+/**
+ * The app's picture always lies on its side. On a phone Android turns the screen for an app that asks for it. On a
+ * large screen (a tablet, a phone that was folded open) it may not: held upright, it would show the app small, in the
+ * middle. There the app takes the screen as it is, and turns its own picture by a quarter: x goes down the screen and y
+ * to the left.
+ */
 final class Lying {
-  static boolean large(Activity a) { return whole(a).getResources().getConfiguration().smallestScreenWidthDp >= 600; }
+  /** From this width on, in dp, Android doesn't turn the screen for an app. */
+  private static final int LARGE = 600;
+
+  static boolean isLarge(Activity activity) {
+    Context wholeScreen = activity.getApplicationContext().createDisplayContext(screen(activity));
+    return wholeScreen.getResources().getConfiguration().smallestScreenWidthDp >= LARGE;
+  }
+
   /** Asks for what suits the screen: from onCreate, and when the screen has become another one. */
-  static void ask(Activity a) { a.setRequestedOrientation(large(a) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE); }
+  static void ask(Activity activity) {
+    activity.setRequestedOrientation(isLarge(activity) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                                                       : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+  }
+
   /** The screen itself, not the part of it that Android has given the app. */
-  static Display screen(Activity a) { return a.getApplicationContext().getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY); }
-  private static Context whole(Activity a) { return a.getApplicationContext().createDisplayContext(screen(a)); }
-  static String size(Activity a) { Point p = new Point(); screen(a).getRealSize(p); return Math.max(p.x, p.y) + "x" + Math.min(p.x, p.y); }
+  static Display screen(Activity activity) {
+    return activity.getApplicationContext().getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+  }
+
+  /** The screen's size as a text, the same whichever way it is held. */
+  static String size(Activity activity) {
+    Point size = new Point();
+    screen(activity).getRealSize(size);
+    return Math.max(size.x, size.y) + "x" + Math.min(size.x, size.y);
+  }
 }

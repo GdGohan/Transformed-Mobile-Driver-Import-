@@ -1,0 +1,104 @@
+package nl.sasrt;
+
+import android.content.Context;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Which files the port needs of the PC version, and how to find them in what the player chose. */
+final class PcVersion {
+  /** It also has the sound's code books. */
+  static final String PROGRAM = "ASN_App_PcDx9_Final.exe";
+  static final String FRONTEND = "Data/Frontend";
+  static final String FRONTEND_LIST = "Data/Frontend.toc";
+  static final String FRONTEND_PART = "Data/Frontend.M00";
+  static final String[] PACKS = {FRONTEND, "Data/GameAssets", "Data/GameData"};
+
+  static final String[] NEEDED = {FRONTEND_PART, FRONTEND_LIST, "Data/GameAssets.M00", "Data/GameAssets.M01",
+      "Data/GameAssets.toc", "Data/GameData.M00", "Data/GameData.toc", Sounds.BANKS, "Data/sound/StreamsEng.pck",
+      Sounds.STREAMS, PROGRAM};
+
+  private static final int LARGEST_PROGRAM = 1 << 26;
+  private static final String IS_FRONTEND_LIST = "(?i)(.*/)?Frontend\\.toc";
+  private static final String IS_WANTED =
+      "(?i)Data/\\w+\\.(M\\d\\d|toc)|Data/sound/(SoundBanks|Streams\\w+)\\.pck|Data/movies/\\w+\\.usm";
+
+  /** Its files by the names they get here (such as Data/Frontend.toc), or null when it isn't among these. */
+  static Map<String, SuppliedFile> find(List<SuppliedFile> files) {
+    String dataFolder = dataFolder(files);
+    if (dataFolder == null) {
+      return null;
+    }
+    String programPath = dataFolder.replaceFirst("[^/]*/$", "") + PROGRAM;
+    Map<String, SuppliedFile> found = new LinkedHashMap<>();
+    for (SuppliedFile file : files) {
+      if (file.path.equalsIgnoreCase(programPath)) {
+        found.putIfAbsent(PROGRAM, file);
+      } else if (file.path.startsWith(dataFolder)) {
+        String name = "Data/" + file.path.substring(dataFolder.length());
+        if (name.matches(IS_WANTED)) {
+          found.putIfAbsent(asUsual(name), file);
+        }
+      }
+    }
+    return found;
+  }
+
+  /** The folder with Frontend.toc; when there are more, the one with the shortest path. */
+  private static String dataFolder(List<SuppliedFile> files) {
+    String shortest = null;
+    for (SuppliedFile file : files) {
+      if (file.path.matches(IS_FRONTEND_LIST)) {
+        String folder = file.path.substring(0, file.path.length() - "Frontend.toc".length());
+        if (shortest == null || folder.length() < shortest.length()) {
+          shortest = folder;
+        }
+      }
+    }
+    return shortest;
+  }
+
+  /** The name with its capitals where they usually are: here, unlike on Windows, they matter. */
+  private static String asUsual(String name) {
+    String usual = name;
+    for (String needed : NEEDED) {
+      if (needed.equalsIgnoreCase(name)) {
+        usual = needed;
+      }
+    }
+    return usual.replaceFirst("(?i)^Data/sound/", "Data/sound/").replaceFirst("(?i)^Data/movies/", "Data/movies/");
+  }
+
+  static byte[] readProgram(Map<String, SuppliedFile> files) throws IOException {
+    return files.get(PROGRAM).readAll(LARGEST_PROGRAM);
+  }
+
+  /** What is wrong with the files that were found, for the player to read; or null. */
+  static String problem(Context context, Map<String, SuppliedFile> files) throws IOException {
+    for (String name : NEEDED) {
+      if (!files.containsKey(name) || files.get(name).size == 0) {
+        return isCutOff(name);
+      }
+    }
+    if (files.get(PROGRAM).isInOrder()) {
+      return null; // (to look into an archive's files all of it has to be unpacked: FileCopier sees to that)
+    }
+    for (String pack : PACKS) {
+      String lacking = Packs.lacking(files, pack);
+      if (lacking != null) {
+        return isCutOff(lacking);
+      }
+    }
+    return Image.fits(context, readProgram(files)) ? null : isOtherProgram();
+  }
+
+  static String isCutOff(String name) {
+    return Words.say("This PC version is not complete: %s is missing or cut off.", name);
+  }
+
+  static String isOtherProgram() {
+    return Words.say(
+        "%s is another one than the app needs. Let Steam verify the files of the game, and choose it again.", PROGRAM);
+  }
+}
