@@ -271,13 +271,17 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
     Matcher cap = FRAME_CAP.matcher(options == null ? "" : options);
     int rate = cap.find() ? Math.max(USUAL_FRAME_RATE, Integer.parseInt(cap.group(1))) : USUAL_FRAME_RATE;
-    surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
+    if (Build.VERSION.SDK_INT >= 31) {
+      surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
+    } else {
+      surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+    }
   }
 
   private void startGame() {
     try {
       File image = GameParts.unpack(this, gameFolder);
-      // the phone's test leaves the player's progress alone
+      // the device's test leaves the player's progress alone
       File save = new File(getFilesDir(), isTest() ? "testsave" : "save");
       save.mkdirs();
       start(gameFolder.getPath(), save.getPath(), getCacheDir().getPath(), image.getPath(),
