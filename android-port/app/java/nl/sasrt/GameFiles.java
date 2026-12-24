@@ -205,7 +205,7 @@ final class GameFiles {
       sounded = true; to.sounds();
     }
   }
-  /** Keeps the few files of the iOS version that the app uses; together some 5 MB. */
+  /** Keeps the few files of the iOS version that the app uses; together some 20 MB. */
   private void keepIos() throws IOException {
     byte[] toc = ios.get("common.toc").all(1 << 24);
     ArrayList<long[]> places = new ArrayList<>();

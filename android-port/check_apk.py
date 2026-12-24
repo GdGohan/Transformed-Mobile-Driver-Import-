@@ -26,7 +26,7 @@ def game():   # (what it is, bytes, a piece every so many)
             if i.is_dir(): continue
             with z.open(i) as h:
                 while b := h.read(1 << 27): yield 'ipa: '+i.filename.rsplit('/', 1)[-1], b, 16 if i.file_size < 1 << 25 else 1024
-    for f in ('touch_ios.tex', 'hud_ios.bin', 'intro_ios.bin', 'music/Data/sound/SoundBanks.pck', 'music/Data/sound/StreamsMulti.pck', 'music/Data/sound/books.bin'):
+    for f in ('touch_ios.tex', 'hud_ios.bin', 'intro_ios.bin', 'pause_ios.bin', 'music/Data/sound/SoundBanks.pck', 'music/Data/sound/StreamsMulti.pck', 'music/Data/sound/books.bin'):
         if (HERE/'build'/f).exists(): yield 'made: '+f, (HERE/'build'/f).read_bytes(), 16
     for f in sorted((HERE/'build/menu').glob('*')) if (HERE/'build/menu').exists() else ():
         b = f.read_bytes(); yield 'made: '+f.name, b, 16

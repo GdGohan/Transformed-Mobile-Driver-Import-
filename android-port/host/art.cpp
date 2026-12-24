@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -221,19 +222,22 @@ namespace art
 		}
 		Sheet Read(uint32_t p) override { if (p >= pk.size()) Fail("a sheet is missing in the PC version"); const Bytes& t = c["PTEX"]; const uint8_t* d = At(t, pk[p].first, pk[p].second); return Dds(Bytes(d, d + pk[p].second)); }
 	};
+	const char* const kLanguages[] = { "en", "fr", "ge", "it", "sp" };
 	const char* const kIos[] = { "ioshud_elements/ioshud_elements_en", "iostrack_intro/iostrack_intro_en", "iostrack_intro/iostrack_intro_fr", "iostrack_intro/iostrack_intro_ge", "iostrack_intro/iostrack_intro_it", "iostrack_intro/iostrack_intro_sp" };
 	string IosName(const string& n) { return n.substr(n.find('/') + 1) + ".sip"; }  // (how the app keeps it)
 	struct Draw { uint32_t layer; Id name, tex; double w, h, N[6], al, col[3]; };
 	typedef std::unordered_map<Id, double> Times;
 	struct Ios : Scene
 	{
-		struct Pack { uint32_t w, h, bpp, kind, at, size; }; vector<Pack> pack; Bytes gpu;
+		struct Pack { uint32_t w, h, bpp, kind, at, size; }; vector<Pack> pack; Bytes gpu; std::map<string, Bytes> relocations;  // (per chunk the places of its addresses)
 		Ios(const string& folder, const string& name)
 		{
 			const Bytes b = File(folder + "/" + IosName(name)); vector<uint32_t> cs; for (size_t i = 48; U(b, i); i += 4) cs.push_back(U(b, i));
 			vector<Bytes> out(cs.size()); int slot[3] = { 0, 1, 2 }; int nxt = 3; size_t p = U(b, 8); const int count = int(cs.size());
 			for (bool any = true; any; ) { any = false; for (int& s : slot) { if (s < 0) continue; if (s >= count) { s = -1; continue; } const size_t n = std::min<size_t>(32768, cs[s] - out[s].size()); const uint8_t* d = At(b, p, n); out[s].insert(out[s].end(), d, d + n); p += n; if (out[s].size() == cs[s]) { s = nxt < count ? nxt : -1; ++nxt; } any = true; } }
 			const int n = At(b, 28, 1)[0], m = At(b, 36, 1)[0]; if (n + m > count) Fail("a file of the iOS version is damaged"); Bytes scene; for (int i = 0; i < n + m; ++i) { const Bytes q = Inflate(out[i].data(), out[i].size()); Bytes& to = i < n ? scene : gpu; to.insert(to.end(), q.begin(), q.end()); }
+			Bytes relo; for (int i = n + m; i < count; ++i) { const Bytes q = Inflate(out[i].data(), out[i].size()); relo.insert(relo.end(), q.begin(), q.end()); }
+			for (size_t at = 0; at + 20 <= relo.size(); ) { const uint32_t size = U(relo, at + 4), used = U(relo, at + 8); if (size < 16 || used < 4) break; const uint8_t* q = At(relo, at + 16, used); relocations[string((const char*)q, 4)].assign(q + 4, q + used); at += size; }
 			Chunks(scene); const Bytes& t = c["PTEX"]; const uint32_t packs = U(t, 0), cnt = U(t, 4); for (uint32_t i = 0; i < packs; ++i) { Pack q; memcpy(&q, At(t, 12 + 32ull * i, 24), 24); pack.push_back(q); }
 			const size_t e = 8 + 32ull * packs; for (uint32_t i = 0; i < cnt; ++i) { std::array<double, 8> uv; for (int j = 0; j < 8; ++j) uv[j] = F(t, e + 4 + 56ull * i + 4 * j); rec[U(t, e + 56ull * i)] = { uv, U(t, e + 36 + 56ull * i) }; }
 		}
@@ -386,6 +390,10 @@ namespace art
 		Save(out, B.b.data(), B.b.size()); if (!intro) L.pc = std::move(own);
 	}
 
+	// ---- the pause menu (pause_ios.py)
+#include "art_badges.h"
+#include "art_pause.h"
+
 	// ---- the touch buttons (touch_ios.py)
 	const Id kFirst = 0x70550000; enum { DRIFT, STEER, KNOB, ITEM, PAUSE, UP, DOWN, NONE };
 	struct Job { Id name; bool bars; vector<Draw> L; double cx, cy, w, h, px; };
@@ -441,10 +449,11 @@ namespace art
 		for (int k = 0; k < 21; ++k) { const double on = 215 + std::max(k - 10, 0); L.clear(); for (auto& q : part(br, I("ITEM"), { { I("WEAPON_V2"), 0 }, { back, 20 }, { colour, k == 0 ? 0 : std::min(10 + k, 20) }, { blue, on }, { red, on } })) if (std::find(behind.begin(), behind.end(), q.name) != behind.end() || (q.name == plus && k == 0)) L.push_back(q); ring(L, I("WEAPON_RING"), cx, cy, w); jobs.push_back({ kFirst + ITEM * 256 + k, false, L, cx, cy, w, w, 200 / w }); }
 		const Id arrows = I("ARROWUP_ANIM"); const vector<Id> each = under(arrows, true);
 		for (int k = 0; k < 30; ++k) { vector<std::pair<Id, double>> more = { { arrows, 44 } }; for (Id q : each) more.push_back({ q, 45 + 5 * k }); L = part(br, arrows, more); if (L.empty()) Fail("the arrows are missing in the iOS version"); double sum = 0, lo = 1e9, hi = -1e9, mx, my; for (auto& q : L) { Middle(q, mx, my); sum += mx; lo = std::min(lo, my); hi = std::max(hi, my); } jobs.push_back({ kFirst + UP * 256 + k, false, L, sum / 5, (lo + hi) / 2, .1, .1452, 1322 }); }
-		Pics pics; pics.push_back({ kFirst + NONE * 256, Pic(8, 8) }); Keep letters; Hud(S, data, toc, pics, letters, false, {}, out + "/hud_ios.bin");
-		const Id tap = 0x58fcc9f2; vector<std::pair<string, string>> strings; const char* const lang[] = { "en", "fr", "ge", "it", "sp" };
-		for (int i = 0; i < 5; ++i) { Pc p(data, toc, string("track_intro/track_intro_") + lang[i]); Ios q(ios, kIos[1 + i]); string a = p.text[tap]; while (!a.empty() && (uint8_t(a[0]) == 0xef || uint8_t(a[0]) == 0x80)) a.erase(0, 1); strings.push_back({ a, q.text[tap] }); }
+		Pics pics; pics.push_back({ kFirst + NONE * 256, Pic(8, 8) }); Badges(data, toc, pics); Keep letters; Hud(S, data, toc, pics, letters, false, {}, out + "/hud_ios.bin");
+		const Id tap = 0x58fcc9f2; vector<std::pair<string, string>> strings; 
+		for (int i = 0; i < 5; ++i) { Pc p(data, toc, string("track_intro/track_intro_") + kLanguages[i]); Ios q(ios, kIos[1 + i]); string a = p.text[tap]; while (!a.empty() && (uint8_t(a[0]) == 0xef || uint8_t(a[0]) == 0x80)) a.erase(0, 1); strings.push_back({ a, q.text[tap] }); }
 		{ Ios T(ios, kIos[1]); Hud(T, data, toc, pics, letters, true, strings, out + "/intro_ios.bin"); }
+		Pause(ios, letters, out + "/pause_ios.bin");
 		for (auto& j : jobs) for (auto& q : j.L) if (q.al > 0) S.Soft(q.tex); vector<Pic> done(jobs.size()); std::atomic<size_t> next{ 0 }; vector<std::thread> all; for (int i = 0; i < 6; ++i) all.emplace_back([&] { for (size_t k; (k = next++) < jobs.size(); ) done[k] = Bake(S.ready, jobs[k]); }); for (auto& t : all) t.join(); for (size_t i = 0; i < jobs.size(); ++i) pics.push_back({ jobs[i].name, std::move(done[i]) });
 		// the pictures, side by side on one sheet, in the game's own kind of texture pack
 		std::stable_sort(pics.begin(), pics.end(), [](const std::pair<Id, Pic>& a, const std::pair<Id, Pic>& b) { return a.second.h > b.second.h; }); const int SW = 2048; struct Rec { Id n; int x, y, w, h; }; vector<Rec> rec; int x = 1, y = 1, row = 0;

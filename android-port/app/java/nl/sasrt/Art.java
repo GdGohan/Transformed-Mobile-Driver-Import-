@@ -8,9 +8,11 @@ import java.nio.file.Files;
 /** The look of the game's own menus and the iOS version's buttons and race screen, made on the phone out of the player's own files (host/art.cpp). None of it comes with the app. */
 final class Art {
   /** Goes up when an update of the app makes them in another way: they are then made anew, out of the files that are on the phone. */
-  private static final int VERSION = 2;
+  private static final int VERSION = 3;
   /** What is kept of the iOS version. */
-  static final String[] IOS = {"ioshud_elements/ioshud_elements_en", "iostrack_intro/iostrack_intro_en", "iostrack_intro/iostrack_intro_fr", "iostrack_intro/iostrack_intro_ge", "iostrack_intro/iostrack_intro_it", "iostrack_intro/iostrack_intro_sp"};
+  static final String[] IOS = {"ioshud_elements/ioshud_elements_en", "iostrack_intro/iostrack_intro_en", "iostrack_intro/iostrack_intro_fr", "iostrack_intro/iostrack_intro_ge", "iostrack_intro/iostrack_intro_it", "iostrack_intro/iostrack_intro_sp",
+    "pausemenu/pausemenu_en", "pausemenu/pausemenu_fr", "pausemenu/pausemenu_ge", "pausemenu/pausemenu_it", "pausemenu/pausemenu_sp",
+    "ioscommonprojects/ioscommonprojects_en", "ioscommonprojects/ioscommonprojects_fr", "ioscommonprojects/ioscommonprojects_ge", "ioscommonprojects/ioscommonprojects_it", "ioscommonprojects/ioscommonprojects_sp"};
   static { System.loadLibrary("sasrt"); }
   private static native String menu(String data, String out);
   private static native String touch(String data, String ios, String out);
@@ -31,8 +33,8 @@ final class Art {
   boolean hasIos() { for (String n : IOS) if (!ios(n).isFile()) return false; return true; }
   /** Makes the start screen's pictures and letters; needs only the PC version's Frontend pack. */
   void makeMenu(File data) throws IOException { menu().mkdirs(); say(menu(data.getPath(), menu().getPath())); GameFiles.settle(menu()); mark("menu_made"); }
-  /** Makes the touch buttons and the race screen; needs also what is kept of the iOS version. */
-  void makeTouch(File data) throws IOException { say(touch(data.getPath(), new File(own, "ios").getPath(), own.getPath())); GameFiles.settle(new File(own, "touch_ios.tex"), new File(own, "hud_ios.bin"), new File(own, "intro_ios.bin")); mark("touch_made"); }
+  /** Makes the touch buttons, the race screen and the pause menu; needs also what is kept of the iOS version. */
+  void makeTouch(File data) throws IOException { say(touch(data.getPath(), new File(own, "ios").getPath(), own.getPath())); GameFiles.settle(new File(own, "touch_ios.tex"), new File(own, "hud_ios.bin"), new File(own, "intro_ios.bin"), new File(own, "pause_ios.bin")); mark("touch_made"); }
   /** The menu's pictures came from the shared app, out of the same files (Ready): they need not be made again once those are copied. */
   void given() throws IOException { Files.write(new File(own, "menu_given").toPath(), new byte[0]); mark("menu_made"); }
   boolean wasGiven() { return new File(own, "menu_given").delete(); }

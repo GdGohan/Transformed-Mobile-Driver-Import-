@@ -188,8 +188,13 @@ def make():
     pack = struct.pack('<III', len(rec), 1, 0)+b''.join(struct.pack('<I8fI', n, *(v/(W, H)[k & 1] for k, v in enumerate(corner(*q))), 0) for n, *q in rec)
     at = 8+len(pack)+8; OUT.write_bytes(struct.pack('<4sI', b'TIOS', at)+pack+struct.pack('<II', 0, 128+W*H*4)+dds+out.tobytes())
     print(len(rec), 'pictures, rows', H, '->', OUT, OUT.stat().st_size >> 10, 'KB'); return sheet
+def write_png(path, sheet):
+    """A picture of a sheet, on grey."""
+    a = sheet[..., :3] + 90 * (1 - sheet[..., 3:4] / 255)
+    chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = b''.join(b'\0' + row.tobytes() for row in a.round().clip(0, 255).astype(np.uint8))
+    header = struct.pack('>IIBBBBB', *sheet.shape[1::-1], 8, 2, 0, 0, 0)
+    pathlib.Path(path).write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(rows, 5)) + chunk(b'IEND', b''))
 if __name__ == '__main__':
     sheet = make()
-    if len(sys.argv) > 1:   # also a picture of the sheet on grey
-        a = sheet[..., :3]+90*(1-sheet[..., 3:4]/255); c = lambda t, d: struct.pack('>I', len(d))+t+d+struct.pack('>I', zlib.crc32(t+d)); raw = b''.join(b'\0'+q.tobytes() for q in a.round().clip(0, 255).astype(np.uint8))
-        pathlib.Path(sys.argv[1]).write_bytes(b'\x89PNG\r\n\x1a\n'+c(b'IHDR', struct.pack('>IIBBBBB', *sheet.shape[1::-1], 8, 2, 0, 0, 0))+c(b'IDAT', zlib.compress(raw, 5))+c(b'IEND', b''))
+    if len(sys.argv) > 1: write_png(sys.argv[1], sheet)
