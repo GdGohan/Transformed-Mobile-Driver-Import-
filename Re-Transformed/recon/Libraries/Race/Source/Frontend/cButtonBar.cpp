@@ -317,6 +317,19 @@ cButtonBar::cButtonBar()
 	}
 }
 
+// Not in the original: the pictures until something is pressed or touched. The original's are a pad's; on a phone they
+// are those for touch, unless a pad is connected.
+static const ButtonGlyph* GetFirstButtonTable()
+{
+#ifdef __ANDROID__
+	if (static_cast<SlGamepadMenu_Platform*>(g_InputDevicesByPad[0])->m_pSubPads[0] == 0)
+	{
+		return g_ButtonBar_TiltButtons;
+	}
+#endif
+	return g_ButtonBar_KeyButtons;
+}
+
 const ButtonGlyph* GetButtonMappingTable(SlGamepad* gamepad, unsigned int, bool touch)
 {
 	if (touch)
@@ -326,19 +339,20 @@ const ButtonGlyph* GetButtonMappingTable(SlGamepad* gamepad, unsigned int, bool 
 	if (_stricmp("SlGamepadVirtual_Platform", gamepad->GetClassName()) == 0)
 	{
 		SlInputDevice* const source = static_cast<SlGamepadVirtual_Platform*>(gamepad)->m_pLastUsed;
-		if (source != 0)
+		if (source == 0)
 		{
-			switch (source->GetType())
+			return GetFirstButtonTable();
+		}
+		switch (source->GetType())
+		{
+		case SlInputDeviceType_Keyboard:
+			return g_ButtonBar_KeyboardButtons;
+		case SlInputDeviceType_Gamepad:
+			if (static_cast<SlGamepadVirtual_Platform*>(gamepad)->m_lastUsedIsTouch == 1)
 			{
-			case SlInputDeviceType_Keyboard:
-				return g_ButtonBar_KeyboardButtons;
-			case SlInputDeviceType_Gamepad:
-				if (static_cast<SlGamepadVirtual_Platform*>(gamepad)->m_lastUsedIsTouch == 1)
-				{
-					return g_ButtonBar_TiltButtons;
-				}
-				break;
+				return g_ButtonBar_TiltButtons;
 			}
+			break;
 		}
 	}
 	else
@@ -347,6 +361,8 @@ const ButtonGlyph* GetButtonMappingTable(SlGamepad* gamepad, unsigned int, bool 
 		{
 			switch (static_cast<SlGamepadMenu_Platform*>(gamepad)->m_lastUsed)
 			{
+			case 0:
+				return GetFirstButtonTable();
 			case SlInputDeviceType_Keyboard:
 				return g_ButtonBar_KeyboardButtons;
 			case SlInputDeviceType_Gamepad:
