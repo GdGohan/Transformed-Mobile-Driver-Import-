@@ -150,7 +150,9 @@ JAVA(void, start)(JNIEnv* env, jclass, jstring game, jstring save, jstring /* ca
 	g_gameFolder = TextOf(env, game);
 	setenv("SASRT_SAVE", TextOf(env, save).c_str(), 1);
 	LogToFile(g_gameFolder + "/run.log");
-	const std::vector<std::string> arguments = ReadOptions(TextOf(env, options));
+	const std::string wanted = TextOf(env, options);
+	Log("options: %s", wanted.c_str());
+	const std::vector<std::string> arguments = ReadOptions(wanted);
 	pthread_t thread;
 	pthread_create(&thread, nullptr, ReportFrames, nullptr);
 	StartGame(TextOf(env, image).c_str(), arguments);

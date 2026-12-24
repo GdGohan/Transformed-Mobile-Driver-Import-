@@ -99,7 +99,10 @@ final class SettingsPage extends MenuPage {
 
   // ---- on the left
 
-  /** The button of a level or of the general settings. */
+  /**
+   * The button of a level or of the general settings. The glowing edge goes round the one whose list is open; the level
+   * in use stays lit next to it.
+   */
   private void drawChoice(Canvas canvas, int number, String help) {
     float top = TOP + number * LEVEL_STEP;
     MenuItem item = items.add(layout.left, top, layout.left + LEVEL_WIDTH, top + LEVEL_HEIGHT, help, () -> {
@@ -111,9 +114,9 @@ final class SettingsPage extends MenuPage {
       menu.invalidate();
     });
     item.sound = Sound.NAVIGATE;
-    boolean isChosen = mainItem() == number;
-    painter.drawButton(canvas, item.area, isChosen, items.isDown(item));
-    if (items.usesPad ? items.isAimed(item) : isChosen) {
+    boolean isOpen = mainItem() == number;
+    painter.drawButton(canvas, item.area, isOpen || number == options.chosenLevel(), items.isDown(item));
+    if (items.usesPad ? items.isAimed(item) : isOpen) {
       edged.set(item.area);
     }
   }
@@ -123,6 +126,9 @@ final class SettingsPage extends MenuPage {
     float left = layout.left;
     float top = TOP + level * LEVEL_STEP;
     painter.drawPicture(canvas, painter.pictures.medals[level], left + 58, top + LEVEL_HEIGHT / 2, 82, 255);
+    if (level == options.chosenLevel()) {
+      painter.drawTick(canvas, left + 88, top + LEVEL_HEIGHT - 22, 13);
+    }
     String name = Options.levelName(level);
     float nameY = top + (test == null ? 54 : 46); // (below the gloss)
     float nameRoom = LEVEL_WIDTH - 186;

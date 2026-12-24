@@ -280,6 +280,29 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     } else {
       surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
     }
+    holdScreenRate(rate);
+  }
+
+  /**
+   * Has the window ask for a screen rate that the game's goes evenly into. The surface's own wish is not enough: when a
+   * notification slides in, Android turns the screen up, and at 144 Hz it holds a game of 60 a second to 48.
+   */
+  private void holdScreenRate(int rate) {
+    Display.Mode now = getDisplay().getMode();
+    Display.Mode best = null;
+    for (Display.Mode mode : getDisplay().getSupportedModes()) {
+      boolean isSameSize =
+          mode.getPhysicalWidth() == now.getPhysicalWidth() && mode.getPhysicalHeight() == now.getPhysicalHeight();
+      int hertz = Math.round(mode.getRefreshRate());
+      if (isSameSize && hertz % rate == 0 && (best == null || mode.getRefreshRate() < best.getRefreshRate())) {
+        best = mode;
+      }
+    }
+    WindowManager.LayoutParams window = getWindow().getAttributes();
+    if (best != null && window.preferredDisplayModeId != best.getModeId()) {
+      window.preferredDisplayModeId = best.getModeId();
+      getWindow().setAttributes(window);
+    }
   }
 
   private void startGame() {

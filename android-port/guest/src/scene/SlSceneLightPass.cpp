@@ -192,6 +192,12 @@ namespace
 				   &s_half.texture, 0) == D3D_OK;
 	}
 
+	// How far the filter of a shadow reaches at least, in texels: enough to blend two. The far splits' texels are so
+	// large that their steps show, and get three: that costs nothing, as the filter reads its sixteen groups of four
+	// either way.
+	const float kLeastReach = 1.5f;
+	const float kLeastReachFarOff = 3.0f;
+
 	// ---- why the passes are drawn apart after all; the numbers in the log
 
 	enum Reason
@@ -370,7 +376,8 @@ namespace
 			for (unsigned int i = 0; i < kSplits; ++i)
 			{
 				const float wanted = scales[i][0] * static_cast<float>(m_shadowMap->m_width) * 1.25f;
-				m_reach[i] = wanted < 1.5f ? 1.5f : wanted;
+				const float least = i == 0 ? kLeastReach : kLeastReachFarOff;
+				m_reach[i] = wanted < least ? least : wanted;
 			}
 		}
 

@@ -137,6 +137,10 @@ De menu's gaan via `ScreenEdges.cpp`, bij het laden van een bestand:
 
 Op 858 MHz ging Billy Hatcher daarmee van 21,4 naar 19,2 ms per beeld. Stroom: ongeveer 7,9 W, en 2,5 W met een heel klein 3D-beeld; het zit dus in de pixels.
 
+### Een race die 49 haalt in plaats van 60
+- **Melding in beeld**: Android zette het scherm dan op 144 Hz en hield het spel op 48 (144 / 3). `GameActivity.holdScreenRate` laat het venster zelf om de schermstand vragen; met het meldingenscherm open blijft het nu 60. Namaken: `cmd statusbar expand-notifications`.
+- **Ultra** op Ocean View haalt 37 tot 52, High 59 tot 60, Medium 60 (koel toestel). Een race op "Medium" bleek Ultra: programma's die alleen Ultra gebruikt (`POINTS=7`, `REACH=1`) stonden daarna voor het eerst in de opslag van DXVK. Bij Algemeen was niet te zien welk niveau aanstond; nu wel. `run.log` begint sindsdien met de instellingen (`options:`).
+
 ### Wat niet hielp (niet opnieuw proberen)
 - Van voor naar achter tekenen; schaduwkaart in 16 bits; twee kijkrondes in de schaduw; uitzonderingen in een lus; de overgang tussen schaduwkaarten over de buren verdelen; meer beelden vooruit (`SASRT_AHEAD`); randverzachting of scherpere texturen uitzetten (hooguit 1 beeld).
 - Threads vastzetten op snelle of zuinige kernen, hints uitzetten, `APerformanceHint_setPreferPowerEfficiency` (juist meer stroom), `floatEmulation` anders, mengen uitzetten zonder lampen, minder kijkpunten in de halve schaduw (patroon zichtbaar).
@@ -170,6 +174,7 @@ In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en aut
 ## Beeld: wat zo hoort en wat niet
 - De witte vlakken met trapranden op de motorkap van de taxi horen zo: het spel spiegelt een vast plaatje van een stad van 128x128 in de lak. Ook de korte oranje flits na "GET READY" zit in de pc-versie.
 - Donkere ruitjes op de kofferbak die aan en uit springen (schaduw dunner dan een punt van de schaduwkaart) ook: in 18 tot 43% van de beelden op de pc, 33% hier. Zo gelaten.
+- Hersteld: grove traptreden in schaduwen in de verte (palm op de muur en de tempel van Ocean View). Een punt van de verre schaduwkaarten is daar tientallen beeldpunten groot en werd over 1,5 punt verzacht; nu over 3 (`kLeastReachFarOff`), met evenveel leeswerk.
 - Op etalageruiten evenwijdig aan de zon (Dream Valley) toont ook het origineel schaduwruis, bij ons met een ander patroon.
 - Hersteld: bij de wissel van camera was een beeld lang de oude nog te zien. Een overgang begint nu op zijn eigen tik (`SumoToolFader_Behind`).
 
