@@ -261,7 +261,8 @@ namespace HUD
 		}
 		const char* const title = ToolSceneManager()->GetTextString(HudOverlay::kTextScene, HudOverlay::kLapString);
 		const unsigned int laps = RaceHandler::m_iNumLaps > 0 ? static_cast<unsigned int>(RaceHandler::m_iNumLaps) : 1;
-		sprintf_s(m_lapString.m_pBuffer, m_lapString.m_uSize, "%s %u/%u", title != 0 ? title : "LAP", lap < 1 ? 1 : (lap > laps ? laps : lap), laps);
+		const unsigned int shown = lap < 1 ? 1 : (lap > laps ? laps : lap);
+		sprintf_s(m_lapString.m_pBuffer, m_lapString.m_uSize, "%s %u/%u", title != 0 ? title : "LAP", shown, laps);
 	}
 #endif
 
@@ -272,8 +273,7 @@ namespace HUD
 		// not in the original: the iOS version's place is one text, "2ND" (HudOverlay.h)
 		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewColumn]))
 		{
-			const char* const suffix = ToolSceneManager()->GetTextString(HudOverlay::kTextScene, position == 1 ? HASH_POS_ST : (position == 2 ? HASH_POS_ND : (position == 3 ? HASH_POS_RD : HASH_POS_TH)));
-			sprintf_s(string.m_pBuffer, string.m_uSize, "%d%s", position, suffix != 0 ? suffix : "");
+			HudOverlay::WritePlace(string.m_pBuffer, string.m_uSize, position);
 		}
 #endif
 

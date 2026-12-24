@@ -2091,7 +2091,8 @@ void HUD::HUDInstance::Update(float dt)
 				m_elements[HUDElement_ScoringMoveText]->Show(1);
 				const HUD::MsgParam progress(GameDatabase::m_HUDSetup->m_tablet.m_topOfScoringMove);
 #ifdef __ANDROID__
-				if (!HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_SCORING_GROUP_MAIN].m_hashes[m_viewport]))  // (not in the original: the iOS version's has its place)
+				// (not in the original: the iOS version's has its place)
+				if (!HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_SCORING_GROUP_MAIN].m_hashes[m_viewport]))
 #endif
 				{
 					HandleMessage(HUD::HUD_MSG_SCORING_MOVE_TEXT_OVERRIDE, &progress, 1);

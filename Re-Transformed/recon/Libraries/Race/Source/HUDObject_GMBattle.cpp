@@ -66,8 +66,7 @@ namespace HUD
 		// not in the original: the iOS version's place is one text, "2ND" (HudOverlay.h)
 		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_BR_POS].m_hashes[m_viewColumn]))
 		{
-			const char* const suffix = ToolSceneManager()->GetTextString(HudOverlay::kTextScene, position == 1 ? HASH_POS_ST : (position == 2 ? HASH_POS_ND : (position == 3 ? HASH_POS_RD : HASH_POS_TH)));
-			sprintf_s(m_positionText.m_pBuffer, m_positionText.m_uSize, "%d%s", position, suffix != 0 ? suffix : "");
+			HudOverlay::WritePlace(m_positionText.m_pBuffer, m_positionText.m_uSize, position);
 		}
 #endif
 

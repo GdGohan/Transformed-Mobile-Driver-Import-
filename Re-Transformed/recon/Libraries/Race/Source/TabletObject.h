@@ -18,19 +18,31 @@ public:
 	void ShowTouchFeedback(int);  // 0x00712820
 	void ApplyPosition();  // 0x007129B0
 #ifdef __ANDROID__
-	bool ApplyTouchLayout(float);
-	void ShowArrows(bool);
+	// not in the original: the button as the iOS version has it (TouchButtons.cpp)
+	enum ButtonPart  // of a button's group; the ring shows the whole button
+	{
+		kPart_Ring,
+		kPart_Dome,
+		kPart_Sign,
+		kPartCount
+	};
 	virtual void Show(unsigned int) override;
 	virtual void Hide(unsigned int) override;
-	void SetPicture(int, unsigned int);
 	int MoveTo(float, float);
+	bool ApplyTouchLayout(float);
+	bool PlaceButton(bool shown, float frames);
+	void ShowItemButton(bool shown, float frames, unsigned int red);
+	void PlaceItemDisplays();
+	void ShowArrows(bool);
+	void PlaceArrow(HUD::ObjectID, unsigned int firstPicture);
+	void SetPicture(ButtonPart, unsigned int);
 
 	// the iOS version's movements (TouchLayout.h), in frames
 	float m_slide;  // of coming in
 	float m_red;  // of the press
 	float m_item;  // of the item's blue
 	float m_arrows;
-	unsigned int m_pictures[3];  // shown now: the ring's, the dome's, the sign's
+	unsigned int m_pictures[kPartCount];  // shown now
 	bool m_touchLayout;
 	float m_movedX;  // from its place, to where the thumb came down
 	float m_movedY;

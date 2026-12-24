@@ -658,8 +658,10 @@ void SeWindowNode::OnRenderDisplayList(SlRenderContext& context, void* data)
 		}
 #ifdef __ANDROID__
 		const bool lit = !m_bUserTasks && m_bRenderDeferred;
-		SlSceneOnePass_Begin(lit ? m_pssmMaskTask.Get() : 0, lit ? m_deferredShadingTask.Get() : 0, lit ? m_deferredGiTask.Get() : 0, lit ? m_ssaoFogTask.Get() : 0);
-		SlSceneOnePass_BeginCopy(lit ? m_copyToColourTask.Get() : 0, lit ? m_screenLastTask.Get() : 0, lit ? m_targets[4].Get() : 0, lit ? m_targets[3].Get() : 0);
+		SlSceneOnePass_Begin(lit ? m_pssmMaskTask.Get() : 0, lit ? m_deferredShadingTask.Get() : 0,
+			lit ? m_deferredGiTask.Get() : 0, lit ? m_ssaoFogTask.Get() : 0);
+		SlSceneOnePass_BeginCopy(lit ? m_copyToColourTask.Get() : 0, lit ? m_screenLastTask.Get() : 0,
+			lit ? m_targets[4].Get() : 0, lit ? m_targets[3].Get() : 0);
 #endif
 		if (!m_bUserTasks)
 		{

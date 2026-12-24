@@ -1,8 +1,9 @@
 #pragma once
 // Not in the original: the touch buttons' pictures of the iOS version, for the Android version. They are not part of the
-// game's files: android-port/touch_ios.py makes touch_ios.tex from the player's own copy of the iOS version, and it lies
-// in the game's folder. It is one texture pack (TexturePack in ST_EmTextureManager.cpp) after a mark and the place of its
-// package record; the addresses in it are set here. Without the file the buttons keep the Windows version's pictures.
+// game's files: the app makes touch_ios.tex on the device from the player's own copy of the iOS version
+// (android-port/host/art/touch_buttons.cpp), and it lies in the game's folder. It is one texture pack (TexturePack in
+// ST_EmTextureManager.cpp) after a mark and the place of its package record; the addresses in it are set here. Without the
+// file the buttons keep the Windows version's pictures.
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -25,7 +26,7 @@ namespace TouchPictures
 		FILE* const file = fopen("touch_ios.tex", "rb");
 		if (file == 0)
 		{
-			OutputDebugStringA("touch_ios.tex is missing: the touch buttons keep the Windows pictures (android-port/touch_ios.py makes it)\n");
+			OutputDebugStringA("touch_ios.tex is missing: the touch buttons keep the Windows pictures\n");
 			return 0;
 		}
 		fseek(file, 0, SEEK_END);
@@ -36,9 +37,10 @@ namespace TouchPictures
 		fclose(file);
 		unsigned int* const words = reinterpret_cast<unsigned int*>(data);
 		const unsigned int dds = whole ? words[1] : 0;
-		if (!whole || (dds & 3) != 0 || dds < 64 || dds > size || words[3] != 1 || dds != 8 + 12 + words[2] * 40 + 8 || words[dds / 4 - 1] != size - dds)
+		if (!whole || (dds & 3) != 0 || dds < 64 || dds > size || words[3] != 1 || dds != 8 + 12 + words[2] * 40 + 8 ||
+			words[dds / 4 - 1] != size - dds)
 		{
-			OutputDebugStringA("touch_ios.tex is damaged: make it again with android-port/touch_ios.py\n");
+			OutputDebugStringA("touch_ios.tex is damaged: the touch buttons keep the Windows pictures\n");
 			delete[] data;
 			return 0;
 		}

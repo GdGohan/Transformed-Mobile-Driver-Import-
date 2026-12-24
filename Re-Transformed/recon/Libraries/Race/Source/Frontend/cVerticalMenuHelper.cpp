@@ -30,6 +30,9 @@ namespace
 		kArea_ThreeWay = 4
 	};
 
+	// (not in the original) the arrows, sliders and values on a row
+	const unsigned int kRowOptionFlags = TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow;
+
 	// Guessed: the names.
 	enum
 	{
@@ -809,19 +812,19 @@ void cVerticalMenuHelper::SetDetails(cVerticalMenuHelper* menu, unsigned int vie
 		if (type == PauseMenuOptionType_Toggle || type == PauseMenuOptionType_OnOff)
 		{
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[menu->m_small != 0 ? 1 : 0][kName_LeftPointer], row + 1);
-			menu->m_pAreas->AddArea(Hash(object), row | kArea_Left << 8, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			menu->m_pAreas->AddArea(Hash(object), row | kArea_Left << 8, ::cTouchMenuArea::AreaType_Touch, kRowOptionFlags);
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[menu->m_small != 0 ? 1 : 0][kName_RightPointer], row + 1);
-			menu->m_pAreas->AddArea(Hash(object), row | kArea_Right << 8, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			menu->m_pAreas->AddArea(Hash(object), row | kArea_Right << 8, ::cTouchMenuArea::AreaType_Touch, kRowOptionFlags);
 		}
 		else if (type == PauseMenuOptionType_Slider)
 		{
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[menu->m_small != 0 ? 1 : 0][kName_SliderBack], row + 1);
-			menu->m_pAreas->AddArea(Hash(object), row | kArea_Slider << 8, ::cTouchMenuArea::AreaType_Slider, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			menu->m_pAreas->AddArea(Hash(object), row | kArea_Slider << 8, ::cTouchMenuArea::AreaType_Slider, kRowOptionFlags);
 		}
 		else if (type == PauseMenuOptionType_Three)
 		{
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[menu->m_small != 0 ? 1 : 0][kName_ThreeWayArea], row + 1);
-			menu->m_pAreas->AddArea(Hash(object), row | kArea_ThreeWay << 8, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			menu->m_pAreas->AddArea(Hash(object), row | kArea_ThreeWay << 8, ::cTouchMenuArea::AreaType_Touch, kRowOptionFlags);
 		}
 	}
 }
@@ -856,9 +859,9 @@ void cVerticalMenuHelper::SetOption(unsigned int row, unsigned int text, unsigne
 		if (m_pAreas != 0)
 		{
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[m_small != 0 ? 1 : 0][kName_LeftPointer], row + 1);
-			m_pAreas->AddArea(Hash(object), row | kArea_Left << 8, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			m_pAreas->AddArea(Hash(object), row | kArea_Left << 8, ::cTouchMenuArea::AreaType_Touch, kRowOptionFlags);
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[m_small != 0 ? 1 : 0][kName_RightPointer], row + 1);
-			m_pAreas->AddArea(Hash(object), row | kArea_Right << 8, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			m_pAreas->AddArea(Hash(object), row | kArea_Right << 8, ::cTouchMenuArea::AreaType_Touch, kRowOptionFlags);
 		}
 	}
 	else if (type == PauseMenuOptionType_Slider)
@@ -872,7 +875,7 @@ void cVerticalMenuHelper::SetOption(unsigned int row, unsigned int text, unsigne
 		if (m_pAreas != 0)
 		{
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[m_small != 0 ? 1 : 0][kName_SliderBack], row + 1);
-			m_pAreas->AddArea(Hash(object), row | kArea_Slider << 8, ::cTouchMenuArea::AreaType_Slider, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			m_pAreas->AddArea(Hash(object), row | kArea_Slider << 8, ::cTouchMenuArea::AreaType_Slider, kRowOptionFlags);
 		}
 	}
 	else if (type == PauseMenuOptionType_Three)
@@ -887,7 +890,7 @@ void cVerticalMenuHelper::SetOption(unsigned int row, unsigned int text, unsigne
 		if (m_pTouchHelper != 0)
 		{
 			sprintf_s(object, sizeof(object), g_VerticalMenuObjectNames[m_small != 0 ? 1 : 0][kName_ThreeWayArea], row + 1);
-			m_pAreas->AddArea(Hash(object), row | kArea_ThreeWay << 8, ::cTouchMenuArea::AreaType_Touch, TouchArea::kFlag_WhileShown | TouchArea::kFlag_Group | TouchArea::kFlag_OnRow);
+			m_pAreas->AddArea(Hash(object), row | kArea_ThreeWay << 8, ::cTouchMenuArea::AreaType_Touch, kRowOptionFlags);
 		}
 	}
 	else

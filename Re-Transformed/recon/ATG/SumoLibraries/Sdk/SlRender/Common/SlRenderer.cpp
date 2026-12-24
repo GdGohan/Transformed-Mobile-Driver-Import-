@@ -446,6 +446,28 @@ static int SlRenderer_GrowRing(unsigned int size)
 	return 1;
 }
 
+#ifdef __ANDROID__
+// who waits for whom, for the log
+static void SlRenderer_SayWhoWaits(unsigned int asked)
+{
+	const char* const start = SlRenderer::ms_pRenderTasksStart;
+	const unsigned int size = static_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd - start);
+	const unsigned int read = static_cast<unsigned int>(SlRenderer::ms_pRenderTasksRead - start);
+	const unsigned int write = static_cast<unsigned int>(SlRenderer::ms_pRenderTasksWrite - start);
+	const unsigned int left = static_cast<unsigned int>(SlRenderer::ms_uiRenderTaskWrite.Get()) - SlRenderer::ms_uiRenderTaskRead;
+	char text[200];
+	snprintf(text, sizeof(text), "SlRenderer: ring %u bytes, read at %u, write at %u, asked %u, commands left %u\n", size, read, write, asked, left);
+	OutputDebugStringA(text);
+	snprintf(text, sizeof(text), "SlRenderer: hand-over pending %u, this thread %u, hand-over thread %u\n", g_SlRenderer_handOverPending,
+		static_cast<unsigned int>(GetCurrentThreadId()), static_cast<unsigned int>(g_SlRenderer_handOverThread));
+	OutputDebugStringA(text);
+	snprintf(text, sizeof(text), "SlRenderer: main semaphore %d, render semaphore %d, render thread asleep %d\n",
+		static_cast<int>(SlRenderer::ms_tMainThreadSemaphore.m_count), static_cast<int>(SlRenderer::ms_tRenderThreadSemaphore.m_count),
+		static_cast<int>(SlRenderer::ms_uiWaitEvent.Get()));
+	OutputDebugStringA(text);
+}
+#endif
+
 static void SlRenderer_WaitRing(unsigned int size)
 {
 	if (!SlRenderer_RingFull(size))
@@ -484,16 +506,7 @@ static void SlRenderer_WaitRing(unsigned int size)
 			OutputDebugStringA("SlRenderer: the render ring has been full for 2 s\n");
 			fputs("SlRenderer: the render ring has been full for 2 s\n", stderr);
 #ifdef __ANDROID__
-			{
-				// who waits for whom
-				char text[400];
-				snprintf(text, sizeof(text), "SlRenderer: ring %u bytes, read at %u, write at %u, asked %u, commands left %u; hand-over pending %u, this thread %u, hand-over thread %u; main semaphore %d, render semaphore %d, render thread asleep %d\n",
-					static_cast<unsigned int>(SlRenderer::ms_pRenderTasksEnd - SlRenderer::ms_pRenderTasksStart), static_cast<unsigned int>(SlRenderer::ms_pRenderTasksRead - SlRenderer::ms_pRenderTasksStart),
-					static_cast<unsigned int>(SlRenderer::ms_pRenderTasksWrite - SlRenderer::ms_pRenderTasksStart), size, static_cast<unsigned int>(SlRenderer::ms_uiRenderTaskWrite.Get()) - SlRenderer::ms_uiRenderTaskRead,
-					g_SlRenderer_handOverPending, static_cast<unsigned int>(GetCurrentThreadId()), static_cast<unsigned int>(g_SlRenderer_handOverThread),
-					static_cast<int>(SlRenderer::ms_tMainThreadSemaphore.m_count), static_cast<int>(SlRenderer::ms_tRenderThreadSemaphore.m_count), static_cast<int>(SlRenderer::ms_uiWaitEvent.Get()));
-				OutputDebugStringA(text);
-			}
+			SlRenderer_SayWhoWaits(size);
 #endif
 		}
 	}

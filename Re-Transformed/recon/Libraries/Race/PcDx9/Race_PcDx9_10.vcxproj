@@ -110,6 +110,8 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\RacingGame\Race_GameTypeBase.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\Frontend\cFrontEndScene.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GamePause.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\TouchButtons.cpp" />
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\HUDTests.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseScenes.cpp" />
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GameDataLoader.cpp" />

@@ -29,7 +29,8 @@ namespace TouchLayout
 		{ HUD::HUD_OBJ_TABLET_STEERING, false, true, 0.211f, 0.172f, 0.3453f, 0.0524f, 0.0930f, 185.0f, -0.711f },
 		{ HUD::HUD_OBJ_TABLET_ACCELERATION, true, true, 0.200f, 0.178f, 0.3453f, 0.0336f, 0.0583f, 91.9f, 0.719f },
 		{ HUD::HUD_OBJ_TABLET_WEAPON, true, true, 0.414f, 0.3193f, 0.1876f, 0.0329f, 0.0583f, 91.9f, 0.712f },
-		{ HUD::HUD_OBJ_WEAPON_V2, true, true, 0.414f, 0.3207f, 0.1784f, 1.1141f, 0.1548f, 174.0f, 0.712f },  // (the item's picture fills the ring there)
+		// the item's picture, which fills the ring there
+		{ HUD::HUD_OBJ_WEAPON_V2, true, true, 0.414f, 0.3207f, 0.1784f, 1.1141f, 0.1548f, 174.0f, 0.712f },
 		// the all star's picture, with the stars around it (the Windows version shows it in the item display's middle too)
 		{ HUD::HUD_OBJ_STARBAR_V2, true, true, 0.414f, 0.3193f, 0.1568f, 1.1143f, 0.1618f, 100.0f, 0.712f },
 		{ HUD::HUD_OBJ_TABLET_PAUSE, true, false, 0.0987f, 0.0926f, 0.1773f, 0.0290f, 0.0513f, 77.0f, 0.508f },
@@ -52,7 +53,7 @@ namespace TouchLayout
 
 	const float kArrowsWidth = 0.1084f / 0.1574f;  // of their height
 
-	// the pictures (android-port/touch_ios.py)
+	// the pictures (touch_ios.tex: TouchPictures.h)
 	enum Picture
 	{
 		kPicture_Drift = 0x70550000,  // 0 blue to 10 red, as the next two and the pause button
@@ -98,9 +99,8 @@ namespace TouchLayout
 		return 0;
 	}
 
-	// a group's position and scale for the screen's shape; false for an object the layout does not place
-	// (tilt: the control by tilting the device, which has the item button at the left, and its two buttons higher when the
-	// player wants them there: UserControlOptions::m_buttonPosition)
+	// the control by tilting the device: the item button is at the left, and the two buttons are higher when the player wants
+	// them there (UserControlOptions::m_buttonPosition)
 	struct Tilt
 	{
 		bool m_on;
@@ -114,7 +114,14 @@ namespace TouchLayout
 	const float kTiltItemX = 0.1411f;  // from the left edge
 	const float kTiltItemDown = 0.1235f;  // lower than its place for touch
 	const float kTiltRaise[3] = { 0.36f, 0.18f, 0.0f };  // high, middle, low
+	inline void SetTilt(bool on, unsigned int buttonPosition)
+	{
+		GetTilt().m_on = on;
+		GetTilt().m_raise = buttonPosition < 3 ? kTiltRaise[buttonPosition] : 0.0f;
+	}
 
+	// a group's position and scale for the screen's shape; slide: how much of its way in is still to go; false for an object
+	// that the layout does not place
 	inline bool Get(int object, float* x, float* y, float* scale, float slide = 0.0f)
 	{
 		for (unsigned int i = 0; i < sizeof(kPlaces) / sizeof(kPlaces[0]); ++i)
@@ -142,7 +149,6 @@ namespace TouchLayout
 			}
 			const float middleX = right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
 			const float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - up : SiffScreenFit::First(fit.m_y) + up;
-			// (slide: how much of the way in is still to go)
 			*scale = place.m_size * 720.0f / place.m_pixels;
 			*x = middleX + slide * slideX / SiffScreenFit::kDesignAspect - *scale * place.m_middleX;
 			*y = middleY - *scale * place.m_middleY;
@@ -166,6 +172,7 @@ namespace TouchLayout
 	// the buttons the iOS version does not have
 	inline bool IsLeftOut(int object)
 	{
-		return object == HUD::HUD_OBJ_TABLET_STUNT || object == HUD::HUD_OBJ_TABLET_REAR_VIEW || (GetTilt().m_on && object == HUD::HUD_OBJ_TABLET_STEERING);
+		return object == HUD::HUD_OBJ_TABLET_STUNT || object == HUD::HUD_OBJ_TABLET_REAR_VIEW ||
+			(GetTilt().m_on && object == HUD::HUD_OBJ_TABLET_STEERING);
 	}
 }

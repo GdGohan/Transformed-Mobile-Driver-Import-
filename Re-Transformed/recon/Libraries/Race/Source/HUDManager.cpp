@@ -3,15 +3,6 @@
 // racer's viewport's instance (HUDInstance::OnLapComplete and HUDInstance::OnTransform; HUDInstance.cpp). Destroy
 // leaves the scenes to OnDestroyCleanup, queued as a render task.
 // The member names, kMsg_* and the local function names are descriptive.
-#ifdef __ANDROID__
-#include "GenHashTable_GameHashes.h"
-#include "GameInfo.h"
-#include "Inventory.h"
-#include "ServiceList.h"
-#include "GenHashTable_ServiceHashes.h"
-#include <stdio.h>
-#include <string.h>
-#endif
 #include "Libraries/SeSumoTool/SumoToolEm/ST_EmSumoToolManager.h"
 #include "Libraries/Race/Source/RacingGame/Message.h"
 #include "Libraries/Race/Source/RacingGame/RaceHandler.h"
@@ -39,12 +30,10 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "MsgID.h"
 #include "MobilePauseMenu.h"
+#include "HUDTests.h"
 #include "VehicleAudioTweaks.h"
 #include <new>
 #include "GenHashTable_TextHashes.h"
-#ifdef __ANDROID__
-#include <stdlib.h>
-#endif
 
 namespace
 {
@@ -84,93 +73,10 @@ namespace HUD
 		m_instances[racer->m_view]->OnTransform(*racer);
 	}
 
-#ifdef __ANDROID__
-	// Not in the original, a test (SART_GIVE=weapon,shots;weapon,shots...): the player gets each of these items in turn, three seconds each
-	static void HUDManager_Give(float deltaTime)
-	{
-		static const char* const s_list = getenv("SART_GIVE");
-		static const char* s_next = s_list;
-		static float s_wait = 0.0f;
-		Racer* const racer = s_list != 0 && RaceHandler::m_eRaceSituation == eRaceSituation_Racing ? RaceHandler::GetCarForViewport(0) : 0;
-		Inventory* const inventory = racer != 0 ? static_cast<Inventory*>(racer->m_services.GetService(ServiceHash_INVENTORY)) : 0;
-		if (inventory == 0 || (s_wait -= deltaTime) > 0.0f)
-		{
-			return;
-		}
-		s_wait = 3.0f;
-		int weapon = 0;
-		int shots = 0;
-		if (sscanf(s_next, "%d,%d", &weapon, &shots) != 2)
-		{
-			return;
-		}
-		s_next = strchr(s_next, ';') != 0 ? strchr(s_next, ';') + 1 : s_list;
-		inventory->RemoveWeapon(0);
-		inventory->ClearEmptySlot();
-		inventory->AddWeapon(weapon, shots, 0, 0, 0);
-	}
-
-	// Not in the original, a test (SART_HUDTEST): the race HUD's messages one after the other, from the start of a race on
-	static void HUDManager_Test(HUDManager* manager, float deltaTime)
-	{
-		static const bool s_on = getenv("SART_HUDTEST") != 0;
-		static float s_time = 0.0f;
-		if (!s_on || RaceHandler::m_eRaceSituation != eRaceSituation_Racing)
-		{
-			return;
-		}
-		const float before = s_time;
-		s_time += deltaTime;
-		if (RaceHandler::m_pCurrentGame->m_mode == HASH_HotLapWT)  // the time attack panel: a second lap, and the last
-		{
-			for (int lap = 1; lap <= 2; ++lap)
-			{
-				if (before < lap * 5.0f && s_time >= lap * 5.0f)
-				{
-					const HUD::MsgParam shown[3] = { HUD::MsgParam(lap == 1 ? 61.5f : 58.25f), HUD::MsgParam(60.0f), HUD::MsgParam(lap) };
-					manager->HandleMessage(HUD::HUD_MSG_TIME_ATTACK_WT_SET_TEXT, 0, shown, 3);
-				}
-			}
-			return;
-		}
-		const float times[] = { 2.0f, 5.0f, 7.0f, 10.0f, 12.0f };
-		for (unsigned int i = 0; i < 5; ++i)
-		{
-			if (!(before < times[i] && s_time >= times[i]))
-			{
-				continue;
-			}
-			HUD::MsgParam params[2];
-			switch (i)
-			{
-			case 0:
-				params[0].m_string = "DRIFT LEVEL 2";
-				params[1].m_float = 2.0f;
-				manager->HandleMessage(HUD::HUD_MSG_SCORING_MOVE_QUEUE, 0, params, 2);
-				break;
-			case 1:
-			case 3:
-				EmSumoToolManager::ms_pSE_RTTI_SINGLETON->GetSceneManager()->PlayObjectAnimByHash(Hash(i == 1 ? "HUD_1PLAYER_P1\\LAPS" : "HUD_1PLAYER_P1\\LAP_FINAL"), HUDHash_ANIM_ON_START, HUDHash_ANIM_OFF_END, PLAYBACK_LINEAR, true);
-				break;
-			case 2:
-				params[0].m_int = 1;
-				manager->HandleMessage(HUD::HUD_MSG_POSITION_SET, 0, params, 1);
-				break;
-			default:
-				manager->HandleMessage(HUD::HUD_MSG_ELIMINATED_SHOW, 0, 0, 0);
-				params[0].m_int = static_cast<int>(Hash("MODE_FINISHED"));
-				manager->HandleMessage(HUD::HUD_MSG_ELIMINATED_SET_TEXT, 0, params, 1);
-				break;
-			}
-		}
-	}
-#endif
-
 	void HUDManager::Update(float deltaTime)
 	{
 #ifdef __ANDROID__
-		HUDManager_Test(this, deltaTime);
-		HUDManager_Give(deltaTime);
+		HUDTests::Update(this, deltaTime);
 #endif
 		for (unsigned int i = 0; i < kMaxInstances; ++i)
 		{

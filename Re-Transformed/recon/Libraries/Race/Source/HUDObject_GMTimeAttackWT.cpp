@@ -90,12 +90,13 @@ namespace HUD
 		scenes->PlayObjectAnimByHash(total, HUDHash_ANIM_ON_END, HUDHash_ANIM_ON_END, PLAYBACK_LINEAR, true);
 		scenes->PlayObjectAnimByHash(g_HUDObjectNames[HUD::HUD_OBJ_POP_OUT].m_hashes[m_viewColumn], HUDHash_ANIM_ON_START, HUDHash_ANIM_ON_START, PLAYBACK_LINEAR, true);
 		// the panel keeps to the edge of a wider screen, but the difference and the message to the middle
-		HudOverlay::MoveTextFrames(g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn], -SiffScreenFit::First(SiffScreenFit::Current().m_x));
+		const float toMiddle = -SiffScreenFit::First(SiffScreenFit::Current().m_x);
+		HudOverlay::MoveTextFrames(g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn], toMiddle);
 		const unsigned int delta = g_HUDObjectNames[HUD::HUD_OBJ_TIME_CENTRAL_LAP_WT].m_hashes[m_viewColumn];
 		const CurrentKeyFrameState* const state = scenes->GetObjectState(delta);
 		if (state != 0 && (scenes->GetOverrideType(delta) & OverrideType_Position) == 0)
 		{
-			SetObjectOverride2(HUD::HUD_OBJ_TIME_CENTRAL_LAP_WT, state->m_x - SiffScreenFit::First(SiffScreenFit::Current().m_x), state->m_y);
+			SetObjectOverride2(HUD::HUD_OBJ_TIME_CENTRAL_LAP_WT, state->m_x + toMiddle, state->m_y);
 		}
 	}
 #endif

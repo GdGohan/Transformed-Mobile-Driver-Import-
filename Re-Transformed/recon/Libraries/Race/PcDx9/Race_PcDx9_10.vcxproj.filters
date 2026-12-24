@@ -108,6 +108,12 @@
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\GamePause.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\TouchButtons.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\Race\Source\HUDTests.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="$(SartRecon)Libraries\Race\Source\MobilePauseMenu.cpp">
       <Filter>Source</Filter>
     </ClCompile>

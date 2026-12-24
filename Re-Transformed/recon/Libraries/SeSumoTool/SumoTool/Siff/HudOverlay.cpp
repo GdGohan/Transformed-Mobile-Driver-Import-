@@ -1,0 +1,476 @@
+#include "HudOverlay.h"
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include "TouchMode.h"
+#include "SiffLoader.h"
+#include "FontManager.h"
+#include "ObjectDefManager.h"
+#include "SceneManager.h"
+#include "Libraries/SeSumoTool/SumoToolEm/ST_EmSumoToolManager.h"
+#include "Libraries/Race/Source/GenHashTable_TextHashes.h"
+
+namespace HudOverlay
+{
+	namespace
+	{
+		// how a part of the file hangs in the screen
+		enum Side
+		{
+			kSide_Left = -1,
+			kSide_Right = 1,
+			kSide_WholeScreen = 2,
+			kSide_AsWideAsScreen = 3,
+			kSide_ComesIn = 4,  // from beyond the screen's edge, to its second key frame's place
+			kSide_ComesInLeft = 5  // the same, and hangs from the left
+		};
+
+		struct Root
+		{
+			unsigned int m_id;
+			int m_side;
+			unsigned int m_keyFrames;
+		};
+
+		struct File
+		{
+			char m_mark[4];
+			unsigned int m_size;
+			unsigned int m_fixups;  // the places of its addresses
+			unsigned int m_fixupCount;
+			unsigned int m_library;
+			unsigned int m_keyFrames;
+			unsigned int m_keyFrameCount;
+			unsigned int m_fonts;
+			unsigned int m_roots;
+			unsigned int m_rootCount;
+			unsigned int m_mainObject;  // POS_GROUP: the library with it is the race HUD's
+			float m_noticeLetters;  // the width of the iOS version's own letters in a notice, to these
+			unsigned int m_firstKeyFrame;  // the names of the key frame lists, from here on
+			unsigned int m_strings;  // pairs: what the Windows version says, and the iOS version
+			unsigned int m_stringCount;
+			unsigned int m_pad;
+		};
+
+		struct State
+		{
+			char* m_pFile;  // as read, or 0
+			char* m_pLive;  // the copy in use
+			SiffLoadSet* m_pLoadSet;  // that it is in, or 0
+			bool m_read;
+			bool m_fontsIn;
+		};
+
+		// The parts of the race HUD (HUD_1PLAYER_P1) and the screen's edges that each hangs from: left -1, right 1, neither 0; top
+		// -1, bottom 1. On a screen of another shape than 16:9 they go to those edges, and slide out over them.
+		struct Edge
+		{
+			unsigned int m_id;
+			int m_across;
+			int m_down;
+		};
+
+		const Edge kEdges[] =
+		{
+			{ 0x03D3FD72, -1, -1 },  // BATTLE_RACE
+			{ 0x1162C9AE, -1, -1 },  // POS_GROUP
+			{ 0xFB685D53, -1, -1 },  // POS_GROUP_RING
+			{ 0x93AA63F9, -1, -1 },  // LAP_GROUP
+			{ 0x48B1DA0B, -1, -1 },
+			{ 0x5618A2FB, -1, -1 },  // PLAYER_LIFE_BAR
+			{ 0x98190336, -1, -1 },  // SHINOBI_DRC
+			{ 0x9AF3724E, -1, -1 },  // ARENA_DROPLET
+			{ 0xA8B90A40, -1, -1 },  // CAPTURE_THE_CHAO
+			{ 0x2FE8C99A, -1, -1 },  // FLARE_01
+			{ 0x4B0EF48A, -1, -1 },  // TIME_ATTACK_WT
+			{ 0x30B707EB, -1, 1 },  // MAP_STATIC_GROUP
+			{ 0xA088B96D, -1, 1 },  // VERSUS_GAUGE
+			{ 0x37A3BD57, 1, -1 },  // WEAPON_V2
+			{ 0xCF0027FA, 1, -1 },  // MOD_GROUP
+			{ 0xD2C7A6E6, 1, -1 },  // POWERUP_TOP_GROUP_SWITCH
+			{ 0xE76811EB, 1, -1 },
+			{ 0xF42930CB, 1, -1 },
+			{ 0xFCBB01D4, 1, -1 },  // STARBAR_V2
+			{ 0x2B7F60E8, 1, 0 },
+			{ 0x9D4A3A93, 1, 0 },  // SCORING_GROUP_MAIN
+			{ 0xDE5273C3, 1, 0 },  // MISSION_POP_UP_BOX
+			{ 0x227FA704, 0, -1 },  // LAP_FINAL
+			{ 0x3B826EE4, 0, -1 },  // WRONG_WAY
+			{ 0x3E391DCE, 0, -1 },  // TIMER_CENTRAL_GOLDEN_AXE
+			{ 0x769CA870, 0, -1 },  // TIME_ATTACK: the running time; its best time is a part of it, and goes to the left
+			{ 0x871C7A12, -1, 0 },  // PERSONAL_BEST_TIME
+			{ 0x14356116, -1, 0 },  // PB_ICON
+			{ 0xDE40B9A0, -1, 0 },  // BACK_1, behind that icon
+			{ 0x28B6004C, -1, 0 },  // PERSONAL_BEST_TIME_HEADER
+			{ 0x721C3FFF, 0, -1 },  // DRIFT_TIMER
+			{ 0xD0A7BA39, 0, -1 },  // LAPS
+			{ 0xE29422E1, 0, -1 },  // TIMER_CENTRAL
+			{ 0xF6485DC5, 0, -1 },  // VERSES_NUMBERS
+			{ 0x9E78F0D4, 0, -1 },  // ENEMY_HEALTH
+			{ 0xED7734FB, 0, -1 },  // STAR_MAIN_TEXT_GROUP
+			{ 0x28C072EA, 0, 1 },  // NEW_WARNING_INDICATOR
+			{ 0x7C5B507E, -1, 1 },  // MINI_MAP_GROUP
+		};
+		const unsigned int kEdgeCount = sizeof(kEdges) / sizeof(kEdges[0]);
+		const unsigned int kVersusGauge = 0xA088B96D;  // (hangs from the top in the iOS version)
+
+		const Edge* FindEdge(unsigned int id)
+		{
+			for (unsigned int i = 0; i < kEdgeCount; ++i)
+			{
+				if (kEdges[i].m_id == id)
+				{
+					return &kEdges[i];
+				}
+			}
+			return 0;
+		}
+
+		const Siff::Object::TableEntry* FindEntry(const Siff::Object::Header* library, unsigned int id)
+		{
+			if (library->m_count == 0)
+			{
+				return 0;
+			}
+			const unsigned int slot = (library->m_pDisplacements[id % library->m_count] ^ id) % library->m_count;
+			const Siff::Object::TableEntry* const entry = &library->m_pEntries[slot];
+			return entry->m_id == id ? entry : 0;
+		}
+
+		// the name of an object's key frame list: a group begins with it, a text or a picture has two other names first
+		unsigned int GetKeyFrameList(const Siff::Object::TableEntry* entry)
+		{
+			const unsigned int kGroup = 0x504F5247;  // 'GROP'
+			const unsigned int kOrderedGroup = 0x44524F47;  // 'GORD'
+			const unsigned int* const data = static_cast<const unsigned int*>(entry->m_pData);
+			return entry->m_type == kGroup || entry->m_type == kOrderedGroup ? data[0] : data[2];
+		}
+
+		void Shift(CKeyFrameEntry& frames, float across, float down)
+		{
+			for (unsigned int i = 0; i < frames.m_count; ++i)
+			{
+				frames.m_pFrames[i].m_x += across;
+				frames.m_pFrames[i].m_y += down;
+			}
+		}
+
+		// the Windows version's own parts, as its library comes in (the key frames are the file's, read anew with it; should they
+		// still be the ones that were moved, they stay)
+		void MoveToEdges(const Siff::Object::Header* library, SiffLoadSet* loadSet)
+		{
+			static CKeyFrameEntry* s_moved[kEdgeCount];
+			static float s_first[kEdgeCount][2];
+			const SiffScreenFit::Fit fit = SiffScreenFit::Current();
+			for (unsigned int i = 0; i < kEdgeCount && !fit.None(); ++i)
+			{
+				const Siff::Object::TableEntry* const entry = FindEntry(library, kEdges[i].m_id);
+				CKeyFrameEntry* const frames = entry != 0 ? loadSet->m_keyFrames.GetKeyFrameEntry(GetKeyFrameList(entry)) : 0;
+				if (frames == 0 || frames->m_count == 0 ||
+					(s_moved[i] == frames && s_first[i][0] == frames->m_pFrames[0].m_x && s_first[i][1] == frames->m_pFrames[0].m_y))
+				{
+					continue;
+				}
+				Shift(*frames, EdgeShift(kEdges[i].m_across, fit.m_x), EdgeShift(kEdges[i].m_down, fit.m_y));
+				s_moved[i] = frames;
+				s_first[i][0] = frames->m_pFrames[0].m_x;
+				s_first[i][1] = frames->m_pFrames[0].m_y;
+			}
+		}
+
+		State& Get(int screen)
+		{
+			static State s_states[kScreenCount] = {};
+			return s_states[screen];
+		}
+
+		void Read(State& state, int screen)
+		{
+			if (state.m_read)
+			{
+				return;
+			}
+			state.m_read = true;
+			if (!TouchMode::IsMobile())
+			{
+				return;
+			}
+			FILE* const file = fopen(screen == kScreen_Race ? "hud_ios.bin" : "intro_ios.bin", "rb");
+			if (file == 0)
+			{
+				OutputDebugStringA(screen == kScreen_Race ? "hud_ios.bin is missing: the race HUD keeps the Windows look\n" :
+					"intro_ios.bin is missing: the track's introduction keeps the Windows look\n");
+				return;
+			}
+			fseek(file, 0, SEEK_END);
+			const unsigned int size = static_cast<unsigned int>(ftell(file));
+			fseek(file, 0, SEEK_SET);
+			char* const data = new char[size];
+			const bool whole = size > sizeof(File) && fread(data, 1, size, file) == size && memcmp(data, "HIOS", 4) == 0 &&
+				reinterpret_cast<File*>(data)->m_size == size;
+			fclose(file);
+			if (!whole)
+			{
+				OutputDebugStringA("hud_ios.bin or intro_ios.bin is damaged: the Windows look stays\n");
+				delete[] data;
+				return;
+			}
+			state.m_pFile = data;
+			state.m_pLive = new char[size];
+		}
+
+		template <class T>
+		T* At(const State& state, unsigned int offset)
+		{
+			return reinterpret_cast<T*>(state.m_pLive + offset);
+		}
+
+		const File& Head(const State& state)
+		{
+			return *reinterpret_cast<const File*>(state.m_pFile);
+		}
+
+		void Detach(State& state)
+		{
+			if (state.m_pLoadSet == 0)
+			{
+				return;
+			}
+			state.m_pLoadSet->m_objectDefs.UnregisterObjectDefLibrary(At<Siff::Object::Header>(state, Head(state).m_library));
+			if (state.m_fontsIn)
+			{
+				g_font_manager.UnregisterFontPack(At<Siff::Font::Header>(state, Head(state).m_fonts));
+			}
+			state.m_fontsIn = false;
+			state.m_pLoadSet = 0;
+		}
+
+		// a fresh copy of the file, with its addresses set
+		void MakeLive(State& state)
+		{
+			const File& head = Head(state);
+			memcpy(state.m_pLive, state.m_pFile, head.m_size);
+			const unsigned int* const fixups = At<unsigned int>(state, head.m_fixups);
+			for (unsigned int i = 0; i < head.m_fixupCount; ++i)
+			{
+				*At<unsigned int>(state, fixups[i]) += reinterpret_cast<unsigned int>(state.m_pLive);
+			}
+		}
+
+		// on a screen wider than 16:9 what hangs from its sides goes out with them, as the buttons do
+		void MoveRootToSide(CKeyFrameEntry& frames, int side, const SiffScreenFit::Axis& across)
+		{
+			const float rest = frames.m_count > 1 ? frames.m_pFrames[1].m_x : 0.0f;  // the place it comes in to
+			for (unsigned int i = 0; i < frames.m_count; ++i)
+			{
+				float& x = frames.m_pFrames[i].m_x;
+				switch (side)
+				{
+				case kSide_Left:
+					x += SiffScreenFit::First(across);
+					break;
+				case kSide_Right:
+					x += SiffScreenFit::Last(across) - 1.0f;
+					break;
+				case kSide_AsWideAsScreen:
+					x = (x - 0.5f) / across.m_share + 0.5f;
+					frames.m_pFrames[i].m_scaleX /= across.m_share;
+					break;
+				case kSide_ComesIn:
+					x = (x - rest) / across.m_share + rest;
+					break;
+				case kSide_ComesInLeft:
+					x = (x - rest) / across.m_share + rest + SiffScreenFit::First(across);
+					break;
+				}
+			}
+		}
+
+		// and on a narrower one to its top and bottom
+		void MoveToTopAndBottom(const State& state, const SiffScreenFit::Axis& down)
+		{
+			const File& head = Head(state);
+			const Siff::Object::Header* const library = At<Siff::Object::Header>(state, head.m_library);
+			for (unsigned int i = 0; i < kEdgeCount; ++i)
+			{
+				const Siff::Object::TableEntry* const entry = FindEntry(library, kEdges[i].m_id);
+				if (entry != 0)
+				{
+					const unsigned int name = *static_cast<const unsigned int*>(entry->m_pData) - head.m_firstKeyFrame;
+					const int side = kEdges[i].m_id == kVersusGauge ? -1 : kEdges[i].m_down;
+					Shift(At<CKeyFrameEntry>(state, head.m_keyFrames)[name], 0.0f, EdgeShift(side, down));
+				}
+			}
+		}
+
+		// a load set got an object library: with the race HUD's, the file's objects go in front of it
+		void PutInFront(const Siff::Object::Header* library, SiffLoadSet* loadSet, int screen)
+		{
+			State& state = Get(screen);
+			Read(state, screen);
+			if (state.m_pFile == 0 || FindEntry(library, Head(state).m_mainObject) == 0)
+			{
+				return;
+			}
+			if (screen == kScreen_Intro && (Get(kScreen_Race).m_pLoadSet == 0 || !Get(kScreen_Race).m_fontsIn))
+			{
+				OutputDebugStringA("the track's introduction keeps the Windows look: the race HUD's letters are not in\n");
+				return;
+			}
+			Detach(state);
+			MakeLive(state);
+			const File& head = Head(state);
+			const SiffScreenFit::Fit fit = SiffScreenFit::Current();
+			const Root* const roots = At<Root>(state, head.m_roots);
+			for (unsigned int i = 0; i < head.m_rootCount; ++i)
+			{
+				MoveRootToSide(At<CKeyFrameEntry>(state, head.m_keyFrames)[roots[i].m_keyFrames], roots[i].m_side, fit.m_x);
+			}
+			if (screen == kScreen_Race)
+			{
+				MoveToTopAndBottom(state, fit.m_y);
+			}
+			state.m_pLoadSet = loadSet;
+			loadSet->m_objectDefs.RegisterObjectDefLibrary(At<Siff::Object::Header>(state, head.m_library), loadSet);
+		}
+
+		// the object in the file, or 0
+		const Siff::Object::TableEntry* FindOwn(unsigned int id, int screen)
+		{
+			const State& state = Get(screen);
+			return state.m_pLoadSet != 0 ? FindEntry(At<Siff::Object::Header>(state, Head(state).m_library), id) : 0;
+		}
+	}
+
+	void ObjectsLoaded(const Siff::Object::Header* library, SiffLoadSet* loadSet)
+	{
+		MoveToEdges(library, loadSet);
+		for (int i = 0; i < kScreenCount; ++i)
+		{
+			PutInFront(library, loadSet, i);
+		}
+	}
+
+	void FontsLoaded(SiffLoadSet* loadSet)
+	{
+		State& state = Get(kScreen_Race);
+		if (state.m_pLoadSet == loadSet && loadSet != 0 && !state.m_fontsIn)
+		{
+			state.m_fontsIn = true;
+			g_font_manager.RegisterFontPack(At<Siff::Font::Header>(state, Head(state).m_fonts), loadSet);
+		}
+	}
+
+	void Unloaded(const SiffLoadSet* loadSet)
+	{
+		for (int i = 0; i < kScreenCount; ++i)
+		{
+			if (Get(i).m_pLoadSet == loadSet)
+			{
+				Detach(Get(i));
+			}
+		}
+	}
+
+	CKeyFrameEntry* FindKeyFrames(unsigned int hash)
+	{
+		for (int i = 0; i < kScreenCount; ++i)
+		{
+			const State& state = Get(i);
+			if (state.m_pLoadSet == 0)
+			{
+				continue;
+			}
+			const File& head = Head(state);
+			const unsigned int number = hash - head.m_firstKeyFrame;
+			if (hash >= head.m_firstKeyFrame && number < head.m_keyFrameCount)
+			{
+				return &At<CKeyFrameEntry>(state, head.m_keyFrames)[number];
+			}
+		}
+		return 0;
+	}
+
+	bool Has(unsigned int id, int screen)
+	{
+		return FindOwn(id, screen) != 0;
+	}
+
+	void MoveTextFrames(unsigned int id, float across)
+	{
+		const Siff::Object::TableEntry* const entry = FindOwn(id, kScreen_Race);
+		if (entry == 0)
+		{
+			return;
+		}
+		CKeyFrameEntry* const frames = FindKeyFrames(GetKeyFrameList(entry));
+		const float kMoved = -9.0f;
+		if (frames == 0 || frames->m_count == 0 || frames->m_pFrames[0].m_x == kMoved)
+		{
+			return;
+		}
+		for (unsigned int i = 1; i < frames->m_count; ++i)
+		{
+			frames->m_pFrames[i].m_x += across;
+		}
+		frames->m_pFrames[0].m_x = kMoved;
+	}
+
+	float NoticeSlide(unsigned int pixels)
+	{
+		const float width = static_cast<float>(pixels) * Head(Get(kScreen_Race)).m_noticeLetters * 2.0f / (1524.0f - 308.0f);
+		const float share = width > 1.0f ? 1.0f : width;
+		return (1.0f - share) * (308.0f - 150.0f) / (1524.0f - 150.0f) + share;
+	}
+
+	bool IsAtSide(unsigned int id)
+	{
+		if (FindEdge(id) != 0)
+		{
+			return true;
+		}
+		for (int screen = 0; screen < kScreenCount; ++screen)
+		{
+			const State& state = Get(screen);
+			if (state.m_pLoadSet == 0)
+			{
+				continue;
+			}
+			const Root* const roots = At<Root>(state, Head(state).m_roots);
+			for (unsigned int i = 0; i < Head(state).m_rootCount; ++i)
+			{
+				if (roots[i].m_id == id)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	void WritePlace(char* text, unsigned int size, unsigned int position)
+	{
+		const unsigned int kSuffixes[] = { HASH_POS_TH, HASH_POS_ST, HASH_POS_ND, HASH_POS_RD };
+		const unsigned int name = kSuffixes[position <= 3 ? position : 0];
+		const char* const suffix = EmSumoToolManager::ms_pSE_RTTI_SINGLETON->GetSceneManager()->GetTextString(kTextScene, name);
+		sprintf_s(text, size, "%d%s", position, suffix != 0 ? suffix : "");
+	}
+
+	const char* TapText(const char* text)
+	{
+		while (*text == '\xEF' || *text == '\x80')
+		{
+			++text;
+		}
+		const State& state = Get(kScreen_Intro);
+		const char* const* const strings = At<const char*>(state, Head(state).m_strings);
+		for (unsigned int i = 0; i < Head(state).m_stringCount; ++i)
+		{
+			if (strcmp(strings[i * 2], text) == 0)
+			{
+				return strings[i * 2 + 1];
+			}
+		}
+		return text;
+	}
+}

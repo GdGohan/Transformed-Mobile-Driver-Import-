@@ -81,6 +81,9 @@
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\ScissorObject.cpp">
       <Filter>SumoTool\Siff</Filter>
     </ClCompile>
+    <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\HudOverlay.cpp">
+      <Filter>SumoTool\Siff</Filter>
+    </ClCompile>
     <ClCompile Include="$(SartRecon)Libraries\SeSumoTool\SumoTool\Siff\SiffLoader_Font.cpp">
       <Filter>SumoTool\Siff</Filter>
     </ClCompile>

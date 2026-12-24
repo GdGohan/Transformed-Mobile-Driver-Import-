@@ -69,13 +69,18 @@ static bool TrackIntro_IsIos()
 	return HudOverlay::Has(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), HudOverlay::kScreen_Intro);
 }
 
+static void TrackIntro_Play(const char* object, const char* from, const char* to)
+{
+	ToolSceneManager()->PlayObjectAnimByHash(Hash(object), Hash(from), Hash(to), PLAYBACK_LINEAR, true);
+}
+
 static void TrackIntro_ShowIos()
 {
 	if (!TrackIntro_IsIos())
 	{
 		return;
 	}
-	ToolSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\BUTTONS"), Hash("ANIM_ON_START"), Hash("ANIM_ON_END"), PLAYBACK_LINEAR, true);
+	TrackIntro_Play("INLINE3_TRACK_INTRO\\BUTTONS", "ANIM_ON_START", "ANIM_ON_END");
 	const unsigned int tap = Hash("INLINE3_TRACK_INTRO\\TEXT_BUTTON_1");
 	CTextObject* const text = g_object_manager.GetTextObject(tap);
 	if (text != 0)
@@ -384,7 +389,8 @@ void GameState_ShowPreGameSequence::OnUpdate()
 		{
 			if (m_timer.m_fElapsed > 1.0f &&
 				((cFrontEndManager::ms_pSE_RTTI_SINGLETON->GetControllerState(cFrontEndManager::m_MasterPlayerDevice) & cFrontEndManager::Button_Accept) != 0 ||
-					((SartTestHooks::AutoRace() || SartTestHooks::AutoMenu() != 0) && m_timer.m_fElapsed > SartTestHooks::IntroWait())))  // a test run skips the track intro as if accept were pressed
+					// a test run skips the track intro as if accept were pressed
+					((SartTestHooks::AutoRace() || SartTestHooks::AutoMenu() != 0) && m_timer.m_fElapsed > SartTestHooks::IntroWait())))
 			{
 				m_skip = 1;
 			}
@@ -403,8 +409,8 @@ void GameState_ShowPreGameSequence::OnUpdate()
 #ifdef __ANDROID__
 			if (TrackIntro_IsIos())
 			{
-				ToolSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\BUTTONS"), Hash("ANIM_OFF_START"), Hash("ANIM_OFF_END"), PLAYBACK_LINEAR, true);
-				ToolSceneManager()->PlayObjectAnimByHash(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), Hash("ANIM_OFF_START"), Hash("ANIM_OFF_END"), PLAYBACK_LINEAR, true);
+				TrackIntro_Play("INLINE3_TRACK_INTRO\\BUTTONS", "ANIM_OFF_START", "ANIM_OFF_END");
+				TrackIntro_Play("INLINE3_TRACK_INTRO\\TRACK_LOGO", "ANIM_OFF_START", "ANIM_OFF_END");
 			}
 #endif
 		}

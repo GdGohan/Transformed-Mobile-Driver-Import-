@@ -774,7 +774,8 @@ namespace HUD
 		const float split = RaceHandler::m_pWorld->m_pCameraManager->m_numViewsInUse > 2 ? GameDatabase::m_HUDSetup->m_racerMarkers.m_fIconScale4_Player : 1.0f;
 #ifdef __ANDROID__
 		// not in the original: the iOS version's tags (HudOverlay.h) by its own sum (0x311144): larger where lives are shown
-		const float scale = params.m_scale * split * (HudOverlay::Has(ObjectHash(this, m_eObjectID)) ? HudOverlay::kSceneScale * (params.m_maxLives != 0 ? 1.25f : 1.0f) : 1.0f);
+		const float mobileScale = HudOverlay::kSceneScale * (params.m_maxLives != 0 ? 1.25f : 1.0f);
+		const float scale = params.m_scale * split * (HudOverlay::Has(ObjectHash(this, m_eObjectID)) ? mobileScale : 1.0f);
 #else
 		const float scale = params.m_scale * split;
 #endif

@@ -32,7 +32,7 @@ namespace
 	const unsigned int kMenuScene = Hash("PAUSEMENU");
 	const unsigned int kBackerScene = Hash("PAUSE_BACKER");
 	const unsigned int kTilesScene = Hash("IN_GAME_MENUBAR");
-	// the button to go back; the Windows version has a BUTTON_BAR too, so pause_ios.py gives this one other names
+	// the button to go back; the Windows version has a BUTTON_BAR too, so the one in pause_ios.bin has other names
 	const unsigned int kOwnName = 0x70580000;
 	const unsigned int kBackScene = Hash("BUTTON_BAR") ^ kOwnName;
 	const unsigned int kBackGroup = Hash("BUTTON_BAR\\BACK_BUTTON") ^ kOwnName;

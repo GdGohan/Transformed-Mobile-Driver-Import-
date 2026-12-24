@@ -19,16 +19,7 @@
 #include "TabletSetup.h"
 #include "HUDObjectNames.h"
 #ifdef __ANDROID__
-#include "TouchLayout.h"
-#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
-#include "Inventory.h"
-#include "ServiceList.h"
-#include "GenHashTable_ServiceHashes.h"
-#include "WeaponManager.h"
-#include "Libraries/Race/Source/RacingGame/WeaponHelpers.h"
-#include "Libraries/Race/Source/RacingGame/WeaponLauncherManager.h"
-#include "Libraries/Race/Source/InventorySlot.h"
 #endif
 #include "Libraries/Race/Source/RacingGame/HudMsgParam.h"
 #include "SmoVector2.h"
@@ -43,12 +34,6 @@ namespace HUD
 	namespace
 	{
 		const unsigned int kTexture_Pressed = DESC_Bubble_Cyan;
-#ifdef __ANDROID__
-		// what shows the item: the item display, and for the all star the star bar
-		const HUD::ObjectID kDisplays[] = { HUD::HUD_OBJ_WEAPON_V2, HUD::HUD_OBJ_STARBAR_V2 };
-		const unsigned int kDisplayCount = sizeof(kDisplays) / sizeof(kDisplays[0]);
-		float g_displayPlaces[kDisplayCount][4];  // their own places and scales, while the touch layout has them elsewhere
-#endif
 	}
 
 	void HUDObject::OffsetObjectPosition(float dx, float dy)
@@ -111,266 +96,6 @@ namespace HUD
 		m_scaleY = 1.0f;
 	}
 
-#ifdef __ANDROID__
-	// Not in the original: the button as the iOS version has it (TouchLayout.h)
-	// one of the pictures of the button's group: 0 the ring's, 1 the dome's, 2 the sign's
-	void TabletObject::SetPicture(int part, unsigned int picture)
-	{
-		const TouchLayout::Parts* const parts = TouchLayout::GetParts(m_eObjectID);
-		if (parts != 0 && m_pictures[part] != picture &&
-			ToolSceneManager()->SetNewTexture(part == 0 ? parts->m_ring : part == 1 ? parts->m_dome : parts->m_sign, picture))
-		{
-			m_pictures[part] = picture;
-		}
-	}
-
-	// the arrows over and under the item button, while its item can go both ways
-	void TabletObject::ShowArrows(bool shown)
-	{
-		SceneManager* const scenes = ToolSceneManager();
-		for (int i = 0; i < 2; ++i)
-		{
-			const ObjectID id = i == 0 ? HUD::HUD_OBJ_TABLET_WEAPON_FORWARD : HUD::HUD_OBJ_TABLET_WEAPON_BACKWARD;
-			const unsigned int group = g_HUDObjectNames[id].m_hashes[m_viewColumn];
-			const CObjectEntry* const object = scenes->GetSumoObject(group);
-			if (object == 0)
-			{
-				continue;
-			}
-			if (!shown)
-			{
-				if (object->m_shown != 0)
-				{
-					scenes->HideObject(group, true);
-				}
-				continue;
-			}
-			float x;
-			float y;
-			float scale;
-			TouchLayout::Get(id, &x, &y, &scale, 1.0f - m_slide / TouchLayout::kChangeFrames);
-			// narrower than high: the group's middle stays where it is
-			const float narrow = scale * TouchLayout::kArrowsWidth;
-			x += (scale - narrow) * 0.0329f;
-			const TouchLayout::Parts* const parts = TouchLayout::GetParts(id);
-			scenes->SetNewTexture(parts->m_ring, (i == 0 ? TouchLayout::kPicture_ArrowsUp : TouchLayout::kPicture_ArrowsDown) + static_cast<unsigned int>(m_arrows / 5.0f));
-			scenes->SetNewTexture(parts->m_dome, TouchLayout::kPicture_None);
-			scenes->SetNewTexture(parts->m_sign, TouchLayout::kPicture_None);
-			if (object->m_shown == 0)
-			{
-				scenes->ShowObject(group, true);
-			}
-			SetObjectOverride2(id, x, y);
-			SetObjectOverride8(id, narrow, scale);
-			SumoTool_ShowBesideArea(group);
-		}
-	}
-
-	void TabletObject::Show(unsigned int flag)
-	{
-		const CObjectEntry* const object = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn]);
-		if (object == 0 || object->m_shown == 0)
-		{
-			m_slide = 0.0f;
-			m_pictures[0] = m_pictures[1] = m_pictures[2] = 0;
-		}
-		HUDObject::Show(flag);
-	}
-
-	void TabletObject::Hide(unsigned int flag)
-	{
-		HUDObject::Hide(flag);
-		if (m_eObjectID == HUD::HUD_OBJ_TABLET_WEAPON && m_touchLayout)
-		{
-			ShowArrows(false);
-		}
-	}
-
-	void PowerUp_UseTouchCount(unsigned int view, bool touch);  // HUDObject_PowerUp.cpp
-
-	// a game pad took over: the item display and the star bar go back to their own places, and the display to its own ring
-	void TabletObject_LeaveTouchLayout(unsigned int view)
-	{
-		SceneManager* const scenes = ToolSceneManager();
-		PowerUp_UseTouchCount(view, false);
-		for (unsigned int i = 0; i < kDisplayCount; ++i)
-		{
-			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[view];
-			CurrentKeyFrameState* const state = scenes->GetObjectState(display);
-			const unsigned int kept = scenes->GetOverrideType(display);
-			if (state == 0 || (kept & OverrideType_Position) == 0)
-			{
-				continue;
-			}
-			state->m_x = g_displayPlaces[i][0];
-			state->m_y = g_displayPlaces[i][1];
-			state->m_scaleX = g_displayPlaces[i][2];
-			state->m_scaleY = g_displayPlaces[i][3];
-			scenes->SetOverrideType(display, static_cast<OverrideType>(kept & ~(OverrideType_Position | OverrideType_Scale)));
-			if (kDisplays[i] == HUD::HUD_OBJ_WEAPON_V2)
-			{
-				scenes->ShowObject(g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[view], true);
-			}
-		}
-	}
-
-	// the steering wheel's middle goes to where a thumb came down, inside the iOS version's bounds (TouchLayout.h); 1 when it moved
-	int TabletObject::MoveTo(float x, float y)
-	{
-		CObjectEntry* const area = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_object2C].m_hashes[m_viewColumn]);
-		if (area == 0)
-		{
-			return 0;
-		}
-		float corners[8];
-		area->GetCornerVerts(corners);
-		const SiffScreenFit::Fit fit = SiffScreenFit::Current();
-		const float left = SiffScreenFit::First(fit.m_x) + (corners[2] - corners[0]) * 0.5f + TouchLayout::kMoveMargin;
-		const float right = SiffScreenFit::FromScreen(TouchLayout::kMoveRight, fit.m_x);
-		const float top = TouchLayout::kMoveTop;
-		const float bottom = SiffScreenFit::Last(fit.m_y) - (corners[5] - corners[1]) * 0.5f - TouchLayout::kMoveMargin;
-		x = x < left ? left : x > right ? right : x;
-		y = y < top ? top : y > bottom ? bottom : y;
-		const float dx = x - (corners[0] + corners[2]) * 0.5f;
-		const float dy = y - (corners[1] + corners[5]) * 0.5f;
-		if (fabsf(dx) < TouchLayout::kMoveLeast && fabsf(dy) < TouchLayout::kMoveLeast)
-		{
-			return 0;
-		}
-		m_movedX += dx;
-		m_movedY += dy;
-		m_x += dx;
-		m_y += dy;
-		SetOverride2(m_x, m_y);
-		return 1;
-	}
-
-	// False when the layout does not know the button.
-	bool TabletObject::ApplyTouchLayout(float deltaTime)
-	{
-		SceneManager* const scenes = ToolSceneManager();
-		const unsigned int group = g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn];
-		const CObjectEntry* const object = scenes->GetSumoObject(group);
-		const Racer* const player = RaceHandler::GetCarForViewport(m_viewColumn);
-		const unsigned int position = player->m_pUser->m_controlOptions.m_buttonPosition;
-		TouchLayout::GetTilt().m_on = player->IsUsingTiltControls() != 0;
-		TouchLayout::GetTilt().m_raise = position < 3 ? TouchLayout::kTiltRaise[position] : 0.0f;
-		if (TouchLayout::IsLeftOut(m_eObjectID))
-		{
-			if (object != 0 && object->m_shown != 0)
-			{
-				scenes->HideObject(group, true);
-			}
-			return true;
-		}
-		if (m_eObjectID == HUD::HUD_OBJ_TABLET_WEAPON_FORWARD || m_eObjectID == HUD::HUD_OBJ_TABLET_WEAPON_BACKWARD)
-		{
-			return true;  // the item button's arrows
-		}
-		const float frames = deltaTime * TouchLayout::kFrameRate;
-		const float all = TouchLayout::kChangeFrames;
-		const bool shown = object != 0 && object->m_shown != 0;
-		m_slide = !shown ? 0.0f : m_slide + frames < all ? m_slide + frames : all;
-		const float slide = 1.0f - m_slide / all;
-		float x;
-		float y;
-		float scale;
-		if (!TouchLayout::Get(m_eObjectID, &x, &y, &scale, slide))
-		{
-			return false;
-		}
-		m_touchLayout = true;
-		x += m_movedX;
-		y += m_movedY;
-		SetOverride2(x, y);
-		SetOverride8(scale, scale);
-		m_x = x;
-		m_y = y;
-		m_scaleX = scale;
-		m_scaleY = scale;
-		SumoTool_ShowBesideArea(group);
-
-		// the press turns the button red and back
-		m_red += m_pressed != 0 ? frames : -frames;
-		m_red = m_red < 0.0f ? 0.0f : m_red > all ? all : m_red;
-		const unsigned int red = static_cast<unsigned int>(m_red + 0.5f);
-		switch (static_cast<int>(m_eObjectID))
-		{
-		case HUD::HUD_OBJ_TABLET_STEERING:
-			SetPicture(0, TouchLayout::kPicture_SteerArea);
-			SetPicture(1, TouchLayout::kPicture_SteerKnob + red);
-			break;
-		case HUD::HUD_OBJ_TABLET_ACCELERATION:
-			SetPicture(0, TouchLayout::kPicture_Drift + red);
-			SetPicture(1, TouchLayout::kPicture_None);
-			break;
-		case HUD::HUD_OBJ_TABLET_PAUSE:
-			SetPicture(0, TouchLayout::kPicture_Pause + red);
-			SetPicture(1, TouchLayout::kPicture_None);
-			break;
-		}
-		SetPicture(2, TouchLayout::kPicture_None);
-		if (m_eObjectID != HUD::HUD_OBJ_TABLET_WEAPON)
-		{
-			return true;
-		}
-
-		// the item button: a plus while there is no item, then its blue comes; the item display stands in it
-		Racer* const racer = RaceHandler::GetCarForViewport(m_viewColumn);
-		Inventory* const inventory = racer != 0 ? static_cast<Inventory*>(racer->m_services.GetService(ServiceHash_INVENTORY)) : 0;
-		WeaponLauncherBase* const launcher = inventory != 0 ? inventory->GetCurrentWeaponLauncher() : 0;
-		if (launcher == 0)
-		{
-			m_item = 0.0f;
-		}
-		else
-		{
-			m_item = m_item + frames < all ? m_item + frames : all;
-		}
-		const unsigned int blue = static_cast<unsigned int>(m_item + 0.5f);
-		SetPicture(0, TouchLayout::kPicture_Item + (launcher == 0 ? 0 : blue < 10 ? (blue < 1 ? 1 : blue) : 10 + red));
-		SetPicture(1, TouchLayout::kPicture_None);
-		unsigned int forwards = 1;
-		const bool bothWays = launcher != 0 && TouchLayout::HasArrows(launcher->m_weaponType) && RaceHandler::m_pWorld->m_pWeaponManager->GetWeaponDefaultDirection(
-			static_cast<WeaponType>(static_cast<int>(launcher->m_weaponType)),
-			static_cast<WeaponSurfaceTypes>(WeaponHelpers::GetSurfaceTypeFromDriveMode(racer)), racer, forwards) != 0;
-		m_arrows = bothWays ? m_arrows + frames : 0.0f;
-		while (m_arrows >= TouchLayout::kArrowFrames)
-		{
-			m_arrows -= TouchLayout::kArrowFrames;
-		}
-		ShowArrows(shown && bothWays);
-		for (unsigned int i = 0; i < kDisplayCount; ++i)
-		{
-			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[m_viewColumn];
-			const CurrentKeyFrameState* const state = scenes->GetObjectState(display);
-			if (state == 0 || !TouchLayout::Get(kDisplays[i], &x, &y, &scale, slide))
-			{
-				continue;
-			}
-			if ((scenes->GetOverrideType(display) & OverrideType_Position) == 0)
-			{
-				g_displayPlaces[i][0] = state->m_x;
-				g_displayPlaces[i][1] = state->m_y;
-				g_displayPlaces[i][2] = state->m_scaleX;
-				g_displayPlaces[i][3] = state->m_scaleY;
-			}
-			SetObjectOverride2(kDisplays[i], x, y);
-			SetObjectOverride8(kDisplays[i], scale, scale);
-			SumoTool_ShowBesideArea(display);
-		}
-		PowerUp_UseTouchCount(m_viewColumn, true);
-		// the display's own ring is the button's here
-		const unsigned int back = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[m_viewColumn];
-		const CObjectEntry* const ring = scenes->GetSumoObject(back);
-		if (ring != 0 && ring->m_shown != 0)
-		{
-			scenes->HideObject(back, true);
-		}
-		return true;
-	}
-#endif
-
 	void TabletObject::Update(float deltaTime)
 	{
 		if (m_on == 0)
@@ -382,8 +107,8 @@ namespace HUD
 		float y = 0.0f;
 		Racer* const racer = RaceHandler::GetCarForViewport(m_viewColumn);
 #ifdef __ANDROID__
-		const bool iosLayout = racer != 0 && (racer->IsUsingTouchControls() != 0 || racer->IsUsingTiltControls() != 0) && TouchMode::IsMobile() && ApplyTouchLayout(deltaTime);
-		if (!iosLayout && racer != 0)
+		const bool touchLayout = racer != 0 && ApplyTouchLayout(deltaTime);  // (TouchButtons.cpp)
+		if (!touchLayout && racer != 0)
 #else
 		if (racer != 0)
 #endif
@@ -391,7 +116,7 @@ namespace HUD
 			::User* const user = racer->m_pUser;
 			if (user != 0 && GameDatabase::m_HUDSetup->m_tablet.GetPosition(m_eObjectID, user->m_controlOptions.m_buttonPosition, &x, &y) != 0 &&
 #ifdef __ANDROID__
-				(x += HudOverlay::EdgeShift(x > 0.5f ? 1 : -1, SiffScreenFit::Current().m_x), y += HudOverlay::EdgeShift(y > 0.5f ? 1 : -1, SiffScreenFit::Current().m_y), true) &&
+				HudOverlay::MoveToCorner(&x, &y) &&
 #endif
 				(x != m_x || y != m_y))
 			{
@@ -406,7 +131,7 @@ namespace HUD
 		x = 1.0f;
 		y = 1.0f;
 #ifdef __ANDROID__
-		if (!iosLayout)
+		if (!touchLayout)
 #endif
 		if (GameDatabase::m_HUDSetup->m_tablet.GetScale(m_eObjectID, &x, &y) != 0 && (x != m_scaleX || y != m_scaleY))
 		{

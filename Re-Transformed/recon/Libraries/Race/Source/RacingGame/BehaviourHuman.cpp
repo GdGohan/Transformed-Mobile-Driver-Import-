@@ -664,7 +664,8 @@ void BehaviourHuman::UpdateWeaponControls(const ControlScheme* scheme, SlInputDe
 #ifdef __ANDROID__
 	// Not in the original: with touch controls the item button takes a tap or a swipe (TouchSwipe) in place of the
 	// button's own press, and the swipe, not the steering stick, picks the way the item goes.
-	if (TouchMode::IsMobile() && (m_pRacer->IsUsingTouchControls() != 0 || m_pRacer->IsUsingTiltControls() != 0) && pad->GetType() == SlInputDeviceType_Gamepad &&
+	const bool touch = m_pRacer->IsUsingTouchControls() != 0 || m_pRacer->IsUsingTiltControls() != 0;
+	if (TouchMode::IsMobile() && touch && pad->GetType() == SlInputDeviceType_Gamepad &&
 		static_cast<SlGamepad*>(pad)->m_touchConnected > 0 && static_cast<SlGamepad*>(pad)->m_pTouchPads[0] != 0)
 	{
 		static TouchSwipe s_swipe;  // touch controls are for one local player only

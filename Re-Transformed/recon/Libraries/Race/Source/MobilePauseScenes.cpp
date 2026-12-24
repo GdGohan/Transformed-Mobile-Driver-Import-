@@ -136,7 +136,7 @@ namespace MobilePauseScenes
 		char* const data = ReadFile("pause_ios.bin", size);
 		if (data == 0 || !IsWhole(data, size))
 		{
-			OutputDebugStringA("pause_ios.bin is missing or damaged: the pause menu stays the Windows one (android-port/pause_ios.py makes it)\n");
+			OutputDebugStringA("pause_ios.bin is missing or damaged: the pause menu stays the Windows one\n");
 			delete[] data;
 			return false;
 		}
