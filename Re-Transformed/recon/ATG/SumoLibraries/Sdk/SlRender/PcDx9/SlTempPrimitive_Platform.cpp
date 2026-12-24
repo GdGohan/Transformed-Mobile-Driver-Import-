@@ -16,11 +16,12 @@ extern const int g_SlTempPrimitive_D3DPrimitiveType[8] = { 1, 2, 3, 4, 5, 6, 1, 
 extern const unsigned int g_SlTempPrimitive_D3DPrimitiveCount[7][2] = { { 0, 0 },{ 1, 0 },{ 2, 0 },{ 1, 1 },{ 3, 0 },{ 1, 2 },{ 1, 2 } }; // 0x00A62130 (indices per primitive, extra indices)
 
 #ifdef __ANDROID__
+#include "SlSceneShortcuts.h"
 // Not in the original: a phone's graphics chip draws in tiles, and first fetches what the target holds, a whole screen of memory
 // each time. Where a quad is about to cover all of the target, unblended and untested, the target is cleared instead, which is free.
 static void SlTempPrimitive_ForgetTarget(IDirect3DDevice9* device, const void* data, unsigned int count, unsigned int stride)
 {
-	if ((count != 4 && count != 18) || stride < 8)
+	if ((count != 4 && count != 18) || stride < 8 || !SlSceneShortcut::IsTaken(SlSceneShortcut::kTargetsCleared))
 	{
 		return;
 	}

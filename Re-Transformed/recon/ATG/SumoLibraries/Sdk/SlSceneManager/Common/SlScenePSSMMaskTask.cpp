@@ -23,6 +23,9 @@
 #include "SlMaths/Common/SlMatrix4.h"
 #include "SlMaths/Common/SlVector4.h"
 #include "SlSceneAllocator.h"
+#ifdef __ANDROID__
+#include "SlSceneShortcuts.h"
+#endif
 #include "SlModel/Common/SlCamera.h"
 #include "SlMaths/Common/SlMatrixStack.h"
 #include "SlRender/Common/SlRenderer.h"
@@ -63,12 +66,13 @@ namespace
 	// the same softness without the grain.
 	enum { kSmooth_Split, kSmooth_Blend, kSmooth_Fade, kSmooth_Kinds };
 	const unsigned int kSmoothPoints[2] = { 5, 7 };
-	IDirect3DPixelShader9* g_SlShadowSmooth_programs[kSmooth_Kinds][2][2] = { { { 0 } } };
+	IDirect3DPixelShader9* g_SlShadowSmooth_programs[kSmooth_Kinds][2][2][2] = { { { { 0 } } } };
 	int g_SlShadowSmooth_broken = 0;
 
-	// the program for a kind of pass, the packed depth textures (1) or the plain ones, 5 (0) or 7 (1) points across; 0 when
-	// it can't be made (the material's own is left)
-	IDirect3DPixelShader9* SlShadowSmooth_Get(IDirect3DDevice9* device, unsigned int kind, unsigned int packed, unsigned int wide)
+	// the program for a kind of pass, the packed depth textures (1) or the plain ones, 5 (0) or 7 (1) points across, four
+	// texels a read (1, FOUR) or one; 0 when it can't be made (the material's own is left)
+	IDirect3DPixelShader9* SlShadowSmooth_Get(IDirect3DDevice9* device, unsigned int kind, unsigned int packed, unsigned int wide,
+		unsigned int four)
 	{
 		// (c9 to c12, the original's sample points, hold the two splits' filters)
 		static const char kSource[] =
@@ -171,15 +175,12 @@ namespace
 		{
 			return 0;
 		}
-		IDirect3DPixelShader9*& program = g_SlShadowSmooth_programs[kind][packed][wide];
+		IDirect3DPixelShader9*& program = g_SlShadowSmooth_programs[kind][packed][wide][four];
 		if (program == 0)
 		{
 			const char* const digits[] = { "0", "1", "2" };
 			const D3D_SHADER_MACRO macros[] = { { "KIND", digits[kind] }, { "PACKED", digits[packed] }, { "POINTS", wide != 0 ? "7" : "5" },
-#ifdef __ANDROID__
-				{ packed == 0 && wide == 0 ? "FOUR" : 0, "1" },
-#endif
-				{ 0, 0 } };
+				{ four != 0 ? "FOUR" : 0, "1" }, { 0, 0 } };
 			ID3DBlob* code = 0;
 			ID3DBlob* errors = 0;
 			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, macros, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
@@ -225,7 +226,13 @@ namespace
 				wide = 1;
 			}
 		}
-		IDirect3DPixelShader9* const program = SlShadowSmooth_Get(context.m_pDevice, kind, packed ? 1 : 0, wide);
+#ifdef __ANDROID__
+		// not in the original: four texels a read, where the filter has its 5 points across the plain depth texture
+		const unsigned int four = !packed && wide == 0 && SlSceneShortcut::IsTaken(SlSceneShortcut::kFourTexelsARead) ? 1u : 0u;
+#else
+		const unsigned int four = 0;
+#endif
+		IDirect3DPixelShader9* const program = SlShadowSmooth_Get(context.m_pDevice, kind, packed ? 1 : 0, wide, four);
 		if (program == 0)
 		{
 			return;
@@ -245,7 +252,7 @@ namespace
 		context.m_pDevice->SetPixelShaderConstantF(9, constants, filters * 2);
 		context.m_pDevice->SetPixelShader(program);
 #ifdef __ANDROID__
-		if (!packed && wide == 0)
+		if (four != 0)
 		{
 			context.m_pDevice->SetSamplerState(2, D3DSAMP_MIPMAPLODBIAS, MAKEFOURCC('G', 'E', 'T', '4'));
 		}

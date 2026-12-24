@@ -29,6 +29,7 @@
 #include <new>
 #ifdef __ANDROID__
 #include <d3d9.h>
+#include "SlSceneShortcuts.h"
 #endif
 
 namespace
@@ -343,7 +344,7 @@ void SlScenePSSMTask::RenderScene(SlRenderContext& context, SlSceneManager* mana
 	static unsigned int s_cleared = 0;  // the splits this holds for
 	if (split == 0)
 	{
-		bool whole = m_clear.m_flags == kClear_Depth;
+		bool whole = m_clear.m_flags == kClear_Depth && SlSceneShortcut::IsTaken(SlSceneShortcut::kTargetsCleared);
 		for (unsigned int i = 0; i < static_cast<unsigned int>(m_cascadeCount); ++i)
 		{
 			whole = whole && m_splitDirty[i] != 0;

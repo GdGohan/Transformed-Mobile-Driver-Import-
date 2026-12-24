@@ -58,6 +58,13 @@ extern unsigned int g_SlModel_skinMismatched;
 #include "SeInterpolation.h"
 #include "SlCore/Common/SlPreciseWait.h"
 #include "SlSceneManager/Common/SlAntiAliasing.h"
+#ifdef __ANDROID__
+#include "ParityTest.h"  // not in the original: a picture test of the port, which holds the world still
+#else
+inline void ParityTest_AfterUpdate() {}
+inline bool ParityTest_HoldsWorld() { return false; }
+inline void ParityTest_BeforeFrame() {}
+#endif
 #include "SlSceneManager/Common/SlUpscaling.h"
 #include "SlSceneManager/Common/SlScenePSSMTask.h"
 
@@ -2548,7 +2555,8 @@ void SeApp::RunTickGroupFrame()
 	__int64 profileApp = 0;
 	// (then again for the ticks that fell due meanwhile: SeApp_TakeLate)
 	unsigned int ticked = 0;
-	while (pending != 0 || (pending = SeApp_TakeLate(late, restarted)) != 0)
+	// (no ticks while a picture test holds the world still: those due are dropped)
+	while (!ParityTest_HoldsWorld() && (pending != 0 || (pending = SeApp_TakeLate(late, restarted)) != 0))
 	{
 		// the ring half full: a frame first (ringFilling below), the ticks left dropped as a stall's are. The ticks of
 		// one slow frame, ten racers' trails in each, filled the ring with the render thread waiting for that frame
@@ -2632,6 +2640,7 @@ void SeApp::RunTickGroupFrame()
 		PostUpdateManagers();
 		SeLoadSweep_Spin(g_SeApp_LoadSweep.m_update);
 		SeSelfTest_AfterUpdate();
+		ParityTest_AfterUpdate();
 		SeTickRate::g_slowTickSim = SeTickRate::g_simTick;
 		SeTickRate::g_inSlowUpdate = 0;
 		++SeTickRate::g_slowUpdates;
@@ -2641,6 +2650,10 @@ void SeApp::RunTickGroupFrame()
 	}
 	const __int64 updateEnd = SlFrameProfile_Now();
 	SeTickRate::g_renderDt = static_cast<float>(static_cast<double>(now - g_SeApp_LastFrameCounter) / static_cast<double>(g_SeApp_CounterFrequency));
+	if (ParityTest_HoldsWorld())
+	{
+		SeTickRate::g_renderDt = 0.0f;  // no time passes for what is drawn
+	}
 	// (no frame before the first update: there is nothing to show)
 	// The render thread, once it has drawn a frame, waits at its handshake until the next frame is built; the ticks'
 	// commands meanwhile wait for it in the render ring. Ticks without frames, while it is slow (loading), filled the
@@ -2676,7 +2689,9 @@ void SeApp::RunTickGroupFrame()
 	g_SeApp_unshownUpdate = 0;
 	SlFrameProfile_AddSyncWait(waited);
 	const __int64 buildStart = updateEnd;
-	SeTickRate::g_alpha = g_SeApp_Scheduler.Alpha(buildStart);
+	ParityTest_BeforeFrame();
+	// (a world held still is shown at its last tick)
+	SeTickRate::g_alpha = ParityTest_HoldsWorld() ? 1.0f : g_SeApp_Scheduler.Alpha(buildStart);
 	SlFrameLatency_BeginFrame(buildStart);
 	SeTickRate::g_renderOnlyFrame = updated == 0 ? 1u : 0u;
 	SeSelfTest_BeforeRender(updated, buildStart);

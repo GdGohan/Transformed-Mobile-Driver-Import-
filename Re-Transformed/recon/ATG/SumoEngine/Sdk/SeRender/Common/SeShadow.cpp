@@ -192,11 +192,7 @@ void SeInstanceShadowNode::OnUpdateShadowParams(SlRenderContext&, void* data)
 		const SeWindowNode* const window = settings->m_pWindow;
 		const int quality = window->m_settings.m_hasShadowQuality != 0 ? window->m_settings.m_shadowQuality : SeApp::ms_pSingleton->m_settings.m_shadowLevel;
 		const unsigned int most = task->m_maxCascades;
-#ifdef __ANDROID__
-		switch (quality == 0 ? 2 : quality)  // (0: not the original's two splits, but 2's three in a texture half as wide)
-#else
 		switch (quality)
-#endif
 		{
 		case 0:
 			task->m_cascadeCount = most > 2 ? 2 : most;

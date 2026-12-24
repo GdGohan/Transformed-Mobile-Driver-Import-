@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include "SlSceneShortcuts.h"
+#endif
 #include "SlRender/PcDx9/SlFrameProfile.h"
 #include "SlRender/PcDx9/SlDisplayWatch.h"
 #include <d3dcompiler.h>
@@ -435,7 +438,7 @@ namespace
 	// a dark wall shows steps. These are the post material's passes 6 and 7 (7: with motion blur) as they are, from the
 	// same constants and textures, with the rounding up or down spread over the pixels in a fixed pattern (interleaved
 	// gradient noise) so that their average is the exact colour. Pure black and white stay as they are.
-	IDirect3DPixelShader9* g_SlComposite_programs[2] = { 0, 0 };
+	IDirect3DPixelShader9* g_SlComposite_programs[2][2] = { { 0, 0 }, { 0, 0 } };  // [with QUICK][with motion blur]
 	int g_SlComposite_broken = 0;
 
 	// the program of pass 6 (0) or 7 (1), or 0 when it can't be made (the material's own is left)
@@ -506,20 +509,21 @@ namespace
 		{
 			return 0;
 		}
-		if (g_SlComposite_programs[motionBlur] == 0)
-		{
 #ifdef __ANDROID__
-			const char* const quick = getenv("SART_TONEQUICK") != 0 && getenv("SART_TONEQUICK")[0] == '0' ? "0" : "1";
+		const unsigned int quick = SlSceneShortcut::IsTaken(SlSceneShortcut::kQuickToneStep) ? 1u : 0u;
 #else
-			const char* const quick = "0";
+		const unsigned int quick = 0;
 #endif
-			const D3D_SHADER_MACRO macros[] = { { "QUICK", quick }, { motionBlur != 0 ? "MOTION_BLUR" : 0, "1" }, { 0, 0 } };
+		IDirect3DPixelShader9*& program = g_SlComposite_programs[quick][motionBlur];
+		if (program == 0)
+		{
+			const D3D_SHADER_MACRO macros[] = { { "QUICK", quick != 0 ? "1" : "0" }, { motionBlur != 0 ? "MOTION_BLUR" : 0, "1" }, { 0, 0 } };
 			ID3DBlob* code = 0;
 			ID3DBlob* errors = 0;
 			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, macros, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
-				device->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()), &g_SlComposite_programs[motionBlur]) != D3D_OK)
+				device->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()), &program) != D3D_OK)
 			{
-				g_SlComposite_programs[motionBlur] = 0;
+				program = 0;
 				g_SlComposite_broken = 1;
 			}
 			if (errors != 0)
@@ -533,7 +537,7 @@ namespace
 			}
 			(g_SlComposite_broken != 0 ? g_SlSceneShaders_statBroken : g_SlSceneShaders_statMade) |= 8;
 		}
-		return g_SlComposite_programs[motionBlur];
+		return program;
 	}
 }
 
@@ -1762,7 +1766,8 @@ void SlSceneTonalBloomColourGradingTask::ApplyFXAA(SlRenderContext& context, con
 	}
 #ifdef __ANDROID__
 	// not in the original: with the depth target of the head-up display drawn after it, so the two are one pass
-	if (m_target1B8.Get() != 0 && target.Get()->m_width == m_target1B8.Get()->m_width && target.Get()->m_height == m_target1B8.Get()->m_height)
+	if (SlSceneShortcut::IsTaken(SlSceneShortcut::kPassesJoined) && m_target1B8.Get() != 0 &&
+		target.Get()->m_width == m_target1B8.Get()->m_width && target.Get()->m_height == m_target1B8.Get()->m_height)
 	{
 		renderTarget.m_depth = m_target1B8;
 	}

@@ -418,11 +418,7 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 	else
 	{
 		shadowSize = 512;
-#ifdef __ANDROID__
-		cascades = 3;  // not the original's 2: the light in one pass goes with three (SlSceneOnePass.cpp)
-#else
 		cascades = 2;
-#endif
 	}
 	if (m_settings.m_hasShadowQuality != 0)
 	{

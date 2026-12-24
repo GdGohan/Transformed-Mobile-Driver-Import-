@@ -11,6 +11,9 @@
 #include "SlRender/Common/SlVertexDeclaration.h"
 #include "SlMemory/Common/SlMemory.h"
 #include <d3d9.h>
+#ifdef __ANDROID__
+#include "SlSceneShortcuts.h"
+#endif
 #include "SlResPtr.h"
 #include "SlSamplerState.h"
 #include "SlSceneManager.inl"
@@ -731,7 +734,10 @@ void SlSceneDeferredShadingTask::Process(SlRenderContext& context, SlSceneManage
 	SlRenderStateManager::PushState(context, m_renderState, 1);
 	SlRenderer_Platform::ClearRenderTarget(context, m_clear);
 #ifdef __ANDROID__
-	context.m_pDevice->Clear(0, 0, D3DCLEAR_TARGET, 0, 1.0f, 0);  // not in the original: else a phone's chip fetches the last frame's picture first
+	if (SlSceneShortcut::IsTaken(SlSceneShortcut::kTargetsCleared))
+	{
+		context.m_pDevice->Clear(0, 0, D3DCLEAR_TARGET, 0, 1.0f, 0);  // not in the original: else a phone's chip fetches the last frame's picture first
+	}
 #endif
 	RenderDirectionalLights(context, scene);
 	RenderLights(context, scene);
