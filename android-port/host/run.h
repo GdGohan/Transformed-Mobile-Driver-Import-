@@ -1,8 +1,43 @@
+// What the shell program (main.cpp) and the app (app.cpp) share: starting the game, and telling it what the player
+// does.
 #pragma once
-#include <string>
+#include "guest.h"
 #include <vector>
-extern int g_logFile;  // where the log goes: 1, or the app's file
-double Seconds();  // since the start
-void StartGame(const char* image, const std::vector<std::string>& arguments);  // g_gameFolder is set
-void HostD3DReport(int frames); void HostKey(int code, bool down); void HostTouch(const int* idXYFlags, int count);
-void HostPad(int slot, int buttons, const float* triggersAndSticks);
+
+// ---- run.cpp
+
+extern int g_logFile;    // where the log goes: 1, or the app's file
+extern int g_gameThread; // the game's main thread, by Android's number
+
+double Seconds(); // since the start
+
+// g_gameFolder is set; the environment has SASRT_SAVE when the saved game is to be elsewhere than in it.
+void StartGame(const char* imagePath, const std::vector<std::string>& arguments);
+
+// ---- crash_report.cpp
+
+void ReportCrashes();         // from here on, for every thread
+void UseOwnStackForCrashes(); // for the thread that calls it, so that also a full stack is reported
+
+// ---- input.cpp
+
+void HostKey(int scanCode, bool isDown); // the PC's scan code, DirectInput's number of the key
+
+// The fingers of one change, at most 10. For each: its number, x and y in pixels of the window, and Windows' flags (1
+// it moves, 2 goes down, 4 goes up, 8 it touches).
+void HostTouch(const int* idXYFlags, int count);
+
+// buttons: XInput's, or below 0 when the pad has gone. The two triggers go from 0 to 1; the sticks, left x and y and
+// right x and y, from -1 to 1.
+void HostPad(int number, int buttons, const float* triggersAndSticks);
+
+// ---- the graphics
+
+void HostD3DReport(int frames); // what the calls took since the last time, in the log
+extern u64 (*g_gpuIdleTime)();  // how long the video chip had nothing to do so far, in microseconds; or 0
+
+// ---- app.cpp or main.cpp: what the graphics and the sound ask of either
+
+void HostFrameWait();  // before a frame is shown, on the game's drawing thread: stays there while the app is away
+void HostFrameShown(); // after it
+bool HostInFront();    // whether the app is on the screen

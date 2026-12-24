@@ -1,148 +1,511 @@
-// Loads the game's image (a Mach-O file with ARM64 code and 32-bit pointers) below 4 GB and connects its imports.
+// Loads the game's image, build/game.macho, and runs it.
+//
+// The image is a Mach-O file (the format of Apple's systems, as its compiler target is one of theirs) with ARM64 code
+// and 32-bit pointers. Its parts, the segments, are copied to one block of memory below 4 GB. Two lists in the file, in
+// the small language of Apple's own loader, then tell what to change in that memory:
+//   Rebase   which words are addresses within the image: they count from 0, and get the place where the image is added
+//   Bind     which words are addresses of functions and variables that the host has, by name (imports.cpp)
 #include "guest.h"
 #include "loader.h"
 #include <algorithm>
-#include <map>
-#include <mutex>
-#include <unordered_map>
-#include <vector>
-#include <pthread.h>
 #include <sys/mman.h>
+#include <vector>
+
+u32 g_constructor;
+
 namespace
 {
-	std::map<std::string, void*>& Exports() { static std::map<std::string, void*> all; return all; }
-	u8* g_image; u32 g_imageSize; std::mutex g_thunkLock; u32 *g_thunks, *g_thunksEnd; std::unordered_map<void*, u32> g_thunkOf;
-	struct Symbol { u32 at; std::string name; }; std::vector<Symbol> g_symbols; std::map<std::string, u32> g_missing;
-	struct Section { u32 at, size; }; Section g_init, g_tlsData, g_tlsZero; u32 g_entry; u32 g_tlsStart, g_tlsSize;
-	u64 Uleb(const u8*& p) { u64 v = 0; for (int s = 0;; s += 7) { const u8 b = *p++; v |= u64(b & 0x7F) << s; if (!(b & 0x80)) return v; } }
-	i64 Sleb(const u8*& p) { i64 v = 0; int s = 0; u8 b; do { b = *p++; v |= i64(b & 0x7F) << s; s += 7; } while (b & 0x80); if (b & 0x40 && s < 64) v |= -(i64(1) << s); return v; }
-	u64 Missing(const char* name) { static std::mutex lock; static std::map<std::string, int> seen; std::lock_guard<std::mutex> hold(lock); if (seen[name]++ == 0) Log("NOT AVAILABLE: the game called %s (returns 0)", name); return 0; }
-	u32 MissingThunk(const char* name)
+	// ---- the file's layout
+
+	const u32 kMagic32Bit = 0xFEEDFACE;
+
+	struct FileHeader
 	{
-		u32& at = g_missing[name]; if (at) return at; std::lock_guard<std::mutex> hold(g_thunkLock); u32* const t = g_thunks; g_thunks += 8;
-		// ldr x0, name; ldr x16, function; br x16
-		const u32 code[4] = { 0x58000080, 0x580000B0, 0xD61F0200, 0xD503201F }; memcpy(t, code, 16); const char* const n = strdup(name); void* const f = (void*)&Missing; memcpy(t + 4, &n, 8); memcpy(t + 6, &f, 8);
-		__builtin___clear_cache((char*)t, (char*)(t + 8)); return at = G(t);
-	}
-	void Bind(const u8* p, const u8* end, const std::vector<u32>& segments, bool lazy)
+		u32 magic, processor, processorKind, fileKind, commands, commandsSize, flags;
+	};
+
+	const u32 kSegmentCommand = 1, kLinksCommand = 0x22;
+	const u32 kMustBeUnderstood = 0x80000000; // a flag in the kind of a command
+
+	struct Command
 	{
-		const char* name = ""; i64 addend = 0; u32 at = 0;
-		auto set = [&] { u32 target = GuestImport(name); if (!target) target = MissingThunk(name); *(u32*)(g_image + at) = target + u32(addend); at += 4; };
-		while (p < end)
+		u32 kind, size;
+	};
+
+	struct SegmentCommand
+	{
+		Command command;
+		char name[16];
+		u32 address, addressSize, fileOffset, fileSize, mostProtection, firstProtection, sections, flags;
+	};
+
+	struct SectionHeader // these follow their segment's command
+	{
+		char name[16], segment[16];
+		u32 address, size, fileOffset, alignment, relocations, relocationCount, flags, reserved[2];
+	};
+
+	struct FilePart
+	{
+		u32 offset, size;
+	};
+
+	struct LinksCommand
+	{
+		Command command;
+		FilePart rebase, bind, weakBind, lazyBind, exports;
+	};
+
+	static_assert(sizeof(FileHeader) == 28 && sizeof(SegmentCommand) == 56 && sizeof(SectionHeader) == 68, "Mach-O");
+
+	// ---- the image in memory
+
+	struct Section
+	{
+		u32 address, size;
+	};
+
+	u8* g_image; // addresses in the file count from here
+	u32 g_imageSize, g_entry;
+	Section g_constructors, g_threadData, g_threadZeros;
+
+	// Reads the numbers of the loader's lists: 7 bits a byte, the lowest first; the 8th tells that there is more.
+	class ListReader
+	{
+	public:
+		ListReader(const u8* start, const u8* end) : m_at(start), m_end(end) {}
+
+		bool HasMore() const { return m_at < m_end; }
+
+		u8 Byte() { return *m_at++; }
+
+		u32 Number()
 		{
-			const u8 op = *p & 0xF0, imm = *p & 0x0F; ++p;
-			switch (op)
+			u64 value = 0;
+			for (int shift = 0;; shift += 7)
 			{
-			case 0x00: if (!lazy) return; break;
-			case 0x10: case 0x30: break; case 0x20: Uleb(p); break; case 0x50: break;
-			case 0x40: name = (const char*)p; p += strlen(name) + 1; break;
-			case 0x60: addend = Sleb(p); break;
-			case 0x70: at = segments[imm] + u32(Uleb(p)); break; case 0x80: at += u32(Uleb(p)); break;
-			case 0x90: set(); break; case 0xA0: set(); at += u32(Uleb(p)); break; case 0xB0: set(); at += imm * 4; break;
-			case 0xC0: { const u32 n = u32(Uleb(p)), skip = u32(Uleb(p)); for (u32 i = 0; i < n; ++i) { set(); at += skip; } break; }
-			default: Fatal("bind opcode %x", op);
+				const u8 byte = Byte();
+				value |= u64(byte & 0x7F) << shift;
+				if (!(byte & 0x80))
+				{
+					return u32(value);
+				}
+			}
+		}
+
+		i64 SignedNumber()
+		{
+			i64 value = 0;
+			int shift = 0;
+			u8 byte;
+			do
+			{
+				byte = Byte();
+				value |= i64(byte & 0x7F) << shift;
+				shift += 7;
+			} while (byte & 0x80);
+			if (byte & 0x40 && shift < 64)
+			{
+				value |= -(i64(1) << shift);
+			}
+			return value;
+		}
+
+		const char* Text()
+		{
+			const char* const text = reinterpret_cast<const char*>(m_at);
+			m_at += strlen(text) + 1;
+			return text;
+		}
+
+	private:
+		const u8 *m_at, *m_end;
+	};
+
+	// In both lists each byte has an operation in its upper half and a small number in its lower half.
+	const u8 kOperation = 0xF0, kSmallNumber = 0x0F;
+
+	enum RebaseOperation : u8
+	{
+		kRebaseEnd = 0x00,
+		kRebaseSetType = 0x10,
+		kRebaseSetPlace = 0x20,
+		kRebaseSkip = 0x30,
+		kRebaseSkipWords = 0x40,
+		kRebaseSmallNumber = 0x50,
+		kRebaseNumber = 0x60,
+		kRebaseOneAndSkip = 0x70,
+		kRebaseNumberWithGaps = 0x80,
+	};
+
+	enum BindOperation : u8
+	{
+		kBindEnd = 0x00,
+		kBindSetLibrary = 0x10,
+		kBindSetLibraryNumber = 0x20,
+		kBindSetSpecialLibrary = 0x30,
+		kBindSetName = 0x40,
+		kBindSetType = 0x50,
+		kBindSetAddend = 0x60,
+		kBindSetPlace = 0x70,
+		kBindSkip = 0x80,
+		kBindOne = 0x90,
+		kBindOneAndSkip = 0xA0,
+		kBindOneAndSkipWords = 0xB0,
+		kBindNumberWithGaps = 0xC0,
+	};
+
+	u32& WordAt(u32 place)
+	{
+		return *reinterpret_cast<u32*>(g_image + place);
+	}
+
+	void Rebase(ListReader list, const std::vector<u32>& segments)
+	{
+		u32 place = 0;
+		const auto rebase = [&place](u32 count, u32 gap)
+		{
+			for (u32 i = 0; i < count; ++i)
+			{
+				WordAt(place) += G(g_image);
+				place += 4 + gap;
+			}
+		};
+		while (list.HasMore())
+		{
+			const u8 byte = list.Byte();
+			const u8 number = byte & kSmallNumber;
+			switch (byte & kOperation)
+			{
+			case kRebaseEnd:
+				return;
+			case kRebaseSetType:
+				break;
+			case kRebaseSetPlace:
+				place = segments[number] + list.Number();
+				break;
+			case kRebaseSkip:
+				place += list.Number();
+				break;
+			case kRebaseSkipWords:
+				place += number * 4;
+				break;
+			case kRebaseSmallNumber:
+				rebase(number, 0);
+				break;
+			case kRebaseNumber:
+				rebase(list.Number(), 0);
+				break;
+			case kRebaseOneAndSkip:
+				rebase(1, list.Number());
+				break;
+			case kRebaseNumberWithGaps:
+			{
+				const u32 count = list.Number();
+				const u32 gap = list.Number();
+				rebase(count, gap);
+				break;
+			}
+			default:
+				Fatal("rebase opcode %x", byte & kOperation);
 			}
 		}
 	}
-	void Rebase(const u8* p, const u8* end, const std::vector<u32>& segments)
+
+	enum class BindKind
 	{
-		u32 at = 0; const u32 slide = G(g_image); auto add = [&](u32 n, u32 skip) { for (u32 i = 0; i < n; ++i) { *(u32*)(g_image + at) += slide; at += 4 + skip; } };
-		while (p < end)
+		AtOnce,
+		Lazy // meant to be looked up one by one at their first call: here kBindEnd only ends the entry of one function
+	};
+
+	void Bind(ListReader list, const std::vector<u32>& segments, BindKind kind)
+	{
+		const char* name = "";
+		i64 addend = 0;
+		u32 place = 0;
+		const auto bind = [&]
 		{
-			const u8 op = *p & 0xF0, imm = *p & 0x0F; ++p;
-			switch (op)
+			u32 target = GuestImport(name);
+			if (!target)
 			{
-			case 0x00: return; case 0x10: break;
-			case 0x20: at = segments[imm] + u32(Uleb(p)); break; case 0x30: at += u32(Uleb(p)); break; case 0x40: at += imm * 4; break;
-			case 0x50: add(imm, 0); break; case 0x60: add(u32(Uleb(p)), 0); break; case 0x70: add(1, u32(Uleb(p))); break;
-			case 0x80: { const u32 n = u32(Uleb(p)), skip = u32(Uleb(p)); add(n, skip); break; }
-			default: Fatal("rebase opcode %x", op);
+				target = MissingThunk(name);
+			}
+			WordAt(place) = target + u32(addend);
+			place += 4;
+		};
+		while (list.HasMore())
+		{
+			const u8 byte = list.Byte();
+			const u8 number = byte & kSmallNumber;
+			switch (byte & kOperation)
+			{
+			case kBindEnd:
+				if (kind == BindKind::AtOnce)
+				{
+					return;
+				}
+				break;
+			case kBindSetLibrary:
+			case kBindSetSpecialLibrary:
+			case kBindSetType:
+				break;
+			case kBindSetLibraryNumber:
+				list.Number();
+				break;
+			case kBindSetName:
+				name = list.Text();
+				break;
+			case kBindSetAddend:
+				addend = list.SignedNumber();
+				break;
+			case kBindSetPlace:
+				place = segments[number] + list.Number();
+				break;
+			case kBindSkip:
+				place += list.Number();
+				break;
+			case kBindOne:
+				bind();
+				break;
+			case kBindOneAndSkip:
+				bind();
+				place += list.Number();
+				break;
+			case kBindOneAndSkipWords:
+				bind();
+				place += number * 4;
+				break;
+			case kBindNumberWithGaps:
+			{
+				const u32 count = list.Number();
+				const u32 gap = list.Number();
+				for (u32 i = 0; i < count; ++i)
+				{
+					bind();
+					place += gap;
+				}
+				break;
+			}
+			default:
+				Fatal("bind opcode %x", byte & kOperation);
 			}
 		}
 	}
-	struct ThreadStart { void* (*body)(void*); void* data; void* stack; size_t size; };
-	void* ThreadMain(void* p)
+
+	// ---- the file
+
+	class ImageFile
 	{
-		const ThreadStart start = *(ThreadStart*)p; delete (ThreadStart*)p; void* const tls = low::Alloc(g_tlsSize ? g_tlsSize : 16, 64); memset(tls, 0, g_tlsSize); if (g_tlsData.size) memcpy(tls, g_image + g_tlsData.at, g_tlsData.size);
-		t_guestTls = u64(uintptr_t(tls)); void* const r = start.body(start.data); low::Free(tls); return r;  // (the stack stays mapped: this thread still stands on it)
-	}
-}
-extern "C" { thread_local u64 t_guestTls; void GuestTlsAddress(); }
-// The image's thread-local variables: x0 is the variable's descriptor (12 bytes, its offset last); only x0, x16 and x17 may change.
-asm(R"(
-	.text
-	.globl GuestTlsAddress
-	.p2align 2
-GuestTlsAddress:
-	stp x1, x30, [sp, #-32]!
-	str x2, [sp, #16]
-	ldr w2, [x0, #8]
-	adrp x0, :tlsdesc:t_guestTls
-	ldr x1, [x0, #:tlsdesc_lo12:t_guestTls]
-	add x0, x0, #:tlsdesc_lo12:t_guestTls
-	.tlsdesccall t_guestTls
-	blr x1
-	mrs x1, tpidr_el0
-	ldr x0, [x1, x0]
-	add x0, x0, x2
-	ldr x2, [sp, #16]
-	ldp x1, x30, [sp], #32
-	ret
-)");
-ExportList::ExportList(const Export* list, size_t count) { for (size_t i = 0; i < count; ++i) Exports()[list[i].name] = list[i].address; }
-u32 GuestThunk(void* host)
-{
-	if (uintptr_t(host) < 0x100000000ull) return G(host); std::lock_guard<std::mutex> hold(g_thunkLock); u32& at = g_thunkOf[host]; if (at) return at;
-	if (g_thunks + 4 > g_thunksEnd) Fatal("no more room for thunks"); u32* const t = g_thunks; g_thunks += 4; t[0] = 0x58000050; t[1] = 0xD61F0200; memcpy(t + 2, &host, 8); __builtin___clear_cache((char*)t, (char*)(t + 4)); return at = G(t);
-}
-u32 GuestImport(const char* name) { const auto it = Exports().find(name); return it == Exports().end() ? 0 : GuestThunk(it->second); }
-const char* GuestSymbol(u32 address, char* out, size_t size)
-{
-	const u32 at = address - G(g_image); if (address < G(g_image) || at >= g_imageSize) { snprintf(out, size, "%08x", address); return out; }
-	auto it = std::upper_bound(g_symbols.begin(), g_symbols.end(), at, [](u32 a, const Symbol& s) { return a < s.at; }); if (it == g_symbols.begin()) { snprintf(out, size, "game+%x", at); return out; } --it;
-	snprintf(out, size, "%s+%x", it->name.c_str(), at - it->at); return out;
-}
-void* RunGuestThread(void* (*body)(void*), void* data, size_t stack, unsigned long* thread)
-{
-	stack = std::max<size_t>(stack, 512 << 10); void* const memory = low::Map(stack, PROT_READ | PROT_WRITE); if (!memory) return 0;
-	pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstack(&a, memory, stack); pthread_t t; if (pthread_create(&t, &a, ThreadMain, new ThreadStart{ body, data, memory, stack })) { low::Unmap(memory, stack); return 0; } *thread = t; return memory;
-}
-void LoadGame(const char* path, const char* map)
-{
-	FILE* f = fopen(path, "rb"); if (!f) Fatal("no game image at %s", path); fseek(f, 0, SEEK_END); std::vector<u8> file(ftell(f)); fseek(f, 0, SEEK_SET); if (fread(file.data(), 1, file.size(), f) != file.size()) Fatal("reading %s", path); fclose(f);
-	auto at = [&](size_t o) { u32 v; memcpy(&v, &file[o], 4); return v; }; if (at(0) != 0xFEEDFACE) Fatal("not a 32-bit image: %x", at(0));
-	std::vector<u32> segments; u32 dyld[10] = {}; size_t o = 28; struct Copy { u32 to, from, size; char name[17]; }; std::vector<Copy> copies;
-	for (u32 i = 0; i < at(16); ++i, o += at(o + 4))
-	{
-		const u32 cmd = at(o) & 0x7FFFFFFF;
-		if (cmd == 1)
+	public:
+		explicit ImageFile(const char* path)
 		{
-			Copy c = { at(o + 24), at(o + 32), at(o + 36), {} }; memcpy(c.name, &file[o + 8], 16); segments.push_back(c.to); g_imageSize = std::max(g_imageSize, c.to + at(o + 28)); copies.push_back(c);
-			for (u32 s = 0; s < at(o + 48); ++s)
+			ReadFile(path);
+			const FileHeader header = Read<FileHeader>(0);
+			if (header.magic != kMagic32Bit)
 			{
-				const size_t q = o + 56 + s * 68; const char* const n = (const char*)&file[q]; const Section where = { at(q + 32), at(q + 36) };
-				if (!strncmp(n, "__mod_init_func", 16)) g_init = where; else if (!strncmp(n, "__thread_data", 16)) g_tlsData = where; else if (!strncmp(n, "__thread_bss", 16)) g_tlsZero = where;
+				Fatal("not a 32-bit image: %x", header.magic);
+			}
+			size_t offset = sizeof(FileHeader);
+			for (u32 i = 0; i < header.commands; ++i)
+			{
+				const Command command = Read<Command>(offset);
+				const u32 kind = command.kind & ~kMustBeUnderstood;
+				if (kind == kSegmentCommand)
+				{
+					ReadSegment(offset);
+				}
+				else if (kind == kLinksCommand)
+				{
+					m_links = Read<LinksCommand>(offset);
+				}
+				offset += command.size;
 			}
 		}
-		else if (cmd == 0x22) for (int k = 0; k < 10; ++k) dyld[k] = at(o + 8 + k * 4);
-	}
-	g_image = (u8*)low::Map(g_imageSize + 0x80000, PROT_READ | PROT_WRITE); if (!g_image) Fatal("no room below 4 GB");
-	for (const Copy& c : copies) if (c.size) memcpy(g_image + c.to, &file[c.from], c.size);
-	g_thunks = (u32*)low::Map(0x40000, PROT_READ | PROT_WRITE | PROT_EXEC); if (!g_thunks) Fatal("no memory for thunks"); g_thunksEnd = g_thunks + 0x10000;
-	g_tlsStart = g_tlsData.size ? g_tlsData.at : g_tlsZero.at; g_tlsSize = g_tlsZero.size ? g_tlsZero.at + g_tlsZero.size - g_tlsStart : g_tlsData.size;
-	Exports()["__tlv_bootstrap"] = (void*)&GuestTlsAddress;
-	Rebase(&file[dyld[0]], &file[dyld[0]] + dyld[1], segments); Bind(&file[dyld[2]], &file[dyld[2]] + dyld[3], segments, false); Bind(&file[dyld[6]], &file[dyld[6]] + dyld[7], segments, true);
-	// the one exported symbol: a trie of one path
-	const u8* p = &file[dyld[8]]; for (;;) { if (*p) { ++p; Uleb(p); g_entry = u32(Uleb(p)); break; } ++p; if (!*p++) Fatal("no entry point"); while (*p++) {} const u32 next = u32(Uleb(p)); p = &file[dyld[8]] + next; }
-	const u32 code = copies[0].size; __builtin___clear_cache((char*)g_image, (char*)g_image + code); if (mprotect(g_image, code, PROT_READ | PROT_EXEC)) Fatal("the code can't be made executable");
-	if (FILE* m = map ? fopen(map, "r") : 0)
+
+		void CopyToImage() const
+		{
+			for (const SegmentCommand& segment : m_segments)
+			{
+				if (segment.fileSize)
+				{
+					memcpy(g_image + segment.address, &m_bytes[segment.fileOffset], segment.fileSize);
+				}
+			}
+		}
+
+		void Connect() const
+		{
+			std::vector<u32> places;
+			for (const SegmentCommand& segment : m_segments)
+			{
+				places.push_back(segment.address);
+			}
+			Rebase(ListIn(m_links.rebase), places);
+			Bind(ListIn(m_links.bind), places, BindKind::AtOnce);
+			Bind(ListIn(m_links.lazyBind), places, BindKind::Lazy);
+		}
+
+		// The place of the one symbol that the image exports, the game's WinMain. The exports are a tree in which each
+		// step adds letters to the name; with one name it is a single path.
+		u32 FindEntry() const
+		{
+			const u8* const tree = &m_bytes[m_links.exports.offset];
+			u32 node = 0;
+			for (;;)
+			{
+				ListReader reader(tree + node, tree + m_links.exports.size);
+				if (reader.Byte()) // how much it tells about a symbol that ends here
+				{
+					reader.Number(); // flags
+					return reader.Number();
+				}
+				if (!reader.Byte()) // how many branches there are
+				{
+					Fatal("no entry point");
+				}
+				reader.Text();
+				node = reader.Number();
+			}
+		}
+
+		// The first segment is the code.
+		u32 CodeSize() const { return m_segments[0].fileSize; }
+
+	private:
+		void ReadFile(const char* path)
+		{
+			FILE* const file = fopen(path, "rb");
+			if (!file)
+			{
+				Fatal("no game image at %s", path);
+			}
+			fseek(file, 0, SEEK_END);
+			m_bytes.resize(ftell(file));
+			fseek(file, 0, SEEK_SET);
+			if (fread(m_bytes.data(), 1, m_bytes.size(), file) != m_bytes.size())
+			{
+				Fatal("reading %s", path);
+			}
+			fclose(file);
+		}
+
+		template <class T>
+		T Read(size_t offset) const
+		{
+			T value;
+			memcpy(&value, &m_bytes[offset], sizeof value);
+			return value;
+		}
+
+		void ReadSegment(size_t offset)
+		{
+			const SegmentCommand segment = Read<SegmentCommand>(offset);
+			m_segments.push_back(segment);
+			g_imageSize = std::max(g_imageSize, segment.address + segment.addressSize);
+			for (u32 i = 0; i < segment.sections; ++i)
+			{
+				const size_t place = offset + sizeof(SegmentCommand) + i * sizeof(SectionHeader);
+				const SectionHeader header = Read<SectionHeader>(place);
+				const auto isNamed = [&header](const char* name)
+				{
+					return !strncmp(header.name, name, sizeof header.name);
+				};
+				const Section section = {header.address, header.size};
+				if (isNamed("__mod_init_func"))
+				{
+					g_constructors = section;
+				}
+				else if (isNamed("__thread_data"))
+				{
+					g_threadData = section;
+				}
+				else if (isNamed("__thread_bss"))
+				{
+					g_threadZeros = section;
+				}
+			}
+		}
+
+		ListReader ListIn(FilePart part) const
+		{
+			const u8* const start = &m_bytes[part.offset];
+			return ListReader(start, start + part.size);
+		}
+
+		std::vector<u8> m_bytes;
+		std::vector<SegmentCommand> m_segments;
+		LinksCommand m_links = {};
+	};
+
+	// The thread-local variables that start as 0 come after those that start with a value.
+	u32 ThreadStorageSize()
 	{
-		char line[2048], name[1800]; while (fgets(line, sizeof line, m)) { u32 a, n, k; if (sscanf(line, "0x%x 0x%x [%u] %1799[^\n]", &a, &n, &k, name) == 4) g_symbols.push_back({ a, name }); }
-		fclose(m); std::stable_sort(g_symbols.begin(), g_symbols.end(), [](const Symbol& a, const Symbol& b) { return a.at < b.at; });
+		const u32 start = g_threadData.size ? g_threadData.address : g_threadZeros.address;
+		return g_threadZeros.size ? g_threadZeros.address + g_threadZeros.size - start : g_threadData.size;
 	}
-	Log("image at %p, %u KB, entry %x, %zu imports missing, %zu symbols, thread storage %u", g_image, g_imageSize >> 10, g_entry, g_missing.size(), g_symbols.size(), g_tlsSize);
-	std::string all; for (auto& x : g_missing) all += " " + x.first; if (!all.empty()) Log("missing:%s", all.c_str());
+
+	void MakeCodeExecutable(u32 size)
+	{
+		char* const start = reinterpret_cast<char*>(g_image);
+		__builtin___clear_cache(start, start + size);
+		if (mprotect(g_image, size, PROT_READ | PROT_EXEC))
+		{
+			Fatal("the code can't be made executable");
+		}
+	}
+
+	void LogMissingImports()
+	{
+		std::string names;
+		for (const auto& entry : MissingImports())
+		{
+			names += " " + entry.first;
+		}
+		if (!names.empty())
+		{
+			Log("missing:%s", names.c_str());
+		}
+	}
+} // namespace
+
+void LoadGame(const char* imagePath, const char* mapPath)
+{
+	const ImageFile file(imagePath);
+	const size_t kRoomAfterImage = 0x80000;
+	g_image = static_cast<u8*>(low::Map(g_imageSize + kRoomAfterImage, PROT_READ | PROT_WRITE));
+	if (!g_image)
+	{
+		Fatal("no room below 4 GB");
+	}
+	SetImagePlace(G(g_image), g_imageSize);
+	file.CopyToImage();
+	MakeRoomForThunks();
+	const u32 threadStorage = ThreadStorageSize();
+	SetThreadStorage(g_image + g_threadData.address, g_threadData.size, threadStorage);
+	file.Connect();
+	g_entry = file.FindEntry();
+	MakeCodeExecutable(file.CodeSize());
+	const size_t functions = ReadFunctionNames(mapPath);
+	Log("image at %p, %u KB, entry %x, %zu imports missing, %zu symbols, thread storage %u", g_image, g_imageSize >> 10,
+		g_entry, MissingImports().size(), functions, threadStorage);
+	LogMissingImports();
 }
-void RunGameConstructors() { const u32* const list = (u32*)(g_image + g_init.at); char n[256]; for (u32 i = 0; i < g_init.size / 4; ++i) { g_constructor = list[i]; ((void (*)(int, void*, void*, void*))(uintptr_t(list[i])))(0, 0, 0, 0); } (void)n; }
-u32 g_constructor;
-int RunGameMain() { return ((int (*)(u64, u64, u64, int))(g_image + g_entry))(0x400000, 0, G(low::String("")), 5); }
+
+void RunGameConstructors()
+{
+	typedef void Constructor(int argc, void* argv, void* environment, void* apple);
+	const u32* const constructors = reinterpret_cast<u32*>(g_image + g_constructors.address);
+	for (u32 i = 0; i < g_constructors.size / sizeof(u32); ++i)
+	{
+		g_constructor = constructors[i];
+		H<Constructor>(g_constructor)(0, nullptr, nullptr, nullptr);
+	}
+}
+
+int RunGameMain()
+{
+	typedef int WinMain(u64 instance, u64 previousInstance, u64 commandLine, int show);
+	const u64 kInstance = 0x400000; // as GetModuleHandle(0) gives it
+	const int kShow = 5;
+	return H<WinMain>(G(g_image + g_entry))(kInstance, 0, G(low::String("")), kShow);
+}
