@@ -31,6 +31,14 @@ namespace SeAnimationSample
 	int Evaluate(SeInstanceAnimatorNode* animator, unsigned int tick, float alpha, const float** bones, const float** floats,
 		int* settled);
 
+	// The pose the animator's next update gives, for a model shown before that update: the one stream playing, at its
+	// time now. 0: no pose (no stream plays, or several do).
+	int EvaluateNext(SeInstanceAnimatorNode* animator, const float** bones, const float** floats);
+
+	// whether the newest tick plays none of the streams the tick before it played: a cut to another animation, not to be
+	// blended
+	int IsCut(SeInstanceAnimatorNode* animator);
+
 	// the animator is going
 	void Forget(SeInstanceAnimatorNode* animator);
 

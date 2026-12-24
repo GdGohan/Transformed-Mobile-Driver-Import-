@@ -12,6 +12,7 @@
 #include "SlAnimation/Common/SlAnimEvaluateSumo.h"
 #include "SlSkeleton/Common/SlSkeletonPose.h"
 #include "SlSkeleton/Common/SlSkeleton.h"
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 #include <malloc.h>
@@ -161,6 +162,60 @@ namespace
 		return time;
 	}
 
+	Sample& SampleOf(SeInstanceAnimatorNode* animator)
+	{
+		Sample*& slot = Samples()[animator];
+		if (slot == 0)
+		{
+			slot = new Sample();
+		}
+		return *slot;
+	}
+
+	// the display frame's pose, made for the animator's skeleton; 0 if it does not fit the animator's own
+	SlSkeletonPose* PoseLike(Sample& sample, const SlSkeletonPose& live)
+	{
+		if (sample.m_pPose == 0 || sample.m_pPose->m_pSkeleton != live.m_pSkeleton)
+		{
+			delete sample.m_pPose;
+			sample.m_pPose = new SlSkeletonPose();
+			sample.m_pPose->Init(live.m_pSkeleton);
+		}
+		SlSkeletonPose* const pose = sample.m_pPose;
+		return pose->m_jointCount == live.m_jointCount && pose->m_floatCount == live.m_floatCount ? pose : 0;
+	}
+
+	const SlAnimDataSumo* AnimationOf(const SeInstanceAnimationStreamNode* stream)
+	{
+		const SeDefinitionAnimationStreamNode* const definition = static_cast<const SeDefinitionAnimationStreamNode*>(stream->GetDefinitionPtr());
+		const SlAnimation* const animation = definition != 0 ? definition->m_animation.Get() : 0;
+		return animation != 0 ? animation->m_pHeader : 0;
+	}
+
+	// the animator's one playing stream; 0 if none plays, or several do
+	const SeInstanceAnimationStreamNode* OnlyStream(const SeInstanceAnimatorNode* animator)
+	{
+		const SeInstanceAnimationStreamNode* only = 0;
+		for (SeGraphNode* child = animator->m_pFirstChild.Get(); child != 0; child = child->m_pNextSibling.Get())
+		{
+			if (child->DerivesFrom(SeInstanceAnimationStreamNode::m_SE_RTTI) == 0)
+			{
+				continue;
+			}
+			const SeInstanceAnimationStreamNode* const stream = static_cast<const SeInstanceAnimationStreamNode*>(child);
+			if (stream->m_playing == SeInstanceAnimationStreamNode::PlayType_NotPlaying || !(stream->m_weight > 0.0f))
+			{
+				continue;
+			}
+			if (only != 0)
+			{
+				return 0;
+			}
+			only = stream;
+		}
+		return only;
+	}
+
 	void Free(Sample* sample)
 	{
 		delete sample->m_pPose;
@@ -179,12 +234,7 @@ void SeAnimationSample::RecordEvaluation(SeInstanceAnimatorNode* animator, const
 	{
 		return;
 	}
-	Sample*& slot = Samples()[animator];
-	if (slot == 0)
-	{
-		slot = new Sample();
-	}
-	Sample& sample = *slot;
+	Sample& sample = SampleOf(animator);
 	const unsigned int now = SeTickRate::g_simTick;
 	if (sample.m_evaluated != 0 && sample.m_evaluations[sample.m_current].m_tick != now)
 	{
@@ -202,8 +252,7 @@ void SeAnimationSample::RecordEvaluation(SeInstanceAnimatorNode* animator, const
 	for (unsigned int i = 0; i < streamCount && leaf < leafCount; ++i)
 	{
 		const SeInstanceAnimationStreamNode* const stream = static_cast<const SeInstanceAnimationStreamNode*>(streams[i].m_pNode);
-		const SlAnimation* const animation = static_cast<const SeDefinitionAnimationStreamNode*>(stream->GetDefinitionPtr())->m_animation.Get();
-		const SlAnimDataSumo* const header = animation != 0 ? animation->m_pHeader : 0;
+		const SlAnimDataSumo* const header = AnimationOf(stream);
 		if ((header != 0 ? header->m_jointCount : 0) != joints)
 		{
 			continue;
@@ -333,17 +382,12 @@ int SeAnimationSample::Evaluate(SeInstanceAnimatorNode* animator, unsigned int t
 	{
 		return 0;
 	}
-	if (sample.m_pPose == 0 || sample.m_pPose->m_pSkeleton != live->m_pSkeleton)
-	{
-		delete sample.m_pPose;
-		sample.m_pPose = new SlSkeletonPose();
-		sample.m_pPose->Init(live->m_pSkeleton);
-	}
-	SlSkeletonPose& pose = *sample.m_pPose;
-	if (pose.m_jointCount != sample.m_joints || pose.m_floatCount != live->m_floatCount)
+	SlSkeletonPose* const fitting = PoseLike(sample, *live);
+	if (fitting == 0)
 	{
 		return 0;
 	}
+	SlSkeletonPose& pose = *fitting;
 
 	// the leaves and branches at the frame's time
 	const float fa = Fraction(tick, alpha, older.m_tick, newer.m_tick);
@@ -397,6 +441,54 @@ int SeAnimationSample::Evaluate(SeInstanceAnimatorNode* animator, unsigned int t
 	*settled = sample.m_cacheSettled;
 	++SeTickRate::g_statPoseSamples;
 	return 1;
+}
+
+int SeAnimationSample::EvaluateNext(SeInstanceAnimatorNode* animator, const float** bones, const float** floats)
+{
+	const SeInterpolation::TableGuard guard;
+	const SlSkeletonPose* const live = animator->m_pAnim;
+	const SeInstanceAnimationStreamNode* const stream = OnlyStream(animator);
+	const SlAnimDataSumo* const animation = stream != 0 ? AnimationOf(stream) : 0;
+	SlAnimEvaluateSumo* const evaluator = Evaluator();
+	if (live == 0 || live->m_pSkeleton == 0 || animation == 0 || animation->m_jointCount != live->m_jointCount || evaluator == 0
+		|| evaluator->m_pBuffer == 0)
+	{
+		return 0;
+	}
+	Sample& sample = SampleOf(animator);
+	SlSkeletonPose* const pose = PoseLike(sample, *live);
+	if (pose == 0)
+	{
+		return 0;
+	}
+	// the joints the game sets, as they are now
+	for (unsigned int j = 0; j < live->m_jointCount; ++j)
+	{
+		pose->m_pJointFlags[j] = live->m_pJointFlags[j] & (kJoint_Override | kJoint_Ignore);
+		if ((pose->m_pJointFlags[j] & kJoint_Override) != 0)
+		{
+			memcpy(&pose->m_pOverrides[j], &live->m_pOverrides[j], 16 * sizeof(float));
+		}
+	}
+	SlAnimBlendLeaf leaf(animation, static_cast<unsigned short>(animation->m_dataSize), stream->m_time);
+	evaluator->Evaluate2(pose, 0, 0, 1, &leaf, 0);
+	sample.m_cached = 0;
+	*bones = &pose->m_pWorlds[pose->m_current][0].row[0].X();
+	*floats = pose->m_pWorldFloats[pose->m_current];
+	return 1;
+}
+
+int SeAnimationSample::IsCut(SeInstanceAnimatorNode* animator)
+{
+	const SeInterpolation::TableGuard guard;
+	const SampleMap::iterator found = Samples().find(animator);
+	if (found == Samples().end() || found->second->m_evaluated == 0)
+	{
+		return 0;
+	}
+	const std::vector<const SeInstanceNode*>& newer = found->second->m_evaluations[found->second->m_current].m_nodes;
+	const std::vector<const SeInstanceNode*>& older = found->second->m_evaluations[found->second->m_current ^ 1].m_nodes;
+	return std::find_first_of(newer.begin(), newer.end(), older.begin(), older.end()) == newer.end() ? 1 : 0;
 }
 
 void SeAnimationSample::Forget(SeInstanceAnimatorNode* animator)

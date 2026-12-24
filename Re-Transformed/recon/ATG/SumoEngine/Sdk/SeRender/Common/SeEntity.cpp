@@ -668,6 +668,27 @@ namespace
 		}
 	}
 
+	void SeEntity_SendPose(SeInstanceEntityNode* node, const PoseTrack& track, float* matrices, float* floats)
+	{
+		PosePayload* const payload = SeQueueMemberRenderCommand<SeInstanceEntityNode, PosePayload>(node, &SeInstanceEntityNode::OnUpdatePoseTask);
+		payload->m_pBoneMatrices = track.m_joints != 0 ? reinterpret_cast<SlSimdMath::SlMatrix4*>(matrices) : 0;
+		payload->m_pUserFloats = track.m_floats != 0 ? floats : 0;
+		RenderCommand_Submit(payload);
+		++SeTickRate::g_statBlendSends;
+	}
+
+	// the newest pose as it is, from a display buffer
+	void SeEntity_SendNewestPose(SeInstanceEntityNode* node, PoseTrack& track)
+	{
+		track.m_send = 0;
+		track.m_slot = (track.m_slot + 1) % 3;
+		float* const matrices = track.Matrices(2 + track.m_slot);
+		float* const floats = track.Floats(2 + track.m_slot);
+		memcpy(matrices, track.Matrices(track.m_newest), track.m_joints * 16 * sizeof(float));
+		memcpy(floats, track.Floats(track.m_newest), track.m_floats * sizeof(float));
+		SeEntity_SendPose(node, track, matrices, floats);
+	}
+
 	// every pose still blending: the pose at the frame's time, one pose update behind the newest
 	void SeEntity_SendPoses(unsigned int tick, float alpha)
 	{
@@ -693,18 +714,7 @@ namespace
 			PoseTrack& track = it->second;
 			if (track.m_send != 0)
 			{
-				// the current pose as it is, from a display buffer
-				track.m_send = 0;
-				track.m_slot = (track.m_slot + 1) % 3;
-				float* const matrices = track.Matrices(2 + track.m_slot);
-				float* const floats = track.Floats(2 + track.m_slot);
-				memcpy(matrices, track.Matrices(track.m_newest), track.m_joints * 16 * sizeof(float));
-				memcpy(floats, track.Floats(track.m_newest), track.m_floats * sizeof(float));
-				PosePayload* const payload = SeQueueMemberRenderCommand<SeInstanceEntityNode, PosePayload>(it->first, &SeInstanceEntityNode::OnUpdatePoseTask);
-				payload->m_pBoneMatrices = track.m_joints != 0 ? reinterpret_cast<SlSimdMath::SlMatrix4*>(matrices) : 0;
-				payload->m_pUserFloats = track.m_floats != 0 ? floats : 0;
-				RenderCommand_Submit(payload);
-				++SeTickRate::g_statBlendSends;
+				SeEntity_SendNewestPose(it->first, track);
 				continue;
 			}
 			if (track.m_done != 0)
@@ -717,7 +727,8 @@ namespace
 			track.m_slot = (track.m_slot + 1) % 3;
 			float* const matrices = track.Matrices(2 + track.m_slot);
 			float* const floats = track.Floats(2 + track.m_slot);
-			// the pose at the frame's time, from the animator's streams; else the two ticks' poses blended
+			// the pose at the frame's time, from the animator's streams; else the two ticks' poses blended, or the newest
+			// at once where the animator cut to another animation
 			const float* sampledBones = 0;
 			const float* sampledFloats = 0;
 			int settled = 0;
@@ -738,6 +749,10 @@ namespace
 					}
 					sampled = 1;
 				}
+				else if (SeAnimationSample::IsCut(animator) != 0)
+				{
+					f = 1.0f;
+				}
 			}
 			if (sampled == 0)
 			{
@@ -745,11 +760,7 @@ namespace
 				SeEntity_Lerp(floats, track.Floats(track.m_newest ^ 1), track.Floats(track.m_newest), track.m_floats, f);
 				++SeTickRate::g_statPoseBlends;
 			}
-			PosePayload* const payload = SeQueueMemberRenderCommand<SeInstanceEntityNode, PosePayload>(it->first, &SeInstanceEntityNode::OnUpdatePoseTask);
-			payload->m_pBoneMatrices = track.m_joints != 0 ? reinterpret_cast<SlSimdMath::SlMatrix4*>(matrices) : 0;
-			payload->m_pUserFloats = track.m_floats != 0 ? floats : 0;
-			RenderCommand_Submit(payload);
-			++SeTickRate::g_statBlendSends;
+			SeEntity_SendPose(it->first, track, matrices, floats);
 			if (sampled != 0 ? settled != 0 : f >= 1.0f)
 			{
 				track.m_done = 1;
@@ -825,6 +836,30 @@ void SeInstanceEntityNode::OnUpdatedWorldMatrix()
 		RenderCommand_Submit(payload);
 	}
 	g_SeEntity_Interpolation.Record(this, &m_world.row[0].X(), SeTickRate::g_simTick, SeTickRate::g_tickLoop);
+}
+
+// Not in the original: an entity that comes on as its animation starts was drawn for a frame or two where it was
+// last, as its animator first updates in the next tick (Ocean View's rolling stones, in the middle of the road after
+// a restart). It is sent the pose that update gives along with coming on.
+void SeInstanceEntityNode::OnActivateRender()
+{
+	SeInstanceTransformNode::OnActivateRender();
+	const SePtr<SeNodeBase> held(m_pAnimator);
+	SeInstanceAnimatorNode* const animator = static_cast<SeInstanceAnimatorNode*>(held.Get());
+	const float* bones = 0;
+	const float* floats = 0;
+	if (SeTickRate::g_tickLoop == 0 || animator == 0 || SeAnimationSample::EvaluateNext(animator, &bones, &floats) == 0)
+	{
+		return;
+	}
+	const SeInterpolation::TableGuard guard;
+	SeEntity_ForgetPose(this);
+	SeEntity_RecordPose(this, animator->m_pAnim, reinterpret_cast<const SlSimdMath::SlMatrix4*>(bones), floats);
+	const std::unordered_map<SeInstanceEntityNode*, PoseTrack>::iterator started = g_SeEntity_Poses.find(this);
+	if (started != g_SeEntity_Poses.end())
+	{
+		SeEntity_SendNewestPose(this, started->second);
+	}
 }
 
 // the blended world of one entity for this display frame: the same render task as a tick's, without a pose
