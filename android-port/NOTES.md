@@ -179,7 +179,7 @@ In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en aut
 - Op etalageruiten evenwijdig aan de zon (Dream Valley) toont ook het origineel schaduwruis, bij ons met een ander patroon.
 - Hersteld: bij de wissel van camera was een beeld lang de oude nog te zien. Een overgang begint nu op zijn eigen tik (`SumoToolFader_Behind`).
 
-- Hersteld: een rollende steen van Ocean View stond na Restart een of twee beelden lang midden op de weg. Een object ging aan met de houding van zijn vorige keer, want zijn animatie rekent pas in de volgende tik. Het krijgt nu bij het aangaan zijn beginhouding mee (`SeInstanceEntityNode::OnActivateRender`).
+- Na Restart staat een rollende steen van Ocean View soms een beeld lang midden op de weg. Volgens de code doet de pc-versie dat ook: een object gaat aan met de houding van zijn vorige keer, want zijn animatie rekent pas in de volgende tik. Een fix (de beginhouding meesturen bij het aangaan) werkte, maar is op verzoek teruggedraaid: zoals op pc.
 - Hersteld: wisselt een object van animatie (de octopus van Ocean View), dan was er een beeld halverwege de twee houdingen. Nu springt het meteen, zoals in het origineel (`SeAnimationSample::IsCut`).
 - De stenen verdwijnen daar door een luik in de weg; van laag gezien lijken ze op te lossen. Hoort zo.
 - Schaduwen lopen tot 400 eenheden van de camera en vervagen daar; die rand schuift mee tijdens het rijden. Dezelfde afstand als de hoogste stand van de pc-versie, op elk niveau van de app.
