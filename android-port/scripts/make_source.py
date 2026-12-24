@@ -1,11 +1,13 @@
-"""Makes build/share: the port's source as it may be passed on with a release, without anything out of the game, and
-checks that.
+"""Makes the port's source as it may be passed on with a release, without anything out of the game, and checks that:
+build/share, and the same packed as build/release/transformed-mobile-<version>-source.zip.
 
-In it are the port's own files, and the changes to Re-Transformed and DXVK as patches; build.py fetches the originals.
+In it are the README and the licence, and in android-port the port's own files, with the changes to Re-Transformed and DXVK
+as patches; build.py fetches the originals.
 Whoever builds it needs an own .ipa and PC version (paths.py).
 
 usage: python scripts/make_source.py
 """
+import json
 import os
 import pathlib
 import re
@@ -13,12 +15,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 import paths
 from common import BUILD, PORT, RE_TRANSFORMED
 
-OUT = BUILD / 'share/android-port'
-FILES = ['README.md', 'release.json', 'build.py', '.clang-format']
+SHARE = BUILD / 'share/transformed-mobile'
+OUT = SHARE / 'android-port'
+FILES = ['BUILDING.md', 'NOTES.md', 'release.json', 'build.py', '.clang-format']
 FOLDERS = ['app', 'dev', 'guest', 'host', 'scripts', 'test']
 NOT_COPIED = shutil.ignore_patterns('*.jks', '__pycache__', '*.o')
 TEXT_FILES = {'.py', '.sh', '.md', '.cpp', '.h', '.inl', '.c', '.java', '.xml', '.patch', '.txt', '.commit', '.json', '.0bsd',
@@ -37,7 +41,8 @@ def copy_own_files():
         shutil.copy2(PORT / name, OUT / name)
     for name in FOLDERS:
         shutil.copytree(PORT / name, OUT / name, ignore=NOT_COPIED)
-    shutil.copy2(RE_TRANSFORMED / 'LICENSE.txt', OUT / 'LICENSE.txt')
+    shutil.copy2(PORT / 'README.md', SHARE / 'README.md')
+    shutil.copy2(RE_TRANSFORMED / 'LICENSE.txt', SHARE / 'LICENSE.txt')
     (OUT / '.gitignore').write_text(GIT_IGNORE, newline='\n')
 
 
@@ -75,7 +80,7 @@ def private_words():
 
 
 def problems_of(path, words):
-    name, data = path.relative_to(OUT), path.read_bytes()
+    name, data = path.relative_to(SHARE), path.read_bytes()
     if path.suffix.lower() not in TEXT_FILES or b'\0' in data:
         yield f'{name}: not a text file'
     if path.suffix == '.patch' and (b'\nGIT binary patch' in data or b'\nBinary files ' in data):
@@ -85,21 +90,32 @@ def problems_of(path, words):
             yield f'{name}: names "{word.decode()}"'
 
 
+def pack(files):
+    version = json.loads((PORT / 'release.json').read_text(encoding='utf-8'))['version']
+    target = BUILD / f'release/transformed-mobile-{version}-source.zip'
+    target.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(files):
+            archive.write(path, path.relative_to(SHARE.parent))
+    return target
+
+
 def main():
-    if OUT.parent.exists():
-        shutil.rmtree(OUT.parent)
+    if SHARE.exists():
+        shutil.rmtree(SHARE)
     (OUT / 'patches').mkdir(parents=True)
     copy_own_files()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         patch_of_re_transformed(pathlib.Path(temporary))
         patch_of_dxvk(pathlib.Path(temporary))
 
-    files = [path for path in OUT.rglob('*') if path.is_file()]
+    files = [path for path in SHARE.rglob('*') if path.is_file()]
     words = private_words()
     problems = [problem for path in files for problem in problems_of(path, words)]
-    print(len(files), 'files,', sum(path.stat().st_size for path in files) >> 10, 'KB ->', OUT)
+    print(len(files), 'files,', sum(path.stat().st_size for path in files) >> 10, 'KB ->', SHARE)
     if problems:
         sys.exit('NOT FIT TO SHARE:\n  ' + '\n  '.join(problems))
+    print('packed:', pack(files))
 
 
 if __name__ == '__main__':

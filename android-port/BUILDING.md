@@ -1,0 +1,65 @@
+# Building Transformed Mobile
+
+The result is `build\apk\sasrt.apk`: one app that may be shared, as nothing of the game is in it.
+
+## What you need
+
+- Windows, Python 3.12 or newer with `numpy`, git, and a Java JDK (17 or newer).
+- In Android Studio's SDK folder (`%LOCALAPPDATA%\Android\Sdk`): the NDK `29.0.14206865`, the build-tools and a platform.
+- Your own `.ipa` of the iOS version and your own installed PC version. They are read, never changed: the build leaves out of the app what is literally in the PC version's program, and checks that nothing of either is in it.
+
+## Building
+
+In `android-port`, the first time:
+
+```
+python build.py --ipa "C:\path\to\game.ipa" --pc "C:\Program Files (x86)\Steam\steamapps\common\Sonic & All-Stars Racing Transformed"
+```
+
+The two places are remembered in `paths.json`; after that `python build.py` is enough. It takes about eight minutes.
+`python build.py check` only looks whether everything is there, and `python build.py install` also puts the app on the connected device.
+DXVK's source is downloaded the first time.
+
+To build only what you changed, in this order:
+
+| Changed | Command |
+|---|---|
+| The game's source or `guest\` | `python scripts\build_guest.py "<part of the path>" -v` (must end with `0 failed`), then `python scripts\link_guest.py` (`0 errors`) |
+| The text of a shader | `python scripts\shader_variants.py`, then `python scripts\make_shaders.py local`: Android has no Direct3D compiler, so every variant is made beforehand |
+| `host\` | `python scripts\build_host.py` |
+| DXVK, `host\vk_compat.cpp` or `host\wsi_android.cpp` | `python scripts\build_dxvk.py -i` |
+| `app\`, and after any of the above | `python scripts\build_apk.py`, or with `install` |
+| Before sharing | `python scripts\check_apk.py` |
+
+A header of the game that changed needs every file that uses it to be compiled again: when in doubt, leave the part of the path out.
+
+## Signing
+
+Android only updates an app that was signed with the same key. `scripts\build_apk.py` uses the one in `..\release-key` (`sasrt.jks`, its password in `password.txt`, alias `sasrt`). Without that folder it makes a key for testing only.
+Keep a copy of that folder in a second place, and never share it: with it anyone can make an update that your users' devices accept.
+
+## Releasing
+
+`release.json` has the version and the GitHub repository (`"github": "name/repository"`) where the app looks for new versions; empty means that it never looks. That repository's releases have to be public.
+
+1. Raise the version, such as 1.0 to 1.1, and run `python build.py`. It stops when anything of the game is in the app.
+2. Run `python scripts\make_source.py`: the source that goes with it, as the GPL asks, packed in `build\release`.
+3. Make a release on GitHub with the tag `v1.1`, `build\apk\sasrt.apk` and the packed source as its files, and what is new as its text. The app shows the part under the heading of its language (`## English`, `## Nederlands`, `## Deutsch`, ...), or else the English one.
+
+`python dev\publish.py` puts the two local histories (this folder and Re-Transformed) together in `build\github`, as they go to GitHub.
+
+`dev\update_test.py` plays GitHub's part, to try an update in the emulator first.
+
+## Trying things out
+
+| Command | What |
+|---|---|
+| `python dev\run_game.py <name> <seconds> [--race]` | Runs the game in the emulator without the app and makes a sheet of pictures |
+| `python dev\put_app.py` | Builds what changed and installs the app in the emulator |
+| `python dev\play.py <name> <steps>` | Taps and swipes through the app, with a picture after each step |
+| `python dev\packs.py list <pc or ios> <pack>` | Shows what is in one of the game's packs |
+| `python dev\check_words.py` | Checks the start screen's texts in all languages |
+| `python test\art_test.py` | What the app makes out of the game's files: the same as it should be, bit for bit |
+| `python test\sound_test.py`, `movie_test.py`, `swipe_test.py` | The sound engine, the movies and the swipes on the touch buttons |
+
+They all use the emulator, unless `ANDROID_SERIAL` names another device. How each part works is in the `README.md` of `host`, `guest` and `app`; what was measured and why things are as they are is in `NOTES.md` (in Dutch).
