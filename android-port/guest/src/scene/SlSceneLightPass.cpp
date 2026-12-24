@@ -1,5 +1,6 @@
 #include "SlSceneLightPass.h"
 #include "SlSceneLightPrograms.h"
+#include "SlSceneShortcuts.h"
 #include "SlSceneManager/Common/SlSceneCamera.h"
 #include "SlSceneManager/Common/SlScenePSSMMaskTask.h"
 #include "SlSceneManager/Common/SlScenePSSMTask.h"
@@ -15,6 +16,7 @@
 #include "SlRender/PcDx9/SlTexture_Platform.h"
 #include "SlRender/PcDx9/SlRenderContext.h"
 #include "SlRender/PcDx9/SlRenderer_Platform.h"
+#include "SlRender/PcDx9/SlMaterialRegistration_Platform.h"
 #include "SlRender/Common/SlRenderer.h"
 #include "SlRender/Common/SlRenderStateManager.h"
 #include "SlRender/Common/SlRenderTarget.h"
@@ -192,11 +194,20 @@ namespace
 				   &s_half.texture, 0) == D3D_OK;
 	}
 
-	// How far the filter of a shadow reaches at least, in texels: enough to blend two. The far splits' texels are so
-	// large that their steps show, and get three: that costs nothing, as the filter reads its sixteen groups of four
-	// either way.
+	// How far the filter of a shadow reaches at least, in texels: enough to blend two, as in the game's own smooth
+	// shadow (SlShadowSmooth_Set in SlScenePSSMMaskTask.cpp).
 	const float kLeastReach = 1.5f;
-	const float kLeastReachFarOff = 3.0f;
+
+	// 1 / the faded band of a split that is not faded: any point inside it counts in full.
+	const float kNeverFaded = 1e30f;
+
+	// What one of the engine's own texture stages held, to give back after the light has used the stage.
+	struct StageBefore
+	{
+		SlSamplerWords sampler;
+		SlTexture* texture;
+		unsigned int lockedStages;
+	};
 
 	// ---- why the passes are drawn apart after all; the numbers in the log
 
@@ -298,11 +309,12 @@ namespace
 
 		bool AreTasksUsual() const
 		{
-			if (TestMode() == '0' || SlRenderer_IsDeferredShading() == 0 || SlScenePSSMTask::s_quality == 0)
+			if (TestMode() == '0' || !SlSceneShortcut::IsTaken(SlSceneShortcut::kLightInOnePass) ||
+				SlRenderer_IsDeferredShading() == 0 || SlScenePSSMTask::s_quality == 0)
 			{
 				return Refuse(kSwitchedOff);
 			}
-			if (m_shadows == 0 || m_shadows->m_cascadeCount != kSplits || m_tasks.mask->m_mode == 1)
+			if (m_shadows == 0 || !HasUsualSplits() || m_tasks.mask->m_mode == 1)
 			{
 				return Refuse(kOtherShadow);
 			}
@@ -319,6 +331,14 @@ namespace
 				return Refuse(kNotWholePicture);
 			}
 			return true;
+		}
+
+		// Three splits, or two of which the last holds the whole world and so needs no third to fade into: the lowest
+		// shadow level.
+		bool HasUsualSplits() const
+		{
+			const unsigned int count = m_shadows->m_cascadeCount;
+			return count == kSplits || (count == kSplits - 1 && m_shadows->m_useWorldSphere[count - 1] != 0);
 		}
 
 		// (the same question as the engine asks before it draws a light)
@@ -373,11 +393,12 @@ namespace
 			SlSimdMath::SlVector4 scales[4];
 			m_tasks.mask->SetupShadowConstantsAndMatrices(m_context, m_tasks.mask->m_depth, m_toShadow, scales);
 			m_shadowMap = m_shadows->m_shadowTexture.Get();
+			m_splits = m_shadows->m_cascadeCount;
 			for (unsigned int i = 0; i < kSplits; ++i)
 			{
-				const float wanted = scales[i][0] * static_cast<float>(m_shadowMap->m_width) * 1.25f;
-				const float least = i == 0 ? kLeastReach : kLeastReachFarOff;
-				m_reach[i] = wanted < least ? least : wanted;
+				const float wanted =
+					i < m_splits ? scales[i][0] * static_cast<float>(m_shadowMap->m_width) * 1.25f : 0.0f;
+				m_reach[i] = wanted < kLeastReach ? kLeastReach : wanted;
 			}
 		}
 
@@ -388,7 +409,8 @@ namespace
 			for (unsigned int i = 0; i < kSplits; ++i)
 			{
 				float m[3][4];
-				SlMatrix4_StoreTransposed3x4(m[0], m_toShadow[i]);
+				SlMatrix4_StoreTransposed3x4(
+					m[0], m_toShadow[i < m_splits ? i : m_splits - 1]); // (a split that isn't there: as the last)
 				if (i == 0)
 				{
 					memcpy(m_toShade, m, sizeof(m));
@@ -438,7 +460,8 @@ namespace
 		{
 			const bool isBroad = ChosenFilter() != ShadowFilter::EachPixel || m_reach[0] > 2.5f || m_reach[1] > 2.0f ||
 								 m_reach[2] > 2.0f;
-			const bool hasGroundFog = m_context.m_groundFog.Z() > 1e-06f;
+			// (as the original: no fog near the ground while the fog itself is off, SlSceneSSAOFogTask::Process)
+			const bool hasGroundFog = m_context.m_fogParams.Z() != 0.0f && m_context.m_groundFog.Z() > 1e-06f;
 			unsigned int kind =
 				(m_hasVolumes ? kVolumes : 0) | (isBroad ? kBroad : 0) | (hasGroundFog ? kGroundFog : 0);
 			if (m_way == kNarrowShadow)
@@ -587,7 +610,15 @@ namespace
 			{
 				float* const sphere = m_constants[kSpheres + i];
 				memcpy(sphere, &m_shadows->m_viewSpheres[i], sizeof(float) * 4);
-				m_constants[kFades][i] = 1.0f / (sphere[3] - mask.m_fade * sphere[3]);
+				if (i >= m_splits)
+				{
+					sphere[3] = 0.0f; // (no point is within a split that isn't there)
+				}
+				// (the last split is not faded out where it holds the whole world, as in
+				// SlScenePSSMMaskTask::RenderSplits)
+				const bool isWholeWorld = i == m_splits - 1 && m_shadows->m_useWorldSphere[i] != 0;
+				m_constants[kFades][i] =
+					isWholeWorld || i >= m_splits ? kNeverFaded : 1.0f / (sphere[3] - mask.m_fade * sphere[3]);
 				m_constants[kWeights][i] = 1.0f / (m_reach[i] * m_reach[i]);
 				m_constants[kPitches][i] = m_pitches[i];
 				memcpy(m_constants[kSplitScale + i], m_splitScale[i], sizeof(m_splitScale[i]));
@@ -781,7 +812,12 @@ namespace
 			{
 				SetTexture(m_device, kVolume0Stage, m_tasks.volumes->m_giTexture0.Get(), true);
 				SetTexture(m_device, kVolume1Stage, m_tasks.volumes->m_giTexture1.Get(), true);
-				// (the last of the engine's own stages: through the engine, so it knows)
+				// The last of the engine's own stages: through the engine, so it knows. The shadow task left the shadow
+				// map there, for what is drawn later and reads it by itself: the water and the other transparent things
+				// (SlScenePSSMTask::Process). PutBack gives it back; without that they get no sun.
+				m_stageBefore = {m_context.m_samplerBits[kVolume2Stage], m_context.m_stageTextures[kVolume2Stage],
+					m_context.m_lockedStages};
+				m_hasBorrowedStage = true;
 				SlSamplerState linear;
 				linear.SetAddressU(SlTextureAddress_Clamp);
 				linear.SetAddressV(SlTextureAddress_Clamp);
@@ -803,6 +839,12 @@ namespace
 			}
 			m_device->SetSamplerState(kShadowStage, D3DSAMP_MIPMAPLODBIAS, kReadOne);
 			m_device->SetSamplerState(kShadowStage, D3DSAMP_MIPMAPLODBIAS, 0);
+			if (m_hasBorrowedStage)
+			{
+				SlRenderContext_ApplySampler(
+					m_context, kVolume2Stage, &m_stageBefore.sampler, SlResPtr<SlTexture>(m_stageBefore.texture));
+				m_context.m_lockedStages = m_stageBefore.lockedStages;
+			}
 			m_device->SetVertexShader(m_context.m_pVertexShader);
 			m_device->SetPixelShader(m_context.m_pPixelShader);
 			for (const auto& changed : kStates)
@@ -829,12 +871,15 @@ namespace
 		SlCamera* m_camera = 0;
 		bool m_hasVolumes = false;
 		bool m_hasHalfShadow = false;
+		bool m_hasBorrowedStage = false;
+		StageBefore m_stageBefore = {};
 		Way m_way = kUsual;
 		unsigned int m_kind = 0;
 
 		SlSimdMath::SlMatrix4 m_toShadow[4];
 		float m_toShade[kSplits][4]; // from a point as the camera sees it to its place in the first split's shadow
 		float m_splitScale[kSplits][3], m_splitMove[kSplits][3]; // from there to the other splits'
+		unsigned int m_splits = kSplits;                         // how many of them the shadow has: three, or two
 		float m_reach[kSplits];                                  // how far the filter of each split reaches, in texels
 		float m_pitches[kSplits];                                // and how far apart its groups of four are
 		SlSimdMath::SlMatrix4 m_world;                           // from a point as the camera sees it to the world

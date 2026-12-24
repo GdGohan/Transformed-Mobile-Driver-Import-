@@ -5,6 +5,7 @@
 //
 // Environment variable, for testing: SART_COPYSCENE=1 copies the scene in every frame.
 #include "SlSceneLazyCopy.h"
+#include "SlSceneShortcuts.h"
 #include "SlSceneManager/Common/SlSceneCopyRenderTargetTask.h"
 #include "SlRender/Common/SlTexture.h"
 #include "SlRender/PcDx9/SlTexture_Platform.h"
@@ -98,13 +99,21 @@ void SlSceneOnePass_BeginCopy(SlSceneCopyRenderTargetTask* copy, SlSceneTask* wa
 	s_waterTask = water;
 	s_from = from;
 	s_to = to;
+	// The copy has the water's depth target, which it doesn't use, so that the two are one pass
+	// (SeWindow_Tasks_Create.cpp).
+	if (copy != 0 && water != 0)
+	{
+		const bool isJoined = SlSceneShortcut::IsTaken(SlSceneShortcut::kPassesJoined);
+		copy->m_renderTarget.m_depth = isJoined ? water->m_renderTarget.m_depth : SlResPtr<SlTexture>();
+	}
 }
 
 bool OnePass::HandleCopy(SlRenderContext& context, SlSceneManager* scene, SlSceneTask* task)
 {
 	static const char* const s_env = getenv("SART_COPYSCENE");
 	static const bool s_isAlwaysCopied = s_env != 0 && s_env[0] == '1';
-	if (s_isAlwaysCopied || s_from == 0 || s_to == 0 || (task != s_copyTask && task != s_waterTask))
+	const bool isLazy = !s_isAlwaysCopied && SlSceneShortcut::IsTaken(SlSceneShortcut::kSceneCopiedWhenRead);
+	if (!isLazy || s_from == 0 || s_to == 0 || (task != s_copyTask && task != s_waterTask))
 	{
 		return false;
 	}

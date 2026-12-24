@@ -49,15 +49,16 @@ class Variants:
 def add_all(variants, for_measuring):
     shadow = variants.source(b'float4 gSampleOffset : register(c7);\nfloat4 filterA[2]')
     for kind, packed, points in itertools.product('012', '01', '57'):
-        four = ['FOUR=1'] if packed == '0' and points == '5' else []
-        variants.add(shadow, f'KIND={kind}', f'PACKED={packed}', f'POINTS={points}', *four)
+        variants.add(shadow, f'KIND={kind}', f'PACKED={packed}', f'POINTS={points}')
+        if packed == '0' and points == '5':  # the port reads four texels at once there (SlSceneShortcut::kFourTexelsARead)
+            variants.add(shadow, f'KIND={kind}', f'PACKED={packed}', f'POINTS={points}', 'FOUR=1')
 
     water = variants.source(b'sampler2D colour : register(s13);\nsampler2D depth : register(s14);')
     for kind in '0123456':
         variants.add(water, f'WATER={kind}')
 
     grading = variants.source(b'float4 grey : register(c37);')
-    for quick, blur in itertools.product('01', ([], ['MOTION_BLUR=1'])):  # (QUICK=0: SART_TONEQUICK=0)
+    for quick, blur in itertools.product('01', ([], ['MOTION_BLUR=1'])):  # (QUICK: SlSceneShortcut::kQuickToneStep)
         variants.add(grading, f'QUICK={quick}', *blur)
 
     variants.add(variants.source(b'sampler2D lum : register(s15);'), target='ps_2_0')

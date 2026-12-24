@@ -42,7 +42,8 @@ game's code and data depend on them. Many headers are only there because the gam
 | `xmmintrin.h`, `emmintrin.h`, `intrin.h` | the vector instructions of x86, written with those of ARM |
 | `AK/` | Wwise, the sound engine: `ak_min.h` and the files it takes in. The sound itself is made in the host |
 | `steam_api.h` | Steam, which isn't there: no friends, no online play. Only the saved files do something |
-| `SlSceneOnePass.h`, `SlSceneOcclusion.h` | nothing: what `src/` adds to the game's drawing |
+| `SlSceneOnePass.h`, `SlSceneOcclusion.h`, `SlSceneShortcuts.h` | nothing: what `src/` adds to the game's drawing |
+| `ParityTest.h` | nothing: the picture test in `src/test/` |
 
 Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 
@@ -61,6 +62,9 @@ Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 | `SlSceneOnePass.cpp` | the light of the scene drawn in one pass instead of four, which a phone's graphics chip needs. The work is in `SlSceneLightPass.cpp`, with the programs of `SlSceneLightPrograms.cpp` and `SlSceneLightShaders.h` |
 | `SlSceneLazyCopy.cpp` | the copy of the scene for the water, made only in frames that need it |
 | `SlSceneOcclusion.cpp` | a quicker program for the shade in corners |
+| `SlSceneShortcuts.cpp` | a switch for each of these shortcuts, here and in the game's own files, that leaves it out: a frame is then drawn as the original draws it |
+| **`test/`** | **tests that run inside the game** |
+| `ParityTest.cpp` | holds the world still at chosen moments of a race and saves the same frame drawn in several ways; `dev/parity.py` compares them |
 | **`replaced/`** | **what stands in for files of the game that cannot work here; see the table below** |
 
 The texts of the programs in `scene/` may not change by a byte without `scripts/shader_variants.py` and

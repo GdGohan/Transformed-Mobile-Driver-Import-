@@ -44,7 +44,9 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 | `SASRT_TILT=rechts,achterover` | kantelen in graden, zonder sensor |
 | `SASRT_SIZE=BxH` `SASRT_SHOTS=<seconden>` | maat van het beeld, en hoe vaak er een bewaard wordt |
 | `SASRT_FULLHZ=1` `SART_FRAMECAP=0` `SASRT_PASSTIMES=1` | meten zonder limiet, tijd per tekenronde |
-| `SART_LIGHTWAYS` `SART_ONEPASS` `SART_SHADOWSHARED` `SART_OCCLUSION` `SART_TONEQUICK` | varianten van de lichtstap vergelijken |
+| `SART_LIGHTWAYS` `SART_ONEPASS` `SART_SHADOWSHARED` `SART_OCCLUSION` | varianten van de lichtstap vergelijken |
+| `SART_ORIGINAL=<som\|all>` | tekent zoals het origineel: laat de genoemde snelheidstrucs weg (`SlSceneShortcuts.h`) |
+| `SART_PARITY=<updates>` `SART_PARITY_WAYS` | de beeldtest: hetzelfde stilstaande beeld op meerdere manieren (`dev/parity.py`) |
 
 De rest staat bij `SartTestHooks.h` en in `host`.
 
@@ -172,10 +174,28 @@ In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en aut
 - Een venster op Android krijgt RGBA8 (BGRA bestaat er niet).
 - Staat een groot scherm rechtop, dan geeft `dxvk_presenter.cpp` `preTransform = ROTATE_270` met breedte en hoogte verwisseld; Android draait bij het samenstellen, zonder extra stap. `SurfaceControl.setGeometry` (scheef) en `TextureView` (soms een half beeld) deugden niet.
 
+## Gelijk aan het origineel: de beeldtest
+Elke snelheidstruc in het tekenen heeft een schakelaar (`guest/include/SlSceneShortcuts.h`). Met alle schakelaars om tekent de port een beeld zoals de pc-versie. `dev/parity.py` zet in elke baan op vaste momenten de wereld stil (`guest/src/test/ParityTest.cpp`), tekent hetzelfde beeld op beide manieren en telt de verschillen. Twee keer dezelfde manier geeft precies 0 verschil.
+
+Gemeten op 24 december 2026, alle twintig banen op High, vier momenten per baan (80 beelden), telefoon en emulator:
+
+| Verschil van een kleur (van 255) | Gemiddeld deel van de beeldpunten | Meeste |
+|---|--:|--:|
+| meer dan 2 | 2,7% (emulator 1,7%) | 17% |
+| meer dan 8 | 0,24% | 1,7% |
+| meer dan 32 | 0,011% | 0,05% |
+
+Per truc, Ocean View, emulator, deel van de beeldpunten dat meer dan 8 verschilt: licht in een stap 0,34%; kopie van het beeld alleen als iets hem leest 0; sneller programma voor de donkere hoekjes 0,02%; kleurstap 0,06%; doelen wissen hooguit 5 van 255; tekenrondes samenvoegen 0; vier punten van de schaduwkaart per keer lezen hooguit 1.
+- Wat overblijft zit op schaduwranden (de schaduw op halve maat en een ander patroon van gelezen punten dan het filter van Re-Transformed), in ruis op ruiten evenwijdig aan de zon, en in losse beeldpunten op harde randen waar de randverzachting een minieme afwijking uitvergroot. Met het oog is het niet te zien.
+- Ook zo in de menu's (hoofdmenu, World Tour) en op Low, Medium, Ultra en schaduwstand 0 en 1.
+- Twee ritten geven op hetzelfde moment niet hetzelfde beeld (de race loopt net anders): vergelijken kan alleen binnen een rit.
+
 ## Beeld: wat zo hoort en wat niet
 - De witte vlakken met trapranden op de motorkap van de taxi horen zo: het spel spiegelt een vast plaatje van een stad van 128x128 in de lak. Ook de korte oranje flits na "GET READY" zit in de pc-versie.
 - Donkere ruitjes op de kofferbak die aan en uit springen (schaduw dunner dan een punt van de schaduwkaart) ook: in 18 tot 43% van de beelden op de pc, 33% hier. Zo gelaten.
-- Hersteld: grove traptreden in schaduwen in de verte (palm op de muur en de tempel van Ocean View). Een punt van de verre schaduwkaarten is daar tientallen beeldpunten groot en werd over 1,5 punt verzacht; nu over 3 (`kLeastReachFarOff`), met evenveel leeswerk.
+- Grove traptreden in schaduwen in de verte (palm op de muur en de tempel van Ocean View) horen zo: een punt van de verre schaduwkaarten is daar tientallen beeldpunten groot, en ook het gladde schaduwfilter van Re-Transformed verzacht over minstens 1,5 punt (`SlShadowSmooth_Set`). Op 24 december is kort over 3 punten verzacht; dat week in 5% van de beeldpunten af van het origineel en gaf tijdens het rijden een zichtbare overgang waar de schaduw scherper werd. Teruggedraaid.
+- Hersteld: de laagste schaduwstand tekende drie lagen in plaats van de twee van het origineel; de lichtstap kan nu ook met twee overweg. De verste laag vervaagt niet meer waar het origineel hem de hele wereld laat dekken (schaduwstand 0 en 1), en er is geen grondmist meer als de mist uit staat.
+- Hersteld: watervallen ontbraken en water was te donker. De schaduwtaak zet de schaduwkaart in textuurplek 7 voor alles wat later zelf zijn schaduw leest (water, doorzichtige dingen). De lichtstap gebruikte die plek voor het derde lichtvolume en gaf hem niet terug. Nu wel (`SlSceneLightPass.cpp`, `PutBack`).
 - Op etalageruiten evenwijdig aan de zon (Dream Valley) toont ook het origineel schaduwruis, bij ons met een ander patroon.
 - Hersteld: bij de wissel van camera was een beeld lang de oude nog te zien. Een overgang begint nu op zijn eigen tik (`SumoToolFader_Behind`).
 

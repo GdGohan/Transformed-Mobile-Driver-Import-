@@ -59,6 +59,7 @@ Keep a copy of that folder in a second place, and never share it: with it anyone
 | `python dev\run_game.py <name> <seconds> [--race]` | Runs the game in the emulator without the app and makes a sheet of pictures |
 | `python dev\put_app.py` | Builds what changed and installs the app in the emulator |
 | `python dev\play.py <name> <steps>` | Taps and swipes through the app, with a picture after each step |
+| `python dev\parity.py <name> [--phone]` | Holds frames of each track still, draws them the port's way and the original's, and tells how much the two differ |
 | `python dev\packs.py list <pc or ios> <pack>` | Shows what is in one of the game's packs |
 | `python dev\check_words.py` | Checks the start screen's texts in all languages |
 | `python dev\check_android_versions.py` | Lists what the app calls that the oldest Android it runs on doesn't have |

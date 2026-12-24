@@ -4,6 +4,7 @@
 // points at a time in two groups of four, instead of a whole matrix for each. The same sums, about a third of the work.
 // The game's SlSceneSSAOTask.cpp calls it; SART_OCCLUSION=0 leaves the original's program in place.
 #include "SlSceneOcclusion.h"
+#include "SlSceneShortcuts.h"
 #include "SlRender/PcDx9/SlRenderContext.h"
 #include <d3d9.h>
 #include <d3dcompiler.h>
@@ -70,7 +71,7 @@ bool SlSceneOcclusion_Set(SlRenderContext& context, const float (*projection)[4]
 {
 	static IDirect3DPixelShader9* s_program = 0;
 	static bool s_broken = getenv("SART_OCCLUSION") != 0 && getenv("SART_OCCLUSION")[0] == '0';
-	if (s_broken || s_off)
+	if (s_broken || s_off || !SlSceneShortcut::IsTaken(SlSceneShortcut::kQuickOcclusion))
 	{
 		return false;
 	}
