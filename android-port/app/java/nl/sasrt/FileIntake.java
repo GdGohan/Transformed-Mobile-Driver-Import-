@@ -106,9 +106,9 @@ final class FileIntake {
       menu.show(MenuView.Page.FILES);
       return;
     }
-    launcher.makeMenu();
-    launcher.menu().rest();
-    launcher.takeIconOr(() -> { // (while it is taken the loading music goes on)
+    launcher.takeIconOr(() -> { // (while it is taken, this screen and the loading music go on)
+      launcher.makeMenu();
+      launcher.menu().rest();
       boolean isAllThere = !launcher.files().art.lacksTouch(); // (else that page says what is not)
       launcher.menu().show(isAllThere ? MenuView.Page.HOME : MenuView.Page.FILES);
       launcher.offerFirstTest();
