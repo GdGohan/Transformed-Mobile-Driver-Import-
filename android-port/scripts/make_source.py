@@ -28,6 +28,7 @@ FOLDERS = ['app', 'dev', 'docs', 'guest', 'host', 'scripts', 'test']
 NOT_COPIED = shutil.ignore_patterns('*.jks', '__pycache__', '*.o')
 TEXT_FILES = {'.py', '.sh', '.md', '.cpp', '.h', '.inl', '.c', '.java', '.xml', '.patch', '.txt', '.commit', '.json', '.0bsd',
               '.in', '.clang-format', '.gitignore', ''}
+PICTURE = OUT / 'docs/files.png'  # the only one: the app's own plain page in the README, with nothing of the game
 GIT_IGNORE = '/build/\n/third_party/\n/paths.json\n__pycache__/\n*.jks\n*.ipa\n*.apk\n'
 
 
@@ -65,7 +66,7 @@ def private_words():
 
 def problems_of(path, words):
     name, data = path.relative_to(SHARE), path.read_bytes()
-    if path.suffix.lower() not in TEXT_FILES or b'\0' in data:
+    if path != PICTURE and (path.suffix.lower() not in TEXT_FILES or b'\0' in data):
         yield f'{name}: not a text file'
     if path.suffix == '.patch' and (b'\nGIT binary patch' in data or b'\nBinary files ' in data):
         yield f'{name}: has a file that is not text in it'
