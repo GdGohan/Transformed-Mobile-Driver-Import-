@@ -1,0 +1,66 @@
+"""Plays GitHub's page of releases on this computer, to try the app's updating in the emulator, which sees this computer as
+10.0.2.2. Nobody else can reach it.
+
+Before it, with SASRT_UPDATES=http://10.0.2.2:8123/latest in the environment:
+    python scripts/build_apk.py install                        the version that is there
+    SASRT_VERSION=1.1 python scripts/build_apk.py              the new one; copy build/apk/sasrt.apk to build/update/
+
+usage: python dev/update_test.py <version> [bad]     (bad: the page tells a wrong checksum)
+"""
+import hashlib
+import http.server
+import json
+import pathlib
+import sys
+
+APK = pathlib.Path(__file__).resolve().parent.parent / 'build/update/sasrt.apk'
+PORT_NUMBER = 8123
+FROM_THE_EMULATOR = f'http://10.0.2.2:{PORT_NUMBER}'
+NEWS = '''## English
+
+- Better touch buttons
+- Faster start
+
+## Nederlands
+
+- Betere touchknoppen
+- Start sneller op
+
+## Deutsch
+
+* Bessere Touch-Tasten
+* Startet schneller
+'''
+
+
+def release_page(version, checksum, size):
+    return {
+        'tag_name': f'v{version}',
+        'body': NEWS.replace('\n', '\r\n'),  # as GitHub gives it
+        'assets': [
+            {'name': 'source.zip', 'size': 3, 'browser_download_url': f'{FROM_THE_EMULATOR}/none'},
+            {'name': 'sasrt.apk', 'size': size, 'digest': f'sha256:{checksum}',
+             'browser_download_url': f'{FROM_THE_EMULATOR}/sasrt.apk'},
+        ],
+    }
+
+
+def main():
+    version, *options = sys.argv[1:] or sys.exit(__doc__)
+    apk = APK.read_bytes()
+    checksum = '0' * 64 if 'bad' in options else hashlib.sha256(apk).hexdigest()
+    pages = {'/latest': json.dumps(release_page(version, checksum, len(apk))).encode(), '/sasrt.apk': apk}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            answer = pages.get(self.path)
+            self.send_response(404 if answer is None else 200)
+            self.send_header('Content-Length', str(len(answer or b'')))
+            self.end_headers()
+            self.wfile.write(answer or b'')
+
+    http.server.ThreadingHTTPServer(('127.0.0.1', PORT_NUMBER), Handler).serve_forever()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,223 @@
+"""Makes build/apk/sasrt.apk from the built libraries, the game's image and app/.
+
+Nothing out of either version of the game goes in: the app takes what it needs from the player's own copies, on the
+device (host/art). check_apk.py looks whether that is so.
+
+The version and the page where new versions are come from release.json. It is signed with the key in ../release-key when
+that is there, else with one made here.
+
+usage: python scripts/build_apk.py [install]     (install: on the connected device; a real one before the emulator)
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import sys
+import typing
+import zipfile
+import zlib
+
+import take_out
+from common import ADB, BUILD, PORT, RE_TRANSFORMED, SDK, TOOLCHAIN, run
+
+APP = PORT / 'app'
+OUT = BUILD / 'apk'
+WORK = OUT / 'work'
+APK = OUT / 'sasrt.apk'
+RELEASE_KEY = PORT.parent / 'release-key'
+OWN_PACKAGE = 'nl.sasrt.mijn'  # the app made on the player's device; the shared one's name is in the manifest
+
+
+class SigningKey(typing.NamedTuple):
+    store: object
+    password: str  # as keytool and apksigner take it, without showing it
+    alias: str
+
+
+class Version(typing.NamedTuple):
+    name: str
+    code: int
+
+
+def newest(folder):
+    return sorted((SDK / folder).iterdir())[-1]
+
+
+def must(*command):
+    """Runs a program that has to succeed, and returns what it printed."""
+    result = run(*command)
+    if result.returncode:
+        sys.exit(f'{command[0]}: {result.stdout[-3000:]}{result.stderr[-3000:]}')
+    return result.stdout
+
+
+def aapt2(*arguments):
+    must(newest('build-tools') / 'aapt2.exe', *arguments)
+
+
+def android_jar():
+    return newest('platforms') / 'android.jar'
+
+
+def read_release():
+    """The version, and the page where the app looks for new ones. (Another version or page only for a test.)"""
+    release = json.loads((PORT / 'release.json').read_text(encoding='utf-8'))
+    name = os.environ.get('SASRT_VERSION', release['version'])
+    numbers = [int(part) for part in name.split('.')]
+    assert len(numbers) < 4 and all(0 <= number < 100 for number in numbers)
+    code = sum(number * weight for number, weight in zip(numbers, (10000, 100, 1)))
+    page = f"https://api.github.com/repos/{release['github']}/releases/latest" if release['github'] else ''
+    return Version(name, code), os.environ.get('SASRT_UPDATES', page)
+
+
+def signing_key():
+    store = RELEASE_KEY / 'sasrt.jks'
+    if store.exists():
+        print('signed with the release key')
+        return SigningKey(store, f'file:{RELEASE_KEY / "password.txt"}', 'sasrt')
+    print('signed with a key of this folder: such an app cannot update one that was signed with another')
+    store = APP / 'key.jks'
+    if not store.exists():
+        must('keytool', '-genkeypair', '-keystore', store, '-storepass', 'android', '-keypass', 'android', '-alias', 'port',
+             '-keyalg', 'RSA', '-keysize', '3072', '-validity', '20000', '-dname', 'CN=port')
+    return SigningKey(store, 'pass:android', 'port')
+
+
+def certificate_sum(key):
+    """Tells the app who made it: it takes updates from the same maker only."""
+    certificate = WORK / 'maker.der'
+    kind, _, value = key.password.partition(':')
+    password = ('-storepass:file', value) if kind == 'file' else ('-storepass', value)
+    must('keytool', '-exportcert', '-keystore', key.store, *password, '-alias', key.alias, '-file', certificate)
+    return hashlib.sha256(certificate.read_bytes()).hexdigest()
+
+
+def small_picture():
+    """A 4 x 4 .png of one colour, that becomes the player's own icon on the device (Own.java)."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    row = b'\0' + b'\x14\x50\xb0' * 4
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 4, 4, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(row * 4, 9)) + chunk(b'IEND', b''))
+
+
+def compile_resources(page, maker):
+    """Everything of app/res and the values made here, ready to link."""
+    (WORK / 'values').mkdir()
+    (WORK / 'values/release.xml').write_text(
+        f'<resources><string name="updates" translatable="false">{page}</string>'
+        f'<string name="maker" translatable="false">{maker}</string></resources>')
+    (WORK / 'drawable-nodpi').mkdir()
+    (WORK / 'drawable-nodpi/own_icon.png').write_bytes(small_picture())
+    aapt2('compile', '--dir', APP / 'res', '-o', WORK / 'res.zip')
+    aapt2('compile', WORK / 'values/release.xml', '-o', WORK)
+    aapt2('compile', WORK / 'drawable-nodpi/own_icon.png', '-o', WORK)
+    return [WORK / 'res.zip', WORK / 'values_release.arsc.flat', WORK / 'drawable-nodpi_own_icon.png.flat']
+
+
+def link_resources(name, manifest, resources, version, *options):
+    """An apk with only the manifest and the resources in it."""
+    folder = WORK / name
+    folder.mkdir()
+    (folder / 'AndroidManifest.xml').write_text(manifest, encoding='utf-8')
+    target = WORK / f'{name}.apk'
+    aapt2('link', '-I', android_jar(), '--manifest', folder / 'AndroidManifest.xml', *options,
+          '--version-code', version.code, '--version-name', version.name, '-o', target, *resources)
+    return target
+
+
+def own_manifest(manifest):
+    """The manifest of the app as the device makes it for the player (Own.java): with the player's own icon, and without the
+    piece that hands over the files from the shared app."""
+    own = re.sub(r'\s*<!-- shared -->.*?<!-- /shared -->', '', manifest, flags=re.S)
+    own = own.replace('android:icon="@mipmap/icon"', 'android:icon="@mipmap/own"')
+    assert 'mipmap/own' in own and '<provider' in manifest and '<provider' not in own
+    return own
+
+
+def compile_java():
+    classes = WORK / 'classes'
+    classes.mkdir()
+    must('javac', '-encoding', 'UTF-8', '--release', '17', '-Xlint:-options', '-cp', android_jar(), '-d', classes,
+         *(APP / 'java').rglob('*.java'))
+    must(newest('build-tools') / 'd8.bat', '--min-api', '30', '--lib', android_jar(), '--output', WORK,
+         *classes.rglob('*.class'))
+    return WORK / 'classes.dex'
+
+
+def licenses():
+    """What is in the app, and by whose leave."""
+    game = ('The game: Re-Transformed (https://github.com/Tyaap/Re-Transformed), changed for Android; and the rest of this app. '
+            'The source comes with every release.')
+    parts = {
+        game: RE_TRANSFORMED / 'LICENSE.txt',
+        'DXVK': PORT / 'third_party/dxvk/LICENSE',
+        'jxrlib': PORT / 'host/jxr/LICENSE',
+        'libarchive': PORT / 'host/archive/libarchive/COPYING',
+        'liblzma': PORT / 'host/archive/liblzma/COPYING.0BSD',
+    }
+    texts = [f'{"=" * 20} {name}\n\n{path.read_text(encoding="utf-8", errors="replace").strip()}' for name, path in parts.items()]
+    return '\n\n'.join(texts) + '\n'
+
+
+def add_contents(apk, own_manifest_data):
+    """The code, the game's image and the port's own files. The libraries aren't packed: the system maps them as they are."""
+    with zipfile.ZipFile(apk, 'a') as archive:
+        def packed(path, name):
+            archive.write(path, name, zipfile.ZIP_DEFLATED)
+
+        packed(compile_java(), 'classes.dex')
+        for library in (BUILD / 'host/libsasrt.so', BUILD / 'dxvk/libdxvk_d3d9.so'):
+            stripped = WORK / library.name
+            must(TOOLCHAIN / 'bin/llvm-strip.exe', '--strip-unneeded', '-o', stripped, library)
+            archive.write(stripped, f'lib/arm64-v8a/{library.name}', zipfile.ZIP_STORED)
+        archive.writestr('assets/own_manifest.bin', own_manifest_data, zipfile.ZIP_DEFLATED)
+        packed(APP / 'assets/credits.txt', 'assets/credits.txt')
+        archive.writestr('assets/licenses.txt', licenses(), zipfile.ZIP_DEFLATED)
+        for shader in sorted((BUILD / 'shaders').glob('*.cso')):  # (make_shaders.py)
+            packed(shader, f'assets/own/shaders/{shader.name}')
+        for path in (take_out.OUT / 'game.macho', take_out.OUT / 'holes.bin', BUILD / 'game.macho.map'):
+            packed(path, f'assets/{path.name}')
+
+
+def align_and_sign(unsigned, key):
+    APK.unlink(missing_ok=True)
+    must(newest('build-tools') / 'zipalign.exe', '-P', '16', '4', unsigned, APK)
+    must(newest('build-tools') / 'apksigner.bat', 'sign', '--ks', key.store, '--ks-pass', key.password, '--ks-key-alias', key.alias, APK)
+
+
+def install():
+    devices = [line.split()[0] for line in must(ADB, 'devices').splitlines()[1:] if line.endswith('device')]
+    device = os.environ.get('ANDROID_SERIAL') or sorted(devices, key=lambda name: name.startswith('emulator'))[0]
+    print(must(ADB, '-s', device, 'install', '-r', APK).strip(), 'on', device)
+
+
+def main():
+    take_out.main()
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True)
+    version, page = read_release()
+    key = signing_key()
+
+    manifest = (APP / 'AndroidManifest.xml').read_text(encoding='utf-8')
+    if page.startswith('http:'):
+        manifest = manifest.replace('<application ', '<application android:usesCleartextTraffic="true" ', 1)
+        print('A TEST: looks for updates at', page)
+    resources = compile_resources(page, certificate_sum(key))
+    shared = link_resources('base', manifest, resources, version)
+    own = link_resources('own', own_manifest(manifest), resources, version, '--rename-manifest-package', OWN_PACKAGE)
+    with zipfile.ZipFile(shared) as shared_apk, zipfile.ZipFile(own) as own_apk:
+        assert shared_apk.read('resources.arsc') == own_apk.read('resources.arsc')  # one set of resources serves both
+        own_manifest_data = own_apk.read('AndroidManifest.xml')
+
+    add_contents(shared, own_manifest_data)
+    align_and_sign(shared, key)
+    print(APK, 'version', version.name, f'{APK.stat().st_size / 1e6:.1f} MB')
+    if 'install' in sys.argv:
+        install()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,4 +1,0 @@
-# sh split.sh: from build/run_p.log (SASRT_PASSTIMES=1), what ended each pass of the last listed frame
-cd "$(dirname "$0")"; L=$(grep -a -n LISTFRAME build/run_p.log | tail -1 | cut -d: -f1); B=$LOCALAPPDATA/Android/Sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/windows-x86_64/bin
-G=$("$B/llvm-nm.exe" -C build/dxvk/libdxvk_d3d9.so | grep " t dxvk::PassTimes::Get()" | cut -d' ' -f1)
-tail -n +$L build/run_p.log | grep -a "LIST" | grep -a "ended\|x" | grep -a -v "wait" | sed 's/VK_FORMAT_//g;s/_UNORM//g;s/_UFLOAT_PACK32//;s/fs\.\(........\)[0-9a-f]*/\1/;s/warn:  LIST//' | while read l; do case "$l" in *ended*) a=$(echo "$l" | sed 's/.*from \([0-9a-f]*\) .*/\1/'); w=$("$B/llvm-symbolizer.exe" --obj=build/dxvk/libdxvk_d3d9.so $(printf "0x%x" $((0x$a + 0x$G))) < /dev/null | head -1 | sed 's/(.*//;s/.*:://');; *) echo "$l  <- $w" | cut -c1-150;; esac; done

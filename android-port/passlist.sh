@@ -1,2 +1,0 @@
-# sh passlist.sh <least ms>: the last list of passes in build/app.log
-L=$(grep -a -n "PASSTIMES frame" build/app.log | tail -1 | cut -d: -f1); tail -n +$L build/app.log | grep -a "PASS" | sed 's/warn:  //;s/VK_FORMAT_//g;s/_UNORM//g;s/_SFLOAT/F/g;s/_UFLOAT_PACK32//;s/fs\.\(........\)[0-9a-f]*/\1/' | awk -v m=$1 '/PASSTIMES/{print;next} $2>=m{print $2,$4,$5,$6,$7,$8,$9,$10} {s+=$2;n++} END {print n, "lines, together", s}'
