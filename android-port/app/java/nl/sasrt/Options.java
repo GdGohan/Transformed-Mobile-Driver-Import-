@@ -24,12 +24,14 @@ final class Options {
   final LanguageChoice launcherLanguage;
   final LanguageChoice gameLanguage;
   final FrameRates frameRates = new FrameRates(this);
+  private final Art art;
   private final SharedPreferences store;
   private final File testResult;
   private int chosenLevel;
 
   Options(Context context, Display display) {
     store = store(context);
+    art = new Art(context);
     testResult = new File(context.getFilesDir(), "test.txt");
     settings = SettingList.forScreen(display);
     defaults = SettingList.levels();
@@ -140,8 +142,9 @@ final class Options {
   // ---- the touch controls: with the buttons, race screen and pause menu of the mobile (iOS) version, or of the
   // Windows version
 
+  /** Also when the player's iOS version is one of which the app can't make them. */
   boolean hasWindowsControls() {
-    return store.getBoolean(CONTROLS_KEY, false);
+    return art.lacksTouch() || store.getBoolean(CONTROLS_KEY, false);
   }
 
   void setWindowsControls(boolean windows) {
@@ -185,6 +188,7 @@ final class Options {
   void setTestOffered() {
     store.edit().putBoolean(TEST_OFFERED_KEY, true).apply();
   }
+
 
   /** Where the game writes what it measured. */
   File testResultFile() {

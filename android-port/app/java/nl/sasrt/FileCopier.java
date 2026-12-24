@@ -202,7 +202,7 @@ final class FileCopier {
   private void makeLook(boolean mayReadIos) throws IOException {
     File data = new File(files.folder, "Data");
     if (!hasLook) {
-      if (!art.hasMenu() || isFrontendNew && !art.takeMenuWasGiven()) {
+      if (!art.hasMenu() || isFrontendNew) {
         show(Words.say("Unpacking the pictures"));
         art.makeMenu(data);
       }
@@ -218,7 +218,7 @@ final class FileCopier {
       IosVersion.keep(files.ios, art);
       files.ios = null;
     }
-    if (files.ios == null && art.hasIos() && !art.hasTouch()) {
+    if (files.ios == null && art.hasIos() && !art.hasTouch() && !art.lacksTouch()) {
       show(Words.say("Making the touch buttons"));
       art.makeTouch(data);
     }

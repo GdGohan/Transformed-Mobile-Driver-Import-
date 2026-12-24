@@ -49,7 +49,7 @@ final class UpdateOffer {
     }
     String text = news.isEmpty() ? "" : Words.say("What is new") + ":\n" + news + "\n\n";
     text += Words.say(
-        "Your files, progress and settings stay. Android asks whether it may be installed; open the app again afterwards.");
+        "Your files, progress and settings stay. The app closes for the update. Open it again afterwards.");
     launcher.menu().ask(Words.say("NEW VERSION %s", release.version), text,
         new String[] {Words.say("UPDATE"), Words.say("LATER")},
         () -> permission.explainAndDo(Words.say("UPDATE"), () -> fetch(release)));

@@ -17,7 +17,7 @@ import java.util.Locale;
 
 /**
  * The app's start, with the start screen (MenuView). It brings together what that screen can do: choosing and copying
- * the player's files (FileIntake), the app with the player's own icon (OwnAppMaker, TakeOver), the start of the game
+ * the player's files (FileIntake), the icon of the player's iOS version (IconTaker), the start of the game
  * (GameStarter) and the phone's test, the progress as a file (SaveTransfer), and new versions (UpdateOffer).
  */
 public class LauncherActivity extends Activity implements MenuView.Host {
@@ -42,14 +42,12 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private final MenuMusic music = new MenuMusic(this);
   private final InstallPermission installPermission = new InstallPermission(this);
   private final FileIntake fileIntake = new FileIntake(this);
-  private final OwnAppMaker ownAppMaker = new OwnAppMaker(this, installPermission);
-  private final TakeOver takeOver = new TakeOver(this, fileIntake);
   private final SaveTransfer saveTransfer = new SaveTransfer(this, gameStarter);
   private final UpdateOffer updateOffer = new UpdateOffer(this, installPermission);
 
   private Options options;
   private GameFiles files;
-  private MenuView menu; // null in the shared app when that has done its work
+  private MenuView menu;
   private String menuMadeFor; // its language and screen
   private Release update; // a newer version of the app, or null
   private boolean isTesting;
@@ -115,14 +113,6 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     Lying.ask(this);
     HomePage.repeatEntrance();
     files = new GameFiles(this);
-    boolean isOwn = Own.isRunning(this);
-    if (!isOwn && !files.isReady() && Own.isInstalled(this, Own.MINE)) {
-      ownAppMaker.handOver(); // the shared app has done its work
-      return;
-    }
-    if (isOwn) {
-      Ready.take(this, files.art);
-    }
     makeMenu();
     if (Build.VERSION.SDK_INT >= 33) {
       getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -132,12 +122,9 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     if (state != null) {
       isTesting = state.getBoolean(IS_TESTING);
     }
-    if (isOwn) {
-      takeOver.takeWhatWasChosen();
-    }
     if (files.isReady()) {
       afterFilesAreReady();
-    } else if (menu.status.copying == null) {
+    } else {
       menu.show(MenuView.Page.FILES);
       if (files.isComplete()) {
         copyFiles(); // (an update makes some of it anew, out of what is here)
@@ -158,8 +145,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
 
   /** At each start with the game's files there, and once they are copied. */
   void afterFilesAreReady() {
-    takeOver.sendSharedAppAway();
-    offerFirstTest();
+    new IconTaker(this, installPermission).takeOr(this::offerFirstTest);
   }
 
   /** Makes the start screen, in the chosen language. */
@@ -245,9 +231,6 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   protected void onResume() {
     super.onResume();
     isResumed = true;
-    if (ownAppMaker.handOverIfReady()) {
-      return;
-    }
     music.onResume();
     menu.invalidate();
     if (isTesting && !gameStarter.isStarting()) {
@@ -353,14 +336,13 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     openChooser(anyFile(), CHOOSE_FILE);
   }
 
-  /** In the shared app: first makes the one with the player's own icon, which then does the copying. */
   @Override
   public void copyFiles() {
     if (menu.status.copying != null) {
       return;
     }
-    if (!Own.isRunning(this) && files.isIosChosen() && !files.isReady()) {
-      ownAppMaker.start(fileIntake::copy);
+    if (files.willTakeIcon()) {
+      installPermission.askAndDo(fileIntake::copy); // (now, as nobody may be there any more at the end)
     } else {
       fileIntake.copy();
     }

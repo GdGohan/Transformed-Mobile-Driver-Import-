@@ -27,10 +27,13 @@ final class CopyingPage extends MenuPage {
   }
 
   private String title() {
-    return status.isFetchingUpdate ? say("UPDATE") : say("COPYING");
+    return status.isTakingIcon ? say("NEW ICON") : status.isFetchingUpdate ? say("UPDATE") : say("COPYING");
   }
 
   private String advice() {
+    if (status.isTakingIcon) {
+      return say("The app now gets the icon of your iOS version. It closes for that. Open it again afterwards.");
+    }
     return status.isFetchingUpdate ? say("Downloading. Keep the app open.") : say("Copying. Keep the app open.");
   }
 
@@ -39,8 +42,7 @@ final class CopyingPage extends MenuPage {
     float middle = layout.width / 2;
     float left = middle - 300;
     float right = middle + 300;
-    boolean isMaking = status.isMakingOwnApp;
-    painter.drawPanel(canvas, left, 200, right, 520, isMaking ? say("YOUR OWN APP") : title());
+    painter.drawPanel(canvas, left, 200, right, 520, title());
     painter.drawFitted(canvas, painter.din, status.copyingWhat(), middle, 312, 20, 540, Letters.ROUND_X, Color.WHITE);
     String progress = status.copyingProgress();
     if (!progress.isEmpty()) {
@@ -52,10 +54,7 @@ final class CopyingPage extends MenuPage {
     canvas.drawRoundRect(left + 43, 379, left + 43 + 514 * status.copied, 401, 4, 4, painter.fill);
     painter.fill.setColor(Color.BLACK);
     painter.setTextColour(MenuPainter.SOFT);
-    String advice = isMaking
-        ? say("Your device makes the app with the icon of your iOS version. Android asks whether it may be installed.")
-        : advice();
-    painter.wrap(canvas, advice, middle, 448, 540, 17, 26, Letters.ROUND_X);
+    painter.wrap(canvas, advice(), middle, 448, 540, 17, 26, Letters.ROUND_X);
   }
 
   private void drawWithSlotMachine(Canvas canvas) {
@@ -88,6 +87,10 @@ final class CopyingPage extends MenuPage {
         canvas, painter.din, status.copyingWhat(), middle, 372, 18, width - 50, Letters.ROUND_X, Color.WHITE);
     painter.drawFitted(
         canvas, painter.din, status.copyingProgress(), middle, 400, 16, width - 50, Letters.ROUND_X, MenuPainter.SOFT);
+    if (status.isTakingIcon) {
+      drawNewIcon(canvas, left, right);
+      return;
+    }
     // as the game's own sliders
     float knobLeft = left + 66;
     float knobRight = right - 66;
@@ -97,6 +100,18 @@ final class CopyingPage extends MenuPage {
     painter.drawBold(canvas, (int) (status.copied * 100) + "%", knob, 458, 19, Letters.ROUND_X);
     painter.setTextColour(MenuPainter.SOFT);
     painter.wrap(canvas, advice(), middle, 528, width - 40, 16, 24, Letters.ROUND_X);
+  }
+
+  /** That the app is replaced; with a button when Android has to be asked, or asked again. */
+  private void drawNewIcon(Canvas canvas, float left, float right) {
+    float middle = (left + right) / 2;
+    boolean isWrong = status.problem != null;
+    painter.setTextColour(isWrong ? MenuPainter.GOLD : Color.WHITE);
+    painter.wrap(canvas, isWrong ? status.problem : advice(), middle, 414, right - left - 60, 17, 25, Letters.ROUND_X);
+    if (status.install != null) {
+      button(canvas, left + 40, 506, right - 40, 562, say("INSTALL"), true,
+          say("Puts the app with the icon of your iOS version in the place of this one"), status.install);
+    }
   }
 
   /** The game's saving icon: a ring with a diskette that comes and goes, and a star that runs around it. */

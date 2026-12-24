@@ -27,12 +27,12 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 - **Oudere Android.** De app draait vanaf 11, maar wordt gebouwd tegen de nieuwste; wat er in 11 nog niet was, valt pas daar om. `dev/check_android_versions.py` noemt elke aanroep die een nieuwere versie nodig heeft. Er mogen er alleen staan achter een `SDK_INT`-controle.
 - **Ontbrekende functie.** Vraagt het spel iets wat `host` niet heeft, dan stopt `build_host.py`. Eerder kwam er stilletjes 0 terug; zo deden de SRW-sloten van Windows niets.
 - De app moet met `CATEGORY_LAUNCHER` gestart worden, anders opent het icoon tijdens het kopieren een tweede scherm.
-- Bestanden eerst echt op de schijf, dan pas het merkteken dat ze er zijn (`GameFiles.settle`): na uitvallen vlak na de eerste start stond `game.macho` er met 0 bytes.
+- Bestanden eerst echt op de schijf, dan pas het merkteken dat ze er zijn (`SafeFiles.settle`): na uitvallen vlak na de eerste start stond `game.macho` er met 0 bytes.
 
 ## Draaien in de emulator
 - Starten: `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -avd sasrt_big -gpu host -no-snapshot -crash-report-mode never`. Snelheid daar (4 tot 7 beelden per seconde in een race) zegt niets over een apparaat.
 - Zonder app: `python dev/run_game.py <naam> <seconden> --race [VAR=waarde ...]`. Met app: `dev/put_app.py` en `dev/play.py`.
-- In de echte app leest het spel bij elke start ook `Android/data/nl.sasrt.mijn/files/options.txt` (een VAR=waarde per regel). Na het testen weghalen.
+- In de echte app leest het spel bij elke start ook `Android/data/nl.sasrt.app/files/options.txt` (een VAR=waarde per regel). Na het testen weghalen.
 
 | Variabele | Wat |
 |---|---|
@@ -164,14 +164,17 @@ In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en aut
 - Hersteld: bij de wissel van camera was een beeld lang de oude nog te zien. Een overgang begint nu op zijn eigen tik (`SumoToolFader_Behind`).
 
 ## De app
-Twee keer dezelfde app: de **gedeelde** (`nl.sasrt.app`), en de **eigen** (`nl.sasrt.mijn`) die de gedeelde op het apparaat maakt. Onder beide iconen staat "Sonic Transformed", zoals de iOS-app heet.
-- **Waarom een eigen app**: Android laat een app zijn icoon niet wijzigen, en de gedeelde mag niets van SEGA bevatten. `ApkMaker.java` maakt een kopie met het icoon uit de `.ipa` (`iTunesArtwork`, 600x600), ondertekend met een sleutel die op dat apparaat gemaakt is (`OwnKey.java`).
-- **Naast elkaar, niet eroverheen**: Android vervangt een app alleen door een met dezelfde sleutel. Daarom vraagt Android na het kopieren zelf of de gedeelde weg mag; wij tonen daar geen eigen venster bij. Bij annuleren komt de vraag bij de volgende start terug.
-- **Klaarzetten**: voor het installeren maakt de gedeelde app alles wat het kopieerscherm nodig heeft (`Ready.java`, `Sounds.java`, samen zo'n 15 MB). De eigen app opent dus meteen in de stijl van het spel, met laadmuziek. Uit een .7z of .rar kan dat niet: die moet van voor naar achter uitgepakt worden.
+Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app heet. Zonder de bestanden van de speler heeft hij een kaal uiterlijk en een eigen icoon.
+- **Het icoon van iOS**: Android laat een app zijn icoon niet wijzigen, en er mag niets van SEGA in zitten. Daarom vervangt de app zichzelf na het kopieren door dezelfde app met het icoon uit de `.ipa` erin. Die is voor iedereen met dezelfde `.ipa` op de bit gelijk, dus `own_package.py` maakt hem bij het bouwen alvast en ondertekent hem met de uitgavesleutel. Alleen die handtekening gaat mee. `build_apk.py` doet daarna na wat een toestel doet en stopt als er iets anders uitkomt.
+- **Op de bit gelijk**: niets van Android mag aan het icoon rekenen (`IconFile`), en `ApkMaker` schrijft de zip altijd op dezelfde manier. Verander je een van die twee, dan klopt een oude app nog steeds: hij heeft zijn eigen handtekeningen bij zich.
+- **Welke iconen**: `iTunesArtwork` (600x600, staat los naast de app) en het grootste `AppIcon*.png` (152x152, in Apples eigen soort PNG) van elke `.ipa` in `paths.json` (`ipa` en `more_ipas`). Een onbekend icoon: de app houdt het gewone.
+- **Verplicht**: zonder die vervanging kom je niet verder. Gekeken wordt of de app met het icoon echt draait, niet of de schakelaar van Android aan staat. Die schakelaar komt voor het kopieren.
+- **Andere iOS-versies**: 1.1 (1.1.529614) heeft dezelfde 16 bestanden met een andere inhoud, en alles werkt ermee. Het icoon van de app zelf is in 1.1 en 2.0 op de bit gelijk, alleen `iTunesArtwork` verschilt. Tussenliggende versies hebben dus waarschijnlijk een bekend icoon. Lukt het maken van de knoppen niet, dan `Art.lacksTouch`: Windows-knoppen.
+- **Niet gedaan**: een tweede sleutel in de app die door de uitgavesleutel is goedgekeurd. Die kan iedereen eruit halen en er een nep-update mee maken.
 - **Aanleveren**: map, .zip (ook Deflate64), .rar, .7z, .tar(.gz/.xz), .ipa, ook in elkaar. De app zoekt zelf uit wat het is, in welk vak het ook gekozen wordt. Controle: alle bestanden er, lengte volgens de inhoudslijsten, juiste .exe. Bij .7z en .rar vooraf alleen op naam, de rest tijdens het kopieren.
 - **SEGA in de broncode**: Re-Transformed bevat kant-en-klare shaders en tabellen die letterlijk in het .exe staan (845.475 bytes). `take_out.py` haalt die uit `game.macho`; de app zet ze terug uit het .exe van de speler (`Image.java`, met controlegetal). Het moet dus dezelfde Steam-versie zijn.
 - **Wat de app maakt** (`Art.java`, `host/art`): verandert er iets aan, dan `Art.VERSION` ophogen; de app maakt het dan na een update een keer opnieuw. `test/art_test.py` controleert de uitkomst.
-- **Updaten** (`Updater.java`): kijkt naar de laatste release van de repository in `release.json`, vergelijkt versie, sha256, pakketnaam en sleutel, en laat Android installeren. De eigen app controleert of de release van de maker is (`nl.sasrt.maker` = sha256 van het certificaat) en maakt er weer een kopie van met zijn eigen icoon. De repository moet daarvoor openbaar zijn. Is `release-key` kwijt, dan kan niemand meer updaten.
+- **Updaten** (`Updater.java`): kijkt naar de laatste release van de repository in `release.json`, vergelijkt versie, sha256, pakketnaam en maker (`nl.sasrt.maker` = sha256 van het certificaat), zet het icoon van de speler erin als de nieuwe versie daar een handtekening voor heeft, en laat Android installeren. De repository moet daarvoor openbaar zijn. Is `release-key` kwijt, dan kan niemand meer updaten.
 - `GameActivity` draait in een eigen proces (`:game`) en krijgt de instellingen als VAR=waarde.
 
 ### Startscherm
@@ -196,5 +199,6 @@ Hersteld: startte een geluid dat niets te spelen had, en werd datzelfde object b
 ## Getest, en niet
 **In de emulator** (Android 16, x86_64 met ARM64-vertaling, RTX 4060): eerste start met zip + .ipa, map + .ipa en .7z + .ipa in een map, bestanden daarna gelijk aan de pc-versie; verkeerd bestand, .ipa in het pc-vak, archief met verkeerd .exe; update met goed en fout controlegetal en met een verkeerde sleutel; zonder internet; alle filmpjes; menu's, World Tour, Grand Prix, losse race, gedeeld scherm met twee en vier spelers; touch, kantelen en pauzemenu; save inladen, terugzetten en exporteren.
 Na het opruimen van de code (24 december 2026) opnieuw, zelfde emulator: van gedeelde naar eigen app met zip + .ipa, daarna de map erbij; apparaattest; bijwerken van 1.0 naar 1.1; race op 20:9, 16:9 en 4:3; Time Attack; pauzemenu met alle pagina's; kantelen; Windows-stand; intro. Alle tests in `test` slagen.
+Het vervangen (24 december 2026), zelfde emulator: eerste start met zip + .ipa (133 seconden tot de nieuwe app er staat); schakelaar geweigerd, terugknop, app afgesloten en installeren door Android geweigerd: steeds terug op het installatiescherm; bijwerken van 1.0 naar 1.1 met behoud van icoon en bestanden; iOS-versie 1.1 met race, pauzemenu en opties; .ipa als .zip, in een zip en uitgepakt; nagemaakte .ipa's met een onbekend icoon, ontbrekende bestanden en onleesbare knoppen.
 **Op een echte telefoon** (Motorola Edge 70 Pro): alle twintig banen, snelheid, warmte en stroom.
 **Niet**: de opgeruimde versie op een echte telefoon, Android 11 en 12, een echte tablet, een andere videochip dan Mali op een echt apparaat, een .rar van het spel zelf (wel voorbeelden), en een update vanaf GitHub zelf.

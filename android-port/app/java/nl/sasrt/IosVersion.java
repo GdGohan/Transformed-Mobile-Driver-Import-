@@ -1,5 +1,7 @@
 package nl.sasrt;
 
+import android.content.Context;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -12,14 +14,14 @@ import java.util.Map;
 final class IosVersion {
   static final String PACK = "common";
   static final String LIST = PACK + Packs.LIST;
-  private static final String ICON = "icon";
+  /** What its icons are called here, in the order of Art.icons. */
+  private static final String[] ICONS = {"icon for iTunes", "icon of the app"};
 
   private static final int LARGEST_ICON = 1 << 23;
   private static final int LARGEST_FILE = 1 << 26;
   private static final String IS_LIST = "(?i)(.*/)?data/pack/data/common\\.toc";
-  /** The big picture for iTunes, and the pictures of the app itself. */
-  private static final String IS_ITUNES_ICON = "(.*/)?iTunesArtwork(@2x)?";
-  private static final String IS_APP_ICON = "(.*/)?[^/]+\\.app/AppIcon[^/]*\\.png";
+  /** The big picture for iTunes, and the pictures of the app itself. (scripts/own_package.py looks for the same.) */
+  private static final String[] IS_ICON = {"(.*/)?iTunesArtwork(@2x)?", "(.*/)?[^/]+\\.app/AppIcon[^/]*\\.png"};
 
   /** Its files, by names such as common.toc; or null when it isn't among these. */
   static Map<String, SuppliedFile> find(List<SuppliedFile> files) {
@@ -32,9 +34,11 @@ final class IosVersion {
             found.put(PACK + "." + file.path.substring(packPath.length()), file);
           }
         }
-        SuppliedFile icon = findIcon(files);
-        if (icon != null) {
-          found.put(ICON, icon);
+        for (int i = 0; i < ICONS.length; i++) {
+          SuppliedFile icon = findIcon(files, IS_ICON[i]);
+          if (icon != null) {
+            found.put(ICONS[i], icon);
+          }
         }
         return found;
       }
@@ -42,27 +46,15 @@ final class IosVersion {
     return null;
   }
 
-  /** The one for iTunes, else the largest of the app itself. */
-  private static SuppliedFile findIcon(List<SuppliedFile> files) {
+  /** The largest one that has such a name, or null. */
+  private static SuppliedFile findIcon(List<SuppliedFile> files, String pattern) {
     SuppliedFile best = null;
     for (SuppliedFile file : files) {
-      boolean isIcon =
-          file.size < LARGEST_ICON && (file.path.matches(IS_ITUNES_ICON) || file.path.matches(IS_APP_ICON));
-      if (isIcon && (best == null || iconRank(file) > iconRank(best))) {
+      if (file.size < LARGEST_ICON && file.path.matches(pattern) && (best == null || file.size > best.size)) {
         best = file;
       }
     }
     return best;
-  }
-
-  private static long iconRank(SuppliedFile icon) {
-    return icon.size + (icon.path.contains("iTunesArtwork") ? 1L << 32 : 0);
-  }
-
-  /** The icon as Android wants it, or null. */
-  static byte[] icon(Map<String, SuppliedFile> files) throws IOException {
-    SuppliedFile icon = files.get(ICON);
-    return icon == null ? null : AppIcon.whole(icon.readAll(LARGEST_ICON));
   }
 
   private static String nameInPack(String name) {
@@ -71,22 +63,19 @@ final class IosVersion {
 
   /** What is wrong with the files that were found, for the player to read; or null. */
   static String problem(Map<String, SuppliedFile> files) throws IOException {
-    String lacking = lacking(files);
+    String lacking = Packs.lacking(files, PACK);
     return lacking == null ? null : Words.say("This iOS version is not complete: %s is missing or cut off.", lacking);
   }
 
-  private static String lacking(Map<String, SuppliedFile> files) throws IOException {
-    String part = Packs.lacking(files, PACK);
-    if (part != null) {
-      return part;
-    }
-    byte[] list = Packs.readList(files, PACK);
-    for (String name : Art.IOS) {
-      if (Art.find(list, nameInPack(name)) == null) {
-        return name;
+  /** Whether there is an icon that the app knows (Own); taken for so when it takes long to look. */
+  static boolean isIconKnown(Context context, Map<String, SuppliedFile> files) throws IOException {
+    for (String name : ICONS) {
+      SuppliedFile icon = files.get(name);
+      if (icon != null && (icon.isInOrder() || Own.knows(context, icon.readAll(LARGEST_ICON)))) {
+        return true;
       }
     }
-    return null;
+    return false;
   }
 
   /** Where one of the files to keep is in the pack. */
@@ -105,8 +94,24 @@ final class IosVersion {
     }
   }
 
-  /** Keeps the few files that the app uses; together some 20 MB. */
+  /**
+   * Keeps the few files that the app uses, together some 20 MB, and the icons (Own). An older version may not have all
+   * of them: see Art.lacksTouch.
+   */
   static void keep(Map<String, SuppliedFile> files, Art art) throws IOException {
+    art.iosTaken().delete();
+    for (String name : Art.IOS) {
+      art.ios(name).delete();
+    }
+    for (int i = 0; i < ICONS.length; i++) {
+      File kept = art.icons()[i];
+      SuppliedFile icon = files.get(ICONS[i]);
+      if (icon == null) {
+        kept.delete();
+      } else {
+        SafeFiles.write(kept, icon.readAll(LARGEST_ICON));
+      }
+    }
     InputStream in = null;
     int openPart = -1;
     long at = 0;
@@ -133,6 +138,7 @@ final class IosVersion {
         in.close();
       }
     }
+    SafeFiles.write(art.iosTaken(), new byte[0]);
   }
 
   /** In the order in which they lie: a packed file can only be read from front to back. */
@@ -141,10 +147,9 @@ final class IosVersion {
     List<Place> places = new ArrayList<>();
     for (String name : Art.IOS) {
       long[] found = Art.find(list, nameInPack(name));
-      if (found == null || found[2] > LARGEST_FILE) {
-        throw new IOException(name);
+      if (found != null && found[2] <= LARGEST_FILE) {
+        places.add(new Place(name, found));
       }
-      places.add(new Place(name, found));
     }
     places.sort(Comparator.<Place>comparingInt(place -> place.part).thenComparingLong(place -> place.start));
     return places;

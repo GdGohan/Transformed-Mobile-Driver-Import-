@@ -261,10 +261,11 @@ final class SettingsPage extends MenuPage {
     if (number == CONTROLS) {
       boolean isWindows = options.hasWindowsControls();
       row.name = say("Touch controls");
-      row.help = say(
+      boolean isOnlyWindows = menu.files.art.lacksTouch();
+      row.help = isOnlyWindows ? say(FilesPage.NO_TOUCH) : say(
           "The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.");
       row.label = options.controlsLabel();
-      row.canGoLower = isWindows;
+      row.canGoLower = isWindows && !isOnlyWindows;
       row.canGoHigher = !isWindows;
       row.step = this::stepControls;
       return;
@@ -282,7 +283,7 @@ final class SettingsPage extends MenuPage {
 
   private boolean stepControls(int way) {
     boolean toWindows = way > 0;
-    if (toWindows == options.hasWindowsControls()) {
+    if (toWindows == options.hasWindowsControls() || menu.files.art.lacksTouch()) {
       return false;
     }
     options.setWindowsControls(toWindows);

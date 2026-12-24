@@ -29,10 +29,12 @@ To play you need your own copy of both versions:
 
 You need a 64-bit device with Android 11 or newer, Vulkan 1.3, and about 8 GB free besides your two copies.
 
-1. Put both copies on the device, for instance in Downloads: the PC version as a folder, `.zip`, `.7z`, `.rar` or `.tar`, and the iOS version as its `.ipa`.
-2. Install and open the app, choose both, and press **Start copying**. The app checks whether they are complete.
-3. The app makes your own version on the device: with the game's own icon and look, out of your own files. Android asks whether it may be installed.
-4. That one copies the 6 to 8 GB that the game needs. The first app is not needed any more after that, and Android asks whether it may be removed.
+1. Put both copies on the device, for instance in Downloads: the PC version as a folder, `.zip`, `.7z`, `.rar` or `.tar`, and the iOS version as its `.ipa` (also fine in a `.zip`, or unpacked). iOS versions 1.1 and 2.0 were tried.
+2. Install and open the app, choose both, and press **Start copying**. The app checks whether they are complete. Android first asks you to let the app install something: that is for step 4.
+3. The app copies the 6 to 8 GB that the game needs, and gets the game's own look out of your files.
+4. Then the app replaces itself by the same one with the icon of your iOS version, and closes. Open it again and play.
+
+Another iOS version should work too. If the app does not know its icon, step 4 is left out and the plain icon stays. If its touch buttons are different, you get those of the Windows version.
 
 What you chose is never changed, and may go afterwards.
 

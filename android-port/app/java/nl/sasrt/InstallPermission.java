@@ -14,7 +14,7 @@ final class InstallPermission {
     this.launcher = launcher;
   }
 
-  private boolean isGiven() {
+  boolean isGiven() {
     return launcher.getPackageManager().canRequestPackageInstalls();
   }
 
@@ -29,7 +29,7 @@ final class InstallPermission {
         new String[] {Words.say("GO ON"), Words.say("LATER")}, () -> openSettings(action));
   }
 
-  /** The same, but straight to Android's switch; what to do there is said over it. */
+  /** Goes straight to Android's switch; what to do there is said over it. */
   void askAndDo(Runnable action) {
     if (isGiven()) {
       action.run();

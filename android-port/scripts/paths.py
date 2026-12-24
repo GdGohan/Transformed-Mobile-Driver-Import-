@@ -36,14 +36,16 @@ def saved():
     return json.loads(SAVED.read_text(encoding='utf-8')) if SAVED.exists() else {}
 
 
-def remember(ipa_path=None, pc_path=None):
+def remember(ipa_path=None, pc_path=None, more_ipas=None):
     """Keeps the given places for the next time."""
     places = saved()
     if ipa_path:
         places['ipa'] = str(pathlib.Path(ipa_path).resolve())
     if pc_path:
         places['pc'] = str(pathlib.Path(pc_path).resolve())
-    if ipa_path or pc_path:
+    if more_ipas:
+        places['more_ipas'] = [str(pathlib.Path(path).resolve()) for path in more_ipas]
+    if ipa_path or pc_path or more_ipas:
         SAVED.write_text(json.dumps(places, indent=1, ensure_ascii=False), encoding='utf-8')
 
 
@@ -63,6 +65,11 @@ def ipa():
     if missing:
         stop(f'this .ipa is not Sonic & All-Stars Racing Transformed, or not a whole one ({missing[0]} is missing): {path}')
     return path
+
+
+def all_ipas():
+    """That one, and the other iOS versions whose icon the app has to know (own_package.py)."""
+    return [ipa(), *(path for path in map(pathlib.Path, saved().get('more_ipas', [])) if path.is_file())]
 
 
 def pc():

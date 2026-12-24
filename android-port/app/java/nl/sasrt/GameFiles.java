@@ -2,12 +2,10 @@ package nl.sasrt;
 
 import android.content.Context;
 import android.net.Uri;
-import android.util.Log;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,13 +38,7 @@ final class GameFiles {
   /** What was chosen and still has to be taken, by the name it gets here; null when there is none. */
   Map<String, SuppliedFile> pc;
   Map<String, SuppliedFile> ios;
-
-  /**
-   * What the player chose that was good, and whether each is a folder: the copy that the phone makes goes on with it.
-   */
-  final Map<Uri, Boolean> chosen = new LinkedHashMap<>();
-
-  private boolean isFirstScreenMade;
+  private boolean isIconKnown;
 
   GameFiles(Context context) {
     this.context = context;
@@ -68,7 +60,7 @@ final class GameFiles {
 
   /** Whether the game can start. */
   boolean isReady() {
-    return missing() == null && art.hasMenu() && art.hasTouch();
+    return missing() == null && art.hasMenu() && (art.hasTouch() || art.lacksTouch());
   }
 
   /** Whether all of the player's files are here, though an update wants to make something of them again. */
@@ -95,6 +87,11 @@ final class GameFiles {
     return ios != null;
   }
 
+  /** Whether the app will be replaced after the copying, by the one with the icon of what was chosen (IconTaker). */
+  boolean willTakeIcon() {
+    return ios != null && isIconKnown && !Own.isRunning(context);
+  }
+
   /** Whether there is something to copy, and nothing is lacking after that. */
   boolean canCopy() {
     return (pc != null || ios != null) && (pc != null || missing() == null) && (ios != null || art.hasIos());
@@ -119,7 +116,7 @@ final class GameFiles {
       if (pcFound == null && iosFound == null) {
         return Words.say("This is not the PC version or the iOS version of Sonic & All-Stars Racing Transformed.");
       }
-      return choose(uri, isFolder, pcFound, iosFound);
+      return choose(pcFound, iosFound);
     } catch (IOException | RuntimeException e) {
       return Words.say("That did not work: %s", e.getMessage());
     }
@@ -137,8 +134,7 @@ final class GameFiles {
   }
 
   /** Takes over what is good of the two; says what is wrong with the other, or null. */
-  private String choose(Uri uri, boolean isFolder, Map<String, SuppliedFile> pcFound,
-      Map<String, SuppliedFile> iosFound) throws IOException {
+  private String choose(Map<String, SuppliedFile> pcFound, Map<String, SuppliedFile> iosFound) throws IOException {
     String pcProblem = pcFound == null ? null : PcVersion.problem(context, pcFound);
     boolean isPcGood = pcFound != null && pcProblem == null;
     if (isPcGood) {
@@ -148,22 +144,9 @@ final class GameFiles {
     boolean isIosGood = iosFound != null && iosProblem == null;
     if (isIosGood) {
       ios = iosFound;
-    }
-    if (isPcGood || isIosGood) {
-      chosen.put(uri, isFolder);
-      isFirstScreenMade = false;
+      isIconKnown = IosVersion.isIconKnown(context, ios);
     }
     return pcProblem != null ? pcProblem : iosProblem;
-  }
-
-  /** The iOS version's icon, or null. */
-  byte[] icon() {
-    try {
-      return ios == null ? null : IosVersion.icon(ios);
-    } catch (IOException | RuntimeException e) {
-      Log.w("sasrt", "no icon", e);
-      return null;
-    }
   }
 
   /** Forgets what was chosen. */
@@ -177,13 +160,6 @@ final class GameFiles {
   }
 
   // ---- taking it
-
-  /** In the shared app: makes the first screen of the copy with the player's icon out of what was chosen. */
-  void makeFirstScreen(Progress progress) {
-    if (!isFirstScreenMade) {
-      isFirstScreenMade = FirstScreen.make(context, pc, progress);
-    }
-  }
 
   /**
    * Copies what was chosen, and makes all that the app makes of it; says what went wrong, or null. Also for after an

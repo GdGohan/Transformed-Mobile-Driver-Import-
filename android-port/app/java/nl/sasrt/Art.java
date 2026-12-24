@@ -1,6 +1,7 @@
 package nl.sasrt;
 
 import android.content.Context;
+import android.util.Log;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,7 +29,11 @@ final class Art {
 
   private static final String MENU_MADE = "menu_made";
   private static final String TOUCH_MADE = "touch_made";
-  private static final String MENU_GIVEN = "menu_given";
+  /** Another iOS version, whose files are not as this app expects them. */
+  private static final String TOUCH_LACKS = "touch_lacks";
+  private static final String[] TOUCH_FILES = {"touch_ios.tex", "hud_ios.bin", "intro_ios.bin", "pause_ios.bin"};
+  /** With less than this left on the device, that may be why making something fails. */
+  private static final long ENOUGH_SPACE = 100L << 20;
 
   static {
     System.loadLibrary("sasrt");
@@ -69,6 +74,11 @@ final class Art {
     return new File(folder, "ios/" + name.substring(name.indexOf('/') + 1) + ".sip");
   }
 
+  /** Where the icons of the iOS version are kept, the best one first: the picture for iTunes, and the app's own. */
+  File[] icons() {
+    return new File[] {new File(folder, "ios/icon_itunes"), new File(folder, "ios/icon_app")};
+  }
+
   boolean hasMenu() {
     return mark(MENU_MADE, VERSION).isFile();
   }
@@ -77,13 +87,19 @@ final class Art {
     return mark(TOUCH_MADE, VERSION).isFile();
   }
 
+  /** Whether the buttons and the race screen can't be made of the player's iOS version: then it is as on Windows. */
+  boolean lacksTouch() {
+    return mark(TOUCH_LACKS, VERSION).isFile();
+  }
+
+  /** Whether the iOS version was taken; an older one may not have all of the files. */
   boolean hasIos() {
-    for (String name : IOS) {
-      if (!ios(name).isFile()) {
-        return false;
-      }
-    }
-    return true;
+    return iosTaken().isFile();
+  }
+
+  /** Is there once all that is kept of the iOS version is. */
+  File iosTaken() {
+    return new File(folder, "ios/taken");
   }
 
   /** Makes the start screen's pictures and letters; needs only the PC version's Frontend pack. */
@@ -94,30 +110,34 @@ final class Art {
     setMark(MENU_MADE);
   }
 
-  /** Makes the touch buttons, the race screen and the pause menu; needs also what is kept of the iOS version. */
-  void makeTouch(File data) throws IOException {
-    failIf(touch(data.getPath(), new File(folder, "ios").getPath(), folder.getPath()));
-    SafeFiles.settle(new File(folder, "touch_ios.tex"), new File(folder, "hud_ios.bin"),
-        new File(folder, "intro_ios.bin"), new File(folder, "pause_ios.bin"));
-    setMark(TOUCH_MADE);
-  }
-
   /**
-   * The menu's pictures came from the shared app, out of the same files (Ready): they need not be made again once those
-   * are copied.
+   * Makes the touch buttons, the race screen and the pause menu; needs also what is kept of the iOS version. When that
+   * is one that can't be used for it, the game does without (lacksTouch).
    */
-  void menuWasGiven() throws IOException {
-    Files.write(new File(folder, MENU_GIVEN).toPath(), new byte[0]);
-    setMark(MENU_MADE);
-  }
-
-  /** Whether they came that way; it is told only once. */
-  boolean takeMenuWasGiven() {
-    return new File(folder, MENU_GIVEN).delete();
+  void makeTouch(File data) throws IOException {
+    File[] made = new File[TOUCH_FILES.length];
+    for (int i = 0; i < made.length; i++) {
+      made[i] = new File(folder, TOUCH_FILES[i]);
+    }
+    String problem = touch(data.getPath(), new File(folder, "ios").getPath(), folder.getPath());
+    if (problem == null) {
+      SafeFiles.settle(made);
+      setMark(TOUCH_MADE);
+      return;
+    }
+    if (folder.getUsableSpace() < ENOUGH_SPACE) {
+      throw new IOException(problem);
+    }
+    Log.w("sasrt", "touch buttons: " + problem);
+    for (File file : made) {
+      file.delete();
+    }
+    setMark(TOUCH_LACKS);
   }
 
   void forgetTouch() {
     mark(TOUCH_MADE, VERSION).delete();
+    mark(TOUCH_LACKS, VERSION).delete();
   }
 
   private static void failIf(String problem) throws IOException {

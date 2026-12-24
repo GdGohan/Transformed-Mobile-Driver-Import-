@@ -1,23 +1,26 @@
 package nl.sasrt;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.spec.ECGenParameterSpec;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.zip.CRC32;
+import java.util.zip.Inflater;
+import java.util.zip.InflaterInputStream;
 
 /**
- * Makes an app package out of another one: with some of its files replaced, and signed with a key of this phone.
+ * Makes an app package out of another one: with some of its files replaced, and another signature (OwnPackage).
  *
  * <p>A package is a zip: the files, each with a head before it, then the list of them, then the end, which says where
- * the list is. The signature (ApkSignature) stands between the files and the list.
+ * the list is. The signature stands between the files and the list.
  */
 final class ApkMaker {
   private static final int FILE_HEAD = 0x04034b50;
@@ -45,42 +48,6 @@ final class ApkMaker {
 
   /** The signature of the package as it was. */
   private static final String OLD_SIGNATURE = "META-INF/([^/]+\\.(SF|RSA|DSA|EC)|MANIFEST\\.MF)";
-
-  /** A key with its certificate. */
-  static final class Key {
-    final byte[] secret;
-    final byte[] certificate;
-
-    Key(byte[] secret, byte[] certificate) {
-      this.secret = secret;
-      this.certificate = certificate;
-    }
-
-    /** Both together, to keep in a file: the secret's length, the secret, the certificate. */
-    byte[] whole() {
-      return ByteBuffer.allocate(4 + secret.length + certificate.length)
-          .putInt(secret.length)
-          .put(secret)
-          .put(certificate)
-          .array();
-    }
-
-    static Key of(byte[] whole) {
-      int secretSize = ByteBuffer.wrap(whole).getInt();
-      if (secretSize <= 0 || secretSize >= whole.length - 4) {
-        throw new IllegalArgumentException("key");
-      }
-      return new Key(
-          Arrays.copyOfRange(whole, 4, 4 + secretSize), Arrays.copyOfRange(whole, 4 + secretSize, whole.length));
-    }
-
-    static Key fresh() throws GeneralSecurityException {
-      KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
-      generator.initialize(new ECGenParameterSpec("secp256r1"));
-      KeyPair pair = generator.generateKeyPair();
-      return new Key(pair.getPrivate().getEncoded(), Certificate.of(pair));
-    }
-  }
 
   /** What a zip says of one of its files, and where that file's data is. */
   private static final class PackedFile {
@@ -133,24 +100,58 @@ final class ApkMaker {
     }
   }
 
-  /** The package with other files in it, by their names; one that is not there is an error. */
-  static byte[] make(byte[] apk, Map<String, byte[]> replacements, Key key)
-      throws IOException, GeneralSecurityException {
+  /** The files in a package, without its old signature. */
+  private static List<PackedFile> list(byte[] apk) throws IOException {
     ByteBuffer in = Bytes.littleEndian(apk);
     int end = findEnd(in);
-    int count = in.getShort(end + 10) & 0xffff;
+    int count = unsignedShort(in, end + 10);
     int listed = in.getInt(end + LIST_PLACE_IN_END);
-    ByteArrayOutputStream files = new ByteArrayOutputStream(apk.length + (1 << 18));
-    ByteArrayOutputStream list = new ByteArrayOutputStream();
-    int written = 0;
-    int replaced = 0;
+    List<PackedFile> files = new ArrayList<>();
     for (int i = 0; i < count; i++) {
       if (in.getInt(listed) != LIST_ENTRY) {
         throw new IOException("zip");
       }
       PackedFile file = readListed(in, listed);
       listed += LIST_ENTRY_SIZE + file.name.length + unsignedShort(in, listed + 30) + unsignedShort(in, listed + 32);
-      if (file.name().matches(OLD_SIGNATURE)) {
+      if (!file.name().matches(OLD_SIGNATURE)) {
+        files.add(file);
+      }
+    }
+    return files;
+  }
+
+  static List<String> names(byte[] apk) throws IOException {
+    List<String> names = new ArrayList<>();
+    for (PackedFile file : list(apk)) {
+      names.add(file.name());
+    }
+    return names;
+  }
+
+  /** What is in one of its files, or null when there is none of that name. */
+  static byte[] read(byte[] apk, String name) throws IOException {
+    for (PackedFile file : list(apk)) {
+      if (file.name().equals(name)) {
+        InputStream data = new ByteArrayInputStream(file.source, file.start, file.packedSize);
+        return Bytes.readAll(file.method == NOT_PACKED ? data : new InflaterInputStream(data, new Inflater(true)));
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The package with other files in it, by their names (one that is not there is an error), without the files that are
+   * to be left out, and with this signature: all that stands between the files and the list. It is always the same to
+   * the last bit.
+   */
+  static byte[] make(byte[] apk, Map<String, byte[]> replacements, Predicate<String> isLeftOut, byte[] signature)
+      throws IOException {
+    ByteArrayOutputStream whole = new ByteArrayOutputStream(apk.length + (1 << 20));
+    ByteArrayOutputStream list = new ByteArrayOutputStream();
+    int written = 0;
+    int replaced = 0;
+    for (PackedFile file : list(apk)) {
+      if (isLeftOut.test(file.name())) {
         continue;
       }
       byte[] replacement = replacements.get(file.name());
@@ -158,25 +159,18 @@ final class ApkMaker {
         file.replaceBy(replacement);
         replaced++;
       }
-      int place = files.size();
-      writeFile(file, files);
+      int place = whole.size();
+      writeFile(file, whole);
       writeListed(file, place, list);
       written++;
     }
     if (replaced != replacements.size()) {
       throw new IOException("files");
     }
-    return sign(files.toByteArray(), list.toByteArray(), written, key);
-  }
-
-  private static byte[] sign(byte[] files, byte[] list, int count, Key key) throws GeneralSecurityException {
-    byte[] end = listEnd(count, list.length, files.length);
-    byte[] signature = ApkSignature.blockFor(key, files, list, end);
-    Bytes.littleEndian(end).putInt(LIST_PLACE_IN_END, files.length + signature.length);
-    ByteArrayOutputStream whole = new ByteArrayOutputStream();
-    for (byte[] part : new byte[][] {files, signature, list, end}) {
-      whole.write(part, 0, part.length);
-    }
+    whole.write(signature, 0, signature.length);
+    byte[] end = listEnd(written, list.size(), whole.size());
+    list.writeTo(whole);
+    whole.write(end, 0, end.length);
     return whole.toByteArray();
   }
 

@@ -7,6 +7,9 @@ import android.graphics.Color;
 final class FilesPage extends MenuPage {
   private static final float TOP = 122;
   private static final float BOTTOM = 490;
+  /** What there is to say about another iOS version when its buttons don't fit. */
+  static final String NO_TOUCH =
+      "This iOS version does not have the buttons that the app knows, so you get the Windows ones. Choose iOS version 2.0 for the iOS buttons.";
 
   private final GameFiles files;
 
@@ -40,8 +43,7 @@ final class FilesPage extends MenuPage {
       button(canvas, middle - 230, top, middle + 230, bottom, say("START COPYING"), true,
           say("Copies what the game needs and gets everything ready"), menu.host::copyFiles);
     }
-    // not in the shared app, whose progress does not go over to the player's own
-    if (!isLooking && Own.isRunning(menu.getContext())) {
+    if (!isLooking) {
       drawSaveButtons(canvas);
     }
   }
@@ -59,6 +61,9 @@ final class FilesPage extends MenuPage {
     }
     if (!hasBoth) {
       return say("Choose both. What you chose stays as it is.");
+    }
+    if (files.art.lacksTouch()) {
+      return say(NO_TOUCH);
     }
     if (files.hasSpeech(options.gameLanguage.language())) {
       return say("The game is ready. There is nothing to do.");

@@ -92,11 +92,12 @@ def build():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--ipa')
+    parser.add_argument('--more-ipa', action='append', help='another iOS version, for its icon; may be given more than once')
     parser.add_argument('--pc')
     parser.add_argument('what', nargs='?', choices=['check', 'install'])
     arguments = parser.parse_args()
 
-    paths.remember(arguments.ipa, arguments.pc)
+    paths.remember(arguments.ipa, arguments.pc, arguments.more_ipa)
     print(f'iOS version: {paths.ipa()}\nPC version:  {paths.pc()}', flush=True)
     check_programs()
     if arguments.what == 'check':

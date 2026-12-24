@@ -108,7 +108,8 @@ final class FileIntake {
     }
     launcher.makeMenu();
     launcher.menu().rest();
-    launcher.menu().show(MenuView.Page.HOME);
+    boolean isAllThere = !launcher.files().art.lacksTouch(); // (else that page says what is not)
+    launcher.menu().show(isAllThere ? MenuView.Page.HOME : MenuView.Page.FILES);
     launcher.afterFilesAreReady();
   }
 }

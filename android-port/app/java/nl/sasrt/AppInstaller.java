@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.pm.PackageInstaller;
 import android.os.Build;
+import android.util.Log;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -15,7 +16,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.function.Consumer;
 
-/** Gives a package to Android, which asks the player before it installs it. */
+/**
+ * Has Android replace this app by another package of it. Where Android can do that without asking the player (12 and
+ * later) it does so at once. It closes the app.
+ */
 final class AppInstaller {
   /** What the end of it is, besides a text that says what went wrong. */
   static final String IS_ASKING = null;
@@ -24,14 +28,17 @@ final class AppInstaller {
   private static final String STATUS = "nl.sasrt.UPDATE_STATUS";
 
   /** End gets IS_ASKING when Android asks the player, and then or at once IS_THERE or what went wrong. */
-  static void install(Context context, File apk, String packageName, Consumer<String> end) throws IOException {
+  static void install(Context context, File apk, Consumer<String> end) throws IOException {
     PackageInstaller installer = context.getPackageManager().getPackageInstaller();
     PackageInstaller.SessionParams wanted =
         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-    wanted.setAppPackageName(packageName);
+    wanted.setAppPackageName(context.getPackageName());
     wanted.setSize(apk.length());
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      wanted.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+    }
     int id = installer.createSession(wanted);
-    listen(context, packageName, end);
+    listen(context, end);
     try (PackageInstaller.Session session = installer.openSession(id)) {
       write(apk, session);
       session.commit(answerTo(context, id));
@@ -63,7 +70,7 @@ final class AppInstaller {
         .getIntentSender();
   }
 
-  private static void listen(Context context, String packageName, Consumer<String> end) {
+  private static void listen(Context context, Consumer<String> end) {
     BroadcastReceiver receiver = new BroadcastReceiver() {
       @Override
       public void onReceive(Context ignored, Intent told) {
@@ -80,8 +87,8 @@ final class AppInstaller {
         if (status == PackageInstaller.STATUS_SUCCESS) {
           end.accept(IS_THERE);
         } else {
-          boolean isUpdate = packageName.equals(context.getPackageName());
-          end.accept(Words.say(isUpdate ? "The update was not installed." : "The app was not installed."));
+          Log.w("sasrt", "not installed: " + told.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+          end.accept(Words.say("The update was not installed."));
         }
       }
     };

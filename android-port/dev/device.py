@@ -9,9 +9,8 @@ from common import ADB, BUILD, run  # noqa: E402  (in scripts/)
 
 SERIAL = os.environ.get('ANDROID_SERIAL', 'emulator-5554')
 GAME_FOLDER = '/data/local/tmp/game'  # Data (the PC version's), bin, save and shaders, for runs without the app
-OWN_APP = 'nl.sasrt.mijn'  # the app made on the device
-SHARED_APP = 'nl.sasrt.app'  # the one that is passed on
-OWN_OPTIONS = f'/sdcard/Android/data/{OWN_APP}/files/options.txt'  # read at every start of the game
+APP = 'nl.sasrt.app'
+OPTIONS = f'/sdcard/Android/data/{APP}/files/options.txt'  # read at every start of the game
 
 
 def adb(*arguments):

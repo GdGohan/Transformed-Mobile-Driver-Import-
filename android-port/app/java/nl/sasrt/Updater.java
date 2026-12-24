@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.function.Consumer;
 import org.json.JSONException;
@@ -117,7 +118,7 @@ final class Updater {
    */
   static void fetch(Context context, Release release, Progress progress, Consumer<String> end) {
     File fetched = new File(context.getCacheDir(), "update.apk");
-    File own = new File(context.getCacheDir(), "mine.apk");
+    File own = ownApp(context);
     try {
       fetched.delete();
       if (context.getCacheDir().getUsableSpace() < release.size * 3) {
@@ -126,12 +127,7 @@ final class Updater {
       if (!download(release, fetched, progress) || !isOurs(context, fetched)) {
         throw new IOException(Words.say("this is not a good update"));
       }
-      File toInstall = fetched;
-      if (Own.isRunning(context)) {
-        Own.make(context, fetched, null, own);
-        toInstall = own;
-      }
-      AppInstaller.install(context, toInstall, context.getPackageName(), end);
+      AppInstaller.install(context, Own.make(context, fetched, own) ? own : fetched, end);
     } catch (Exception e) {
       end.accept(Words.say("The update could not be fetched: %s", e.getMessage()));
     } finally {
@@ -161,14 +157,13 @@ final class Updater {
   }
 
   /**
-   * The shared app, newer, and signed by its maker. (Android looks at that itself too, but not when the phone makes
-   * its own copy of it.)
+   * The same app, newer, and signed by its maker. (Android looks at that itself too, but then it is already asking.)
    */
   private static boolean isOurs(Context context, File apk) throws Exception {
     PackageManager packages = context.getPackageManager();
     PackageInfo fetched = packages.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
     PackageInfo installed = packages.getPackageInfo(context.getPackageName(), 0);
-    if (fetched == null || !fetched.packageName.equals(Own.SHARED)
+    if (fetched == null || !fetched.packageName.equals(context.getPackageName())
         || fetched.getLongVersionCode() <= installed.getLongVersionCode() || fetched.signingInfo == null) {
       return false;
     }
@@ -180,16 +175,19 @@ final class Updater {
     return Bytes.hex(sum).equals(manifestData(context).getString(MAKER));
   }
 
-  /**
-   * Makes the app with the player's own icon and gives it to Android. The end: null when Android is asking, "" when it
-   * is there, else what went wrong.
-   */
-  static void makeOwn(Context context, byte[] icon, Consumer<String> end) {
-    File own = new File(context.getCacheDir(), "mine.apk");
+  private static File ownApp(Context context) {
+    return new File(context.getCacheDir(), "own.apk");
+  }
+
+  /** Replaces this app by the same one with the icon of the player's iOS version. The end: see AppInstaller. */
+  static void installOwn(Context context, Consumer<String> end) {
+    File own = ownApp(context);
     try {
-      Own.make(context, new File(context.getApplicationInfo().sourceDir), icon, own);
-      AppInstaller.install(context, own, Own.MINE, end);
-    } catch (Exception e) {
+      if (!Own.make(context, new File(context.getApplicationInfo().sourceDir), own)) {
+        throw new IOException("icon");
+      }
+      AppInstaller.install(context, own, end);
+    } catch (IOException | GeneralSecurityException | RuntimeException e) {
       Log.w("sasrt", "own app", e);
       end.accept(Words.say("That did not work: %s", e.getMessage()));
     } finally {

@@ -6,8 +6,10 @@ final class MenuStatus {
   String copying;
   /** How far all of it is, from 0 to 1. */
   float copied;
-  /** It is not the game's files, but the app with the player's own icon that is being made. */
-  boolean isMakingOwnApp;
+  /** All is copied, and the app is replaced by the one with the icon of the player's iOS version (IconTaker). */
+  boolean isTakingIcon;
+  /** What the button for that does; null as long as it goes by itself. */
+  Runnable install;
   /** Or an update that is being fetched. */
   boolean isFetchingUpdate;
   /** What to say while the app looks at what the player chose, else null. */

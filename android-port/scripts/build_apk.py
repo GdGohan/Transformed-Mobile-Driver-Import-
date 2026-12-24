@@ -4,14 +4,13 @@ Nothing out of either version of the game goes in: the app takes what it needs f
 device (host/art). check_apk.py looks whether that is so.
 
 The version and the page where new versions are come from release.json. It is signed with the key in ../release-key when
-that is there, else with one made here.
+that is there, else with one made here. Also signs what the app becomes on a player's device (own_package.py).
 
 usage: python scripts/build_apk.py [install]     (install: on the connected device; a real one before the emulator)
 """
 import hashlib
 import json
 import os
-import re
 import shutil
 import struct
 import sys
@@ -19,6 +18,7 @@ import typing
 import zipfile
 import zlib
 
+import own_package
 import take_out
 from common import ADB, BUILD, PORT, RE_TRANSFORMED, SDK, TOOLCHAIN, run
 
@@ -27,7 +27,6 @@ OUT = BUILD / 'apk'
 WORK = OUT / 'work'
 APK = OUT / 'sasrt.apk'
 RELEASE_KEY = PORT.parent / 'release-key'
-OWN_PACKAGE = 'nl.sasrt.mijn'  # the app made on the player's device; the shared one's name is in the manifest
 
 
 class SigningKey(typing.NamedTuple):
@@ -129,11 +128,9 @@ def link_resources(name, manifest, resources, version, *options):
 
 
 def own_manifest(manifest):
-    """The manifest of the app as the device makes it for the player (Own.java): with the player's own icon, and without the
-    piece that hands over the files from the shared app."""
-    own = re.sub(r'\s*<!-- shared -->.*?<!-- /shared -->', '', manifest, flags=re.S)
-    own = own.replace('android:icon="@mipmap/icon"', 'android:icon="@mipmap/own"')
-    assert 'mipmap/own' in own and '<provider' in manifest and '<provider' not in own
+    """The manifest of the app as it becomes on the device, with the player's own icon (OwnPackage.java)."""
+    own = manifest.replace('android:icon="@mipmap/icon"', 'android:icon="@mipmap/own"')
+    assert own != manifest
     return own
 
 
@@ -182,10 +179,29 @@ def add_contents(apk, own_manifest_data):
             packed(path, f'assets/{path.name}')
 
 
-def align_and_sign(unsigned, key):
-    APK.unlink(missing_ok=True)
-    must(newest('build-tools') / 'zipalign.exe', '-P', '16', '4', unsigned, APK)
-    must(newest('build-tools') / 'apksigner.bat', 'sign', '--ks', key.store, '--ks-pass', key.password, '--ks-key-alias', key.alias, APK)
+def align(unaligned, target):
+    target.unlink(missing_ok=True)
+    must(newest('build-tools') / 'zipalign.exe', '-P', '16', '4', unaligned, target)
+
+
+def sign(package, key, *options):
+    must(newest('build-tools') / 'apksigner.bat', 'sign', '--ks', key.store, '--ks-pass', key.password, '--ks-key-alias', key.alias,
+         *options, package)
+
+
+def finish(shared, key):
+    """Adds the signatures for the app with the player's icon to the shared one, and signs that itself."""
+    aligned = WORK / 'aligned.apk'
+    align(shared, aligned)
+    # as they are: the device makes them in the same way, and a signature between the files (v1) can't be there yet
+    maker = own_package.Maker(own_package.Tools(WORK, must, lambda package, signed: sign(
+        package, key, '--v1-signing-enabled', 'false', '--alignment-preserved', 'true', '--out', signed)))
+    with zipfile.ZipFile(shared, 'a') as archive:
+        for name, signature in maker.signatures(aligned).items():
+            archive.writestr(name, signature, zipfile.ZIP_DEFLATED)
+    align(shared, APK)
+    sign(APK, key)
+    maker.check(APK)
 
 
 def install():
@@ -207,13 +223,13 @@ def main():
         print('A TEST: looks for updates at', page)
     resources = compile_resources(page, certificate_sum(key))
     shared = link_resources('base', manifest, resources, version)
-    own = link_resources('own', own_manifest(manifest), resources, version, '--rename-manifest-package', OWN_PACKAGE)
+    own = link_resources('own', own_manifest(manifest), resources, version)
     with zipfile.ZipFile(shared) as shared_apk, zipfile.ZipFile(own) as own_apk:
         assert shared_apk.read('resources.arsc') == own_apk.read('resources.arsc')  # one set of resources serves both
         own_manifest_data = own_apk.read('AndroidManifest.xml')
 
     add_contents(shared, own_manifest_data)
-    align_and_sign(shared, key)
+    finish(shared, key)
     print(APK, 'version', version.name, f'{APK.stat().st_size / 1e6:.1f} MB')
     if 'install' in sys.argv:
         install()

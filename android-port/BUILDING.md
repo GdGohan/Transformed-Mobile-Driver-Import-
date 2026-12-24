@@ -36,6 +36,8 @@ A header of the game that changed needs every file that uses it to be compiled a
 ## Signing
 
 Android only updates an app that was signed with the same key. `scripts\build_apk.py` uses the one in `..\release-key` (`sasrt.jks`, its password in `password.txt`, alias `sasrt`). Without that folder it makes a key for testing only.
+It also makes and signs the app with the icon of each iOS version that you have, and puts only those signatures in the app (`scripts\own_package.py`; why is in `app\README.md`). Add other iOS versions once with `python build.py --more-ipa "C:\path\to\other.ipa"`.
+
 Keep a copy of that folder in a second place, and never share it: with it anyone can make an update that your users' devices accept.
 
 ## Releasing
