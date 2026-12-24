@@ -34,6 +34,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private static native void active(boolean active);
   private static native void touch(int[] idXYFlags, int count);
   private static native void key(int code, boolean down);
+  private static native void back();
   private static native void turned(int quarter);
   private static native boolean tilting();
   private static native void pad(int slot, int buttons, float lt, float rt, float lx, float ly, float rx, float ry);
@@ -51,7 +52,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private void showGame() {
     makeView();
     // newer Android versions no longer send the back button as a key, and would leave the game
-    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (testing()) { stopTest(); return; } key(0x01, true); view.postDelayed(() -> key(0x01, false), 60); });
+    if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { if (testing()) stopTest(); else back(); });
     hideBars();
     getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
       public void onDisplayAdded(int id) { } public void onDisplayRemoved(int id) { }
@@ -202,9 +203,13 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     if ((e.getSource() & (InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_DPAD)) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
       for (int i = 0; i < 16; i++) if (PAD_KEYS[i] != 0 && PAD_KEYS[i] == code) { Pad p = padOf(e.getDeviceId()); p.keys = down ? p.keys | 1 << i : p.keys & ~(1 << i); send(p); return true; }
     }
+    if (code == KeyEvent.KEYCODE_BACK) {
+      if (down && e.getRepeatCount() == 0) back();
+      return true;
+    }
     int scan = 0;
     switch (code) {  // DirectInput's numbers
-      case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE: scan = 0x01; break;
+      case KeyEvent.KEYCODE_ESCAPE: scan = 0x01; break;
       case KeyEvent.KEYCODE_ENTER: scan = 0x1C; break;
       case KeyEvent.KEYCODE_SPACE: scan = 0x39; break;
       case KeyEvent.KEYCODE_DPAD_UP: scan = 0xC8; break;

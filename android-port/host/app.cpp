@@ -94,10 +94,6 @@ JAVA(void, turned)(JNIEnv*, jclass, jint quarterTurns) { SetPictureTurns(quarter
 JAVA(jboolean, tilting)(JNIEnv*, jclass) { return SteersByTilting(); }
 JAVA(void, active)(JNIEnv*, jclass, jboolean on) { { std::lock_guard<std::mutex> hold(g_lock); g_front = on; } g_come.notify_all(); }
 JAVA(void, touch)(JNIEnv* e, jclass, jintArray v, jint n) { int all[40]; if (n > 10) n = 10; e->GetIntArrayRegion(v, 0, n * 4, all); HostTouch(all, n); }
-JAVA(void, key)(JNIEnv*, jclass, jint code, jboolean down)
-{
-	const int escape = 0x01;
-	if (code == escape && down) g_backKeyAt = Seconds();
-	HostKey(code, down);
-}
+JAVA(void, key)(JNIEnv*, jclass, jint code, jboolean down) { HostKey(code, down); }
+JAVA(void, back)(JNIEnv*, jclass) { g_backKeyAt = Seconds(); }
 JAVA(void, pad)(JNIEnv*, jclass, jint i, jint buttons, jfloat lt, jfloat rt, jfloat lx, jfloat ly, jfloat rx, jfloat ry) { const float v[6] = { lt, rt, lx, ly, rx, ry }; HostPad(i, buttons, v); }
