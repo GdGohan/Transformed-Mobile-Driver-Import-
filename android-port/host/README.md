@@ -48,12 +48,16 @@ given them.
 
 And the larger subjects:
 
-- **Sound**: plays the game's own sound banks, and mixes them for Android's audio output. The start screen uses it too.
-- **Direct3D 9**: the objects the game draws with. Most of their functions are generated (`scripts/gen_d3d9.py`); those
-  that lock memory, make devices or present are written by hand. The work is done by DXVK, a library of its own
-  (`scripts/build_dxvk.py`); its window layer for Android and what makes up for older video drivers are in this folder.
-- **Movies**: plays the game's movie files (.usm). Both the picture (MPEG-1) and the sound (ADX) are decoded here, a few
-  pictures ahead, on a thread of their own.
+- **Sound** (`sound/`): plays the game's own sound banks, and mixes them for Android's audio output. The start screen uses
+  it too. `sound/sound.h` explains the words and the files.
+- **Direct3D 9** (`d3d9*.cpp`): the objects the game draws with. Most of their functions are generated
+  (`scripts/gen_d3d9.py`); those that lock memory, make devices or present are written by hand. The work is done by DXVK,
+  a library of its own (`scripts/build_dxvk.py`).
+  - `dxt`, `astc`: the PC's packed pictures, made into the kind that phone video chips know.
+  - `scene_scale`: how large the 3D scene is drawn.
+  - Built into DXVK: `wsi_android` (its window), and `vk_compat`, `vk_empty_slots` (what many Android drivers lack).
+- **Movies** (`movie.cpp`, `movie/`): plays the game's movie files (.usm). Both the picture (MPEG-1, `video`) and the
+  sound (`adx`) are decoded here, a few pictures ahead, on a thread of their own.
 - **Art** (`art/`): makes the app's look, from pictures and letters to touch buttons, out of the player's own copies of
   the game. `art/art.h` explains it.
 - **Third-party code**, left as it is: `archive/libarchive`, `archive/liblzma`, `jxr` (JPEG XR pictures).

@@ -59,6 +59,7 @@ Keep a copy of that folder in a second place, and never share it: with it anyone
 | `python dev\play.py <name> <steps>` | Taps and swipes through the app, with a picture after each step |
 | `python dev\packs.py list <pc or ios> <pack>` | Shows what is in one of the game's packs |
 | `python dev\check_words.py` | Checks the start screen's texts in all languages |
+| `python dev\check_android_versions.py` | Lists what the app calls that the oldest Android it runs on doesn't have |
 | `python test\art_test.py` | What the app makes out of the game's files: the same as it should be, bit for bit |
 | `python test\sound_test.py`, `movie_test.py`, `swipe_test.py` | The sound engine, the movies and the swipes on the touch buttons |
 

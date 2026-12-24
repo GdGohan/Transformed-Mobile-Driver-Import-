@@ -24,6 +24,8 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 - **Pointer naar een lidfunctie** is hier 8 bytes en op Windows 4. In vier waterstructuren verschoof daardoor alles erna: golven, peil, spetters, draadwerk op Afterburner. `ClassWaterCallback.h` bewaakt de maat.
 - **Wijziging in een header** van het spel: alles opnieuw bouwen wat hem gebruikt. "0 failed" moet er staan, anders linkt het vorige resultaat stilletjes mee.
 - `SART_AMBIENTOCCLUSION=0` pakte in de lichtstap een plaatje dat er dan niet is; hersteld.
+- **Oudere Android.** De app draait vanaf 11, maar wordt gebouwd tegen de nieuwste; wat er in 11 nog niet was, valt pas daar om. `dev/check_android_versions.py` noemt elke aanroep die een nieuwere versie nodig heeft. Er mogen er alleen staan achter een `SDK_INT`-controle.
+- **Ontbrekende functie.** Vraagt het spel iets wat `host` niet heeft, dan stopt `build_host.py`. Eerder kwam er stilletjes 0 terug; zo deden de SRW-sloten van Windows niets.
 - De app moet met `CATEGORY_LAUNCHER` gestart worden, anders opent het icoon tijdens het kopieren een tweede scherm.
 - Bestanden eerst echt op de schijf, dan pas het merkteken dat ze er zijn (`GameFiles.settle`): na uitvallen vlak na de eerste start stond `game.macho` er met 0 bytes.
 
@@ -193,5 +195,6 @@ Hersteld: startte een geluid dat niets te spelen had, en werd datzelfde object b
 
 ## Getest, en niet
 **In de emulator** (Android 16, x86_64 met ARM64-vertaling, RTX 4060): eerste start met zip + .ipa, map + .ipa en .7z + .ipa in een map, bestanden daarna gelijk aan de pc-versie; verkeerd bestand, .ipa in het pc-vak, archief met verkeerd .exe; update met goed en fout controlegetal en met een verkeerde sleutel; zonder internet; alle filmpjes; menu's, World Tour, Grand Prix, losse race, gedeeld scherm met twee en vier spelers; touch, kantelen en pauzemenu; save inladen, terugzetten en exporteren.
+Na het opruimen van de code (24 december 2026) opnieuw, zelfde emulator: van gedeelde naar eigen app met zip + .ipa, daarna de map erbij; apparaattest; bijwerken van 1.0 naar 1.1; race op 20:9, 16:9 en 4:3; Time Attack; pauzemenu met alle pagina's; kantelen; Windows-stand; intro. Alle tests in `test` slagen.
 **Op een echte telefoon** (Motorola Edge 70 Pro): alle twintig banen, snelheid, warmte en stroom.
-**Niet**: een echte tablet, een andere videochip dan Mali op een echt apparaat, een .rar van het spel zelf (wel voorbeelden), en een update vanaf GitHub zelf.
+**Niet**: de opgeruimde versie op een echte telefoon, Android 11 en 12, een echte tablet, een andere videochip dan Mali op een echt apparaat, een .rar van het spel zelf (wel voorbeelden), en een update vanaf GitHub zelf.
