@@ -259,6 +259,7 @@ namespace
 		void Open(PauseHandler* handler);
 		void Update();
 		void Close();
+		void BackKey();
 
 		virtual void TouchMenu_AreaPressed(unsigned int area) override;
 		virtual void TouchMenu_AreaReleased(unsigned int area) override;
@@ -588,6 +589,24 @@ namespace
 			return;
 		}
 		ShowPage(GetControlPage(), true);
+	}
+
+	void Menu::BackKey()
+	{
+		if (m_state == State_Menu)
+		{
+			ButtonReleased(Button_Resume);
+		}
+		else if (m_state == State_QuitQuestion)
+		{
+			PopUpManager::ms_pSE_RTTI_SINGLETON->PostCloseRequest(Hash("kQUIT"));
+			QuitAnswered(this, 0);
+		}
+		else if (m_state == State_Options && !IsSliding())
+		{
+			PlaySound(cFrontEndScene::kSound_Select);
+			BackReleased();
+		}
 	}
 
 	bool Menu::IsSliding() const
@@ -1028,6 +1047,11 @@ namespace MobilePauseMenu
 	void Update()
 	{
 		s_menu.Update();
+	}
+
+	void Back()
+	{
+		s_menu.BackKey();
 	}
 
 	void Close()

@@ -1008,6 +1008,13 @@ unsigned int PauseMenu::GetValue(unsigned int option) const
 	return 0xFFFFFFFF;
 }
 
+#ifdef __ANDROID__
+bool PauseMenu::IsTakingInput() const
+{
+	return m_state == PauseMenuState_Open && m_hibernating == 0 && m_goingBack != 0 && !PopUpManager::ms_pSE_RTTI_SINGLETON->IsPopUpDisplayed();
+}
+#endif
+
 // leaves the menu (back), calls its exit callback and saves the options when asked
 void PauseMenu::GoBack(unsigned int option)
 {
@@ -2718,7 +2725,22 @@ void PauseMenu::TouchMenu_AreaPressed(unsigned int area)
 
 #ifdef __ANDROID__
 extern "C" int h_CameBack();
+extern "C" int h_BackKey();
 void GameManager_OnPlatformEvent(int event, void*, void*);
+
+// The racer who plays by touch or by tilting, when they may pause; -1 without one. Their controls have no key for it.
+static int GetTouchRacer(PauseHandler* handler)
+{
+	for (int i = 0; i < RaceHandler::m_iNumActiveRacers; ++i)
+	{
+		Racer* const racer = RaceHandler::GetCar(i);
+		if (racer != 0 && (racer->IsUsingTouchControls() != 0 || racer->IsUsingTiltControls() != 0) && handler->CanRacerPause(racer) != 0)
+		{
+			return i;
+		}
+	}
+	return -1;
+}
 #endif
 // acts on a platform pause request, opens the pause for a racer holding pause (or the audio debug
 // menu), runs the open menu and the class selection panel (left / right / confirm restarts the
@@ -2732,6 +2754,9 @@ void PauseHandler::Update()
 	{
 		GameManager_OnPlatformEvent(6, 0, 0);
 	}
+	const bool backKey = h_BackKey() != 0;
+#else
+	const bool backKey = false;
 #endif
 	PauseHandler_PauseTest();  // not in the original: a test run's pause key (SART_PAUSETEST)
 	if (m_requestPending != 0)
@@ -2762,12 +2787,22 @@ void PauseHandler::Update()
 			return;
 		}
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->UpdateControllers(1, true);
+		if (backKey)
+		{
+			MobilePauseMenu::Back();
+		}
 		MobilePauseMenu::Update();
 		return;
 	}
 	if (m_forced == 0 && m_pActiveMenu == 0 && g_AudioDebugMenu.m_request != AudioDebugMenu::kRequest_Open)
 	{
-		const int racer = GetPausingRacer();
+		int racer = GetPausingRacer();
+#ifdef __ANDROID__
+		if (racer < 0 && backKey)
+		{
+			racer = GetTouchRacer(this);
+		}
+#endif
 		if (racer < 0)
 		{
 			return;
@@ -2820,6 +2855,17 @@ void PauseHandler::Update()
 	else
 	{
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->UpdateControllers(1, true);
+#ifdef __ANDROID__
+		if (backKey && m_step == 0 && m_menuOpened == 0 && m_pActiveMenu->IsTakingInput())
+		{
+			if (m_pActiveMenu->m_pParentMenu == 0)
+			{
+				EndPause(0);
+				return;
+			}
+			m_pActiveMenu->GoBack(1);
+		}
+#endif
 		m_pActiveMenu->Update();
 	}
 	if (m_racer == -1 || (Network_IsNetworkGame() && RaceHandler::m_iNumActiveRacers == RaceHandler::m_iNumFinishers))

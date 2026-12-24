@@ -58,6 +58,9 @@ public:
 	void HandlePopupCallback(int);  // 0x00727C50
 	void Callback(unsigned int, unsigned int);  // 0x00727D50
 	void Update();  // 0x00727F20
+#ifdef __ANDROID__
+	bool IsTakingInput() const;  // not in the original
+#endif
 
 	char m_unknown8[0x38];
 	int m_tiltCalibrating; // +0x40
