@@ -8,8 +8,8 @@ import nl.sasrt.common.Words;
 import nl.sasrt.files.Art;
 
 /**
- * What the player can set: four levels of the picture, each with changes of the player's own, the languages and the
- * touch controls. Kept in the app's preferences called "menu".
+ * What the player can set: four levels of the picture, each with changes of the player's own, the languages, the
+ * touch controls and the quick start. Kept in the app's preferences called "menu".
  */
 public final class Options {
   public static final String[] LEVELS = {"low", "medium", "high", "ultra"};
@@ -18,6 +18,7 @@ public final class Options {
   private static final String STORE = "menu";
   private static final String LEVEL_KEY = "level";
   private static final String CONTROLS_KEY = "touchcontrols";
+  private static final String QUICK_START_KEY = "quickstart";
   private static final String TEST_OFFERED_KEY = "asked";
 
   public final Setting[] settings;
@@ -157,6 +158,16 @@ public final class Options {
     return hasWindowsControls() ? "Windows" : "Android/iOS";
   }
 
+  // ---- the quick start: straight to the title screen, without the logos and the movie before it
+
+  public boolean hasQuickStart() {
+    return store.getBoolean(QUICK_START_KEY, false);
+  }
+
+  public void setQuickStart(boolean on) {
+    store.edit().putBoolean(QUICK_START_KEY, on).apply();
+  }
+
   // ---- for the game
 
   /** The settings as the game takes them, with this level as the player has it. */
@@ -176,6 +187,9 @@ public final class Options {
       text.append(settings[i].variable).append('=').append(value).append(' ');
     }
     text.append("SART_TOUCHMODE=").append(hasWindowsControls() ? "windows" : "mobile").append(' ');
+    if (hasQuickStart()) {
+      text.append("SART_SKIPINTRO=1 ");
+    }
     text.append("SART_LANGUAGE=").append(gameLanguage.language());
     return text.toString();
   }

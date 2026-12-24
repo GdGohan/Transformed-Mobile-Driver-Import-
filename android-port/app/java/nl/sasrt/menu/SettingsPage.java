@@ -26,7 +26,8 @@ final class SettingsPage extends MenuPage {
   private static final int LAUNCHER_LANGUAGE = 0;
   private static final int GAME_LANGUAGE = 1;
   private static final int CONTROLS = 2;
-  private static final int GENERAL_COUNT = 3;
+  private static final int QUICK_START = 3;
+  private static final int GENERAL_COUNT = 4;
 
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
@@ -144,7 +145,7 @@ final class SettingsPage extends MenuPage {
   }
 
   private void drawGeneral(Canvas canvas) {
-    drawChoice(canvas, GENERAL, say("Language and touch controls"));
+    drawChoice(canvas, GENERAL, say("Language, touch controls and quick start"));
     float x = layout.left + 58;
     float top = TOP + GENERAL * LEVEL_STEP;
     float middle = top + LEVEL_HEIGHT / 2;
@@ -266,19 +267,15 @@ final class SettingsPage extends MenuPage {
   private void fillGeneralRow(int number) {
     row.isChanged = false;
     if (number == CONTROLS) {
-      boolean isWindows = options.hasWindowsControls();
-      row.name = say("Touch controls");
-      boolean isOnlyWindows = menu.files.art.lacksTouch();
-      row.help = isOnlyWindows
-          ? say(FilesPage.NO_TOUCH)
-          : say("The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.");
-      row.label = options.controlsLabel();
-      row.canGoLower = isWindows && !isOnlyWindows;
-      row.canGoHigher = !isWindows;
-      row.step = this::stepControls;
-      return;
+      fillControlsRow();
+    } else if (number == QUICK_START) {
+      fillQuickStartRow();
+    } else {
+      fillLanguageRow(number == LAUNCHER_LANGUAGE);
     }
-    boolean isLauncher = number == LAUNCHER_LANGUAGE;
+  }
+
+  private void fillLanguageRow(boolean isLauncher) {
     LanguageChoice language = isLauncher ? options.launcherLanguage : options.gameLanguage;
     int index = language.index();
     row.name = say(isLauncher ? "Launcher language" : "Game language");
@@ -289,12 +286,44 @@ final class SettingsPage extends MenuPage {
     row.step = isLauncher ? this::stepLauncherLanguage : language::step;
   }
 
+  private void fillControlsRow() {
+    boolean isWindows = options.hasWindowsControls();
+    boolean isOnlyWindows = menu.files.art.lacksTouch();
+    row.name = say("Touch controls");
+    row.help = isOnlyWindows
+        ? say(FilesPage.NO_TOUCH)
+        : say("The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.");
+    row.label = options.controlsLabel();
+    row.canGoLower = isWindows && !isOnlyWindows;
+    row.canGoHigher = !isWindows;
+    row.step = this::stepControls;
+  }
+
+  private void fillQuickStartRow() {
+    boolean isOn = options.hasQuickStart();
+    row.name = say("Quick start");
+    row.help = say("Skips the logos and the movie: the game goes straight to the title screen.");
+    row.label = say(isOn ? "On" : "Off");
+    row.canGoLower = isOn;
+    row.canGoHigher = !isOn;
+    row.step = this::stepQuickStart;
+  }
+
   private boolean stepControls(int way) {
     boolean toWindows = way > 0;
     if (toWindows == options.hasWindowsControls() || menu.files.art.lacksTouch()) {
       return false;
     }
     options.setWindowsControls(toWindows);
+    return true;
+  }
+
+  private boolean stepQuickStart(int way) {
+    boolean on = way > 0;
+    if (on == options.hasQuickStart()) {
+      return false;
+    }
+    options.setQuickStart(on);
     return true;
   }
 
