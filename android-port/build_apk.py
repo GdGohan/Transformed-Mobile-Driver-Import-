@@ -29,8 +29,8 @@ run('keytool', '-exportcert', '-keystore', key, *(('-storepass:file', word) if o
 piece = lambda t, d: struct.pack('>I', len(d))+t+d+struct.pack('>I', zlib.crc32(t+d))   # an empty picture, that becomes the player's own icon on the phone (Own.java)
 (W/'drawable-nodpi').mkdir(); (W/'drawable-nodpi/own_icon.png').write_bytes(b'\x89PNG\r\n\x1a\n'+piece(b'IHDR', struct.pack('>IIBBBBB', 4, 4, 8, 2, 0, 0, 0))+piece(b'IDAT', zlib.compress((b'\0'+b'\x14\x50\xb0'*4)*4, 9))+piece(b'IEND', b'')); run(TOOLS/'aapt2.exe', 'compile', W/'drawable-nodpi/own_icon.png', '-o', W)
 run(TOOLS/'aapt2.exe', 'link', '-I', JAR, '--manifest', W/'AndroidManifest.xml', '--version-code', CODE, '--version-name', VERSION, '-o', W/'base.apk', W/'res.zip', W/'values_release.arsc.flat', W/'drawable-nodpi_own_icon.png.flat')
-# the same app as the phone makes it for the player (Own.java): another name and icon, and without the piece that hands over the key
-mine = re.sub(r'\s*<!-- shared -->.*?<!-- /shared -->', '', man, flags=re.S).replace('android:label="SASRT" android:icon="@mipmap/icon"', 'android:label="Sonic Racing" android:icon="@mipmap/own"'); assert 'mipmap/own' in mine and '<provider' in man and '<provider' not in mine
+# the same app as the phone makes it for the player (Own.java): with another icon, and without the piece that hands over the key
+mine = re.sub(r'\s*<!-- shared -->.*?<!-- /shared -->', '', man, flags=re.S).replace('android:icon="@mipmap/icon"', 'android:icon="@mipmap/own"'); assert 'mipmap/own' in mine and '<provider' in man and '<provider' not in mine
 (W/'own').mkdir(); (W/'own/AndroidManifest.xml').write_text(mine, encoding='utf-8')
 run(TOOLS/'aapt2.exe', 'link', '-I', JAR, '--manifest', W/'own/AndroidManifest.xml', '--rename-manifest-package', 'nl.sasrt.mijn', '--version-code', CODE, '--version-name', VERSION, '-o', W/'own.apk', W/'res.zip', W/'values_release.arsc.flat', W/'drawable-nodpi_own_icon.png.flat')
 with zipfile.ZipFile(W/'base.apk') as a, zipfile.ZipFile(W/'own.apk') as b: assert a.read('resources.arsc') == b.read('resources.arsc'); OWN = b.read('AndroidManifest.xml')

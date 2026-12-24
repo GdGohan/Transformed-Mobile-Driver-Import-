@@ -149,11 +149,11 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       later.post(() -> { if (end == null && files.canStart()) { copy(); return; } awake(false); menu.copying = null; menu.problem = end; menu.show(MenuView.FILES); });
     }).start();
   }
-  /** In the copy: the app that it was made of goes. The player is told first, then Android asks it itself; until it is gone, once at each start. */
+  /** In the copy: the app that it was made of goes. Only Android asks about it, once at each start until it is gone. */
   private void sendAway() {
     if (!Own.is(this) || !Own.installed(this, Own.SHARED) || Own.key(this) == null) { offerTest(); return; }
-    menu.ask(say("OLD APP"), say("The old app is now removed, because it is no longer needed. Android asks you to confirm that."), new String[] {say("OK")},
-      () -> { startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + Own.SHARED))); offerTest(); });
+    startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + Own.SHARED)));
+    offerTest();
   }
   /** Once, at the first start with the game's files there. */
   private void offerTest() {
