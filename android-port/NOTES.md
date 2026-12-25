@@ -45,7 +45,7 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 | `SASRT_TILT=rechts,achterover` | kantelen in graden, zonder sensor |
 | `SASRT_SIZE=BxH` `SASRT_SHOTS=<seconden>` | maat van het beeld, en hoe vaak er een bewaard wordt |
 | `SASRT_FULLHZ=1` `SART_FRAMECAP=0` `SASRT_PASSTIMES=1` | meten zonder limiet, tijd per tekenronde |
-| `SART_LIGHTWAYS` `SART_ONEPASS` `SART_SHADOWSHARED` `SART_OCCLUSION` | varianten van de lichtstap vergelijken |
+| `SART_LIGHTWAYS` `SART_ONEPASS` `SART_SHADOWSHARED` | varianten van de lichtstap vergelijken |
 | `SART_ORIGINAL=<som\|all>` | tekent zoals het origineel: laat de genoemde snelheidstrucs weg (`SlSceneShortcuts.h`) |
 | `SART_PARITY=<updates>` `SART_PARITY_WAYS` | de beeldtest: hetzelfde stilstaande beeld op meerdere manieren (`dev/parity.py`) |
 
@@ -135,7 +135,7 @@ De menu's gaan via `ScreenEdges.cpp`, bij het laden van een bestand:
 - **Minder losse rondes over het hele beeld**: kopie + water + doorzichtig in een, randverzachting + HUD in een, schaduwkaart in een keer gewist.
 - **Onnodig wachten weg** (`getShaderPipelineStages` in `dxvk_device.cpp`): de wachtregels noemden geometrie- en tessellatiestappen, die Direct3D 9 niet heeft. 4 tot 6 beelden per seconde op Sky Sanctuary en Shinobi. `SASRT_GEOMETRYWAIT=1` zet het terug.
 - **Schaduw op halve maat** (`HALF` in `SlSceneLightShaders.h`): het hele filter een keer per vier pixels, met de diepte erbij; klopt die niet (randen, verte), dan rekent de pixel zelf. 1,2 tot 1,5 ms sneller, en maar 0,1 tot 0,4% van de pixels meer dan 8 stappen anders dan de volledige berekening. `SART_SHADOWSHARED=2` deelt met de buren, `=0` elke pixel zelf.
-- Compacter programma voor de donkere hoekjes (`SlSceneOcclusion.cpp`), kleurstap met een deling in plaats van drie, kopie van het beeld voor water alleen als iets hem leest, natuurkunde op 60 Hz.
+- Kopie van het beeld voor water alleen als iets hem leest, natuurkunde op 60 Hz.
 - DXVK bewaart vertaalde programma's op het apparaat; het versienummer bevat een som van de vertaler, dus na een wijziging vervallen ze vanzelf.
 
 Op 858 MHz ging Billy Hatcher daarmee van 21,4 naar 19,2 ms per beeld. Stroom: ongeveer 7,9 W, en 2,5 W met een heel klein 3D-beeld; het zit dus in de pixels.
@@ -153,6 +153,10 @@ Op 858 MHz ging Billy Hatcher daarmee van 21,4 naar 19,2 ms per beeld. Stroom: o
 - Wereld en licht in een keer tekenen (`VK_KHR_dynamic_rendering_local_read`): wegschrijven en teruglezen kosten samen maar 0,45 ms, terwijl de diepte dan apart vooraf moet (0,7-0,8 ms).
 - Eerst de diepte tekenen: zonder bladeren en hekken geen winst, met die erbij trager.
 - **Afgewezen**: grover inkleuren (`VK_KHR_fragment_shading_rate`). De chip kan het, maar het kost beeldkwaliteit.
+- **Eruit gehaald op 25 december, want niet gelijk aan het origineel:**
+  - *Kleinere kleurdiepte voor de heldere tussenbeelden* (11/11/10 bits in plaats van vier keer 16, in de patch van DXVK). Die beelden hebben dan geen vierde kanaal meer, en het spel gebruikt dat: de kleurstap vermenigvuldigt het beeld met de belichting die in het vierde kanaal van het gloedbeeld staat (zonder dat kanaal stond de belichting vast op 1), lampen en glas lezen het vierde kanaal van het beeld, en de scherptediepte van de menu's bewaart er haar onscherpte in. Gevolg: te donker of te licht beeld per baan, zwarte startlampen, een wazig hoofdmenu. Kost 6% beelden per seconde (videochip 8% meer werk).
+  - *Compacter programma voor de donkere hoekjes*: rekende de plek van een beeldpunt net anders uit dan het origineel, wat ver weg (de eilanden in het hoofdmenu) een heel voorwerp lichter of donkerder maakte. Leverde 1,5% op.
+  - *Kleurstap met een deling in plaats van drie*: leverde niets meetbaars op en gaf losse afwijkende beeldpunten op randen.
 
 ### Wat elke instelling kost
 ms per beeld op Billy Hatcher, 858 MHz; twee gelijke races verschillen tot 0,3.
@@ -178,24 +182,26 @@ In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en aut
 ## Gelijk aan het origineel: de beeldtest
 Elke snelheidstruc in het tekenen heeft een schakelaar (`guest/include/SlSceneShortcuts.h`). Met alle schakelaars om tekent de port een beeld zoals de pc-versie. `dev/parity.py` zet in elke baan op vaste momenten de wereld stil (`guest/src/test/ParityTest.cpp`), tekent hetzelfde beeld op beide manieren en telt de verschillen. Twee keer dezelfde manier geeft precies 0 verschil.
 
-Gemeten op 24 december 2026, alle twintig banen op High, vier momenten per baan (80 beelden), telefoon en emulator:
+Wat geen schakelaar binnen een rit kan tonen (een textuurformaat, de rekenprecisie van de programma's, telefoon tegenover emulator) vergelijkt `dev/parity_runs.py` tussen twee ritten. Dat kan alleen aan de startlijn (`--moments 2`): daar staat de camera in elke rit op dezelfde plek. Wat daar vanzelf beweegt (vlaggen, sneeuw, het inschuivende racescherm) vindt een derde rit met dezelfde instellingen als de eerste, en telt niet mee. Zo kwam op 25 december uit dat de kleinere kleurdiepte het hele beeld veranderde (zie "Wat niet hielp"): de test binnen een rit zag dat niet, omdat beide manieren van tekenen er evenveel last van hadden.
 
-| Verschil van een kleur (van 255) | Gemiddeld deel van de beeldpunten | Meeste |
-|---|--:|--:|
-| meer dan 2 | 2,7% (emulator 1,7%) | 17% |
-| meer dan 8 | 0,24% | 1,7% |
-| meer dan 32 | 0,011% | 0,05% |
+Stand op 25 december 2026, emulator, High, met de volle kleurdiepte. Deel van de beeldpunten dat meer dan 8 van 255 verschilt van het origineel:
 
-Per truc, Ocean View, emulator, deel van de beeldpunten dat meer dan 8 verschilt: licht in een stap 0,34%; kopie van het beeld alleen als iets hem leest 0; sneller programma voor de donkere hoekjes 0,02%; kleurstap 0,06%; doelen wissen hooguit 5 van 255; tekenrondes samenvoegen 0; vier punten van de schaduwkaart per keer lezen hooguit 1.
-- Wat overblijft zit op schaduwranden (de schaduw op halve maat en een ander patroon van gelezen punten dan het filter van Re-Transformed), in ruis op ruiten evenwijdig aan de zon, en in losse beeldpunten op harde randen waar de randverzachting een minieme afwijking uitvergroot. Met het oog is het niet te zien.
-- Ook zo in de menu's (hoofdmenu, World Tour) en op Low, Medium, Ultra en schaduwstand 0 en 1.
-- Twee ritten geven op hetzelfde moment niet hetzelfde beeld (de race loopt net anders): vergelijken kan alleen binnen een rit.
+| | Ocean View | Chilly Castle (Billy Hatcher) | Shibuya Downtown |
+|---|--:|--:|--:|
+| licht in een stap | 0,13 - 0,44% | 0,69 - 0,82% | 0,41 - 0,58% |
+| elke andere truc (kopie alleen als iets hem leest, vier punten per keer lezen, doelen wissen, rondes samenvoegen) | 0 | 0 | 0 |
+
+- De menu's (hoofdmenu, loopbaan, World Tour, evenement) zijn precies gelijk: 0 beeldpunten verschil.
+- Wat overblijft is de lichtstap: schaduwranden (de schaduw op halve maat en een ander patroon van gelezen punten dan het filter van Re-Transformed) en ruis op ruiten evenwijdig aan de zon. Drie keer vergroot is het naast elkaar niet te onderscheiden.
+- De lichtstap laat het vierde kanaal van het beeld zoals het origineel: de zon van het origineel schrijft er 0, de stappen erna geven door wat er staat. Stond daar 1, dan werden lampen zwart (startlampen van Shibuya Downtown).
+- Eerdere meting (24 december, nog met de kleinere kleurdiepte, alle twintig banen, telefoon en emulator): gemiddeld 0,24% boven 8, hoogstens 1,7%; ook op Low, Medium, Ultra en schaduwstand 0 en 1.
 
 ## Beeld: wat zo hoort en wat niet
 - De witte vlakken met trapranden op de motorkap van de taxi horen zo: het spel spiegelt een vast plaatje van een stad van 128x128 in de lak. Ook de korte oranje flits na "GET READY" zit in de pc-versie.
 - Donkere ruitjes op de kofferbak die aan en uit springen (schaduw dunner dan een punt van de schaduwkaart) ook: in 18 tot 43% van de beelden op de pc, 33% hier. Zo gelaten.
 - Grove traptreden in schaduwen in de verte (palm op de muur en de tempel van Ocean View) horen zo: een punt van de verre schaduwkaarten is daar tientallen beeldpunten groot, en ook het gladde schaduwfilter van Re-Transformed verzacht over minstens 1,5 punt (`SlShadowSmooth_Set`). Op 24 december is kort over 3 punten verzacht; dat week in 5% van de beeldpunten af van het origineel en gaf tijdens het rijden een zichtbare overgang waar de schaduw scherper werd. Teruggedraaid.
 - Hersteld: de laagste schaduwstand tekende drie lagen in plaats van de twee van het origineel; de lichtstap kan nu ook met twee overweg. De verste laag vervaagt niet meer waar het origineel hem de hele wereld laat dekken (schaduwstand 0 en 1), en er is geen grondmist meer als de mist uit staat.
+- Hersteld (25 december): de belichting. Het spel past de helderheid aan op wat in beeld is, en dat stond op de telefoon stil door de kleinere kleurdiepte (zie "Wat niet hielp"). Donkere banen zijn nu lichter, zoals op de pc; startlampen en ander glas gloeien weer; het hoofdmenu is scherp waar het hoort.
 - Hersteld: watervallen ontbraken en water was te donker. De schaduwtaak zet de schaduwkaart in textuurplek 7 voor alles wat later zelf zijn schaduw leest (water, doorzichtige dingen). De lichtstap gebruikte die plek voor het derde lichtvolume en gaf hem niet terug. Nu wel (`SlSceneLightPass.cpp`, `PutBack`).
 - Op etalageruiten evenwijdig aan de zon (Dream Valley) toont ook het origineel schaduwruis, bij ons met een ander patroon.
 - Hersteld: bij de wissel van camera was een beeld lang de oude nog te zien. Een overgang begint nu op zijn eigen tik (`SumoToolFader_Behind`).

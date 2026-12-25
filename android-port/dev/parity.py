@@ -45,6 +45,7 @@ RACE = 'SART_AUTOHUD=1 SART_SEED=5 SART_SKIPINTRO=1 SART_TOUCHMODE=mobile SART_F
 PHONE_FOLDER = f'/sdcard/Android/data/{APP}/files'
 SECONDS_TO_LOAD = 45  # at most, before the race starts
 LIMITS = (2, 8, 32)   # differences of a colour, of 255, that are counted
+ALL_SHORTCUTS = '31'  # SlSceneShortcut::kAll (guest/include/SlSceneShortcuts.h)
 
 
 def read_arguments():
@@ -170,7 +171,7 @@ def main():
     out = BUILD / 'parity' / arguments.name
     out.mkdir(parents=True, exist_ok=True)
     prepare_phone() if arguments.phone else prepare_emulator()
-    ways = arguments.ways.replace('all', '127').split(',')
+    ways = arguments.ways.replace('all', ALL_SHORTCUTS).split(',')
     lines, found = [], []
     for track in ['menu'] if arguments.menu else arguments.tracks:
         log, device_folder = (race_on_phone if arguments.phone else race_on_emulator)(arguments, track)

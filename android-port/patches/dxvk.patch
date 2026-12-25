@@ -23,7 +23,7 @@ index bbfaee0..ad015a9 100644
      Direct3DCreate9Ex;
      D3DPERF_BeginEvent;
 diff --git a/src/d3d9/d3d9_common_texture.cpp b/src/d3d9/d3d9_common_texture.cpp
-index bfaaa22..c8ffb12 100644
+index bfaaa22..d452479 100644
 --- a/src/d3d9/d3d9_common_texture.cpp
 +++ b/src/d3d9/d3d9_common_texture.cpp
 @@ -1,3 +1,4 @@
@@ -31,21 +31,7 @@ index bfaaa22..c8ffb12 100644
  #include "d3d9_common_texture.h"
  
  #include "d3d9_util.h"
-@@ -39,6 +40,13 @@ namespace dxvk {
- 
-     m_mapping = pDevice->LookupFormat(m_desc.Format);
- 
-+#ifdef DXVK_WSI_ANDROID
-+    // Android port: half the memory traffic for the scene's bright pictures; they have no use for the fourth channel
-+    static const bool smallHdr = !std::getenv("SASRT_SMALLHDR") || *std::getenv("SASRT_SMALLHDR") == '1';
-+    if (smallHdr && m_desc.Format == D3D9Format::A16B16G16R16F && (m_desc.Usage & D3DUSAGE_RENDERTARGET))
-+      m_mapping.Format = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-+#endif
-+
-     m_mapMode        = DetermineMapMode();
-     m_shadow         = DetermineShadowState();
-     m_upgradedToD32f = ConvertFormatUnfixed(m_desc.Format).Format != m_mapping.Format &&
-@@ -437,6 +445,13 @@ namespace dxvk {
+@@ -437,6 +438,13 @@ namespace dxvk {
                                | m_desc.ImageUsage;
      imageInfo.stages          = VK_PIPELINE_STAGE_TRANSFER_BIT
                                | m_device->GetEnabledShaderStages();

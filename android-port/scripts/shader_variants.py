@@ -4,6 +4,8 @@ Their sources are inside build/game.macho, as texts.
 A file is what the host sums up to find the shader again (host/d3d9/shaders.cpp): the entry point, the target, the macros
 one a line, an empty line, and the source. Its name is that sum.
 
+What is in build/shaders and belongs to none of them is removed.
+
 usage: python scripts/shader_variants.py [-t]     (-t: also the variants that are only for measuring, SART_LIGHTWAYS)
 """
 import itertools
@@ -58,11 +60,10 @@ def add_all(variants, for_measuring):
         variants.add(water, f'WATER={kind}')
 
     grading = variants.source(b'float4 grey : register(c37);')
-    for quick, blur in itertools.product('01', ([], ['MOTION_BLUR=1'])):  # (QUICK: SlSceneShortcut::kQuickToneStep)
-        variants.add(grading, f'QUICK={quick}', *blur)
+    variants.add(grading)
+    variants.add(grading, 'MOTION_BLUR=1')
 
     variants.add(variants.source(b'sampler2D lum : register(s15);'), target='ps_2_0')
-    variants.add(variants.source(b'sampler2D rawDepth : register(s0);'))
 
     light = variants.source(b'#ifndef TEST\n#define TEST 0')
     for volumes, broad, height in itertools.product('01', '0123', '01'):
@@ -86,8 +87,11 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     variants = Variants()
     add_all(variants, for_measuring='-t' in sys.argv)
-    others = sorted(path.stem for path in OUT.glob('*.hlsl') if path.stem not in variants.wanted)
-    print(len(variants.wanted), 'variants;', 'others here:', *others)
+    # what an earlier text of a shader left behind would only take room in the app
+    stale = [path for path in OUT.iterdir() if path.suffix in ('.hlsl', '.cso') and path.stem not in variants.wanted]
+    for path in stale:
+        path.unlink()
+    print(len(variants.wanted), 'variants;', len(stale), 'files of earlier ones removed')
 
 
 if __name__ == '__main__':

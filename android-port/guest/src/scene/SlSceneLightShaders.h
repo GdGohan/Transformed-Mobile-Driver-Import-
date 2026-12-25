@@ -513,7 +513,8 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 	sum += light + light * (middle * colour.w) * (half3)shineBlend.rgb;
 #endif
 )hlsl"
-	// the occlusion and the fog
+	// the occlusion and the fog. The fourth channel gets nothing: the original's sun writes 0 there and its other steps
+	// pass on what they find, and what is drawn later (lamps, glass) reads it
 	R"hlsl(	half seen = tex2Dlod(occlusionMap, float4(at.xy, 0, 0)).x;
 	half3 shade = lerp((half3)tint.rgb, 1, seen * seen);
 	half fog = saturate((distance - fogRange.x) * fogRange.y) * fogRange.z * glow.w;
@@ -521,7 +522,7 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 	fog = max(fog, (half)(saturate((cell.w * away + cellMove.w - fogHeight.x) * fogHeight.y) * fogHeight.z));
 #endif
 	shade *= 1 - fog;
-	result = float4(sum * shade + fogColour.rgb * fog, 1);
+	result = float4(sum * shade + fogColour.rgb * fog, 0);
 	keep = float4(shade, 1);
 #if TEST == 4
 	result = keep = at.xyxy;
