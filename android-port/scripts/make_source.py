@@ -1,5 +1,5 @@
 """Makes the port's source as it may be passed on with a release, without anything out of the game, and checks that:
-build/share, and the same packed as build/release/transformed-mobile-<version>-source.zip.
+build/share, and the same packed as build/release/Transformed-Mobile-v<version>-source.zip.
 
 In it are the README and the licence, and in android-port the port's own files, with the changes to Re-Transformed and DXVK
 as patches; build.py fetches the originals.
@@ -77,7 +77,7 @@ def problems_of(path, words):
 
 def pack(files):
     version = json.loads((PORT / 'release.json').read_text(encoding='utf-8'))['version']
-    target = BUILD / f'release/transformed-mobile-{version}-source.zip'
+    target = BUILD / f'release/Transformed-Mobile-v{version}-source.zip'
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(files):
