@@ -16,6 +16,11 @@ namespace
 
 	const int kMostFingers = 10;
 
+	// Windows' flags of a finger: TOUCHEVENTF_MOVE, _UP and _INRANGE
+	const u32 kMoves = 1;
+	const u32 kGoesUp = 4;
+	const u32 kTouches = 8;
+
 	// TOUCHINPUT
 	struct Finger
 	{
@@ -24,6 +29,11 @@ namespace
 	};
 
 	static_assert(sizeof(Finger) == 40, "as the game has it");
+
+	bool GoesUp(const Finger& finger)
+	{
+		return (finger.flags & kGoesUp) != 0;
+	}
 
 	struct Fingers
 	{
@@ -58,6 +68,41 @@ namespace
 	int U_RegisterTouchWindow()
 	{
 		return 1;
+	}
+
+	// Keeps a change in the ring, and posts the message with which the game fetches it.
+	void PostChange(const Finger* fingers, int count)
+	{
+		u32 handle;
+		{
+			std::lock_guard<std::mutex> hold(g_userLock);
+			const u32 place = g_nextChange++ % kKeptChanges;
+			Fingers& change = g_changes[place];
+			change.count = count;
+			std::copy(fingers, fingers + count, change.fingers);
+			handle = kFirstTouchHandle + place * kTouchHandleStep;
+		}
+		HostPostMessage(kTouch, u32(count), i32(handle));
+	}
+
+	// The change in which only the first of the fingers that go up does so: the others of them still touch.
+	void PostFirstLift(const Finger* fingers, int count)
+	{
+		Finger change[kMostFingers];
+		bool isOneUp = false;
+		for (int i = 0; i < count; ++i)
+		{
+			change[i] = fingers[i];
+			if (GoesUp(change[i]))
+			{
+				if (isOneUp)
+				{
+					change[i].flags = kMoves | kTouches;
+				}
+				isOneUp = true;
+			}
+		}
+		PostChange(change, count);
 	}
 
 	// ---- keys
@@ -154,27 +199,32 @@ namespace
 void HostTouch(const int* idXYFlags, int count)
 {
 	count = std::min(count, kMostFingers);
-	u32 handle;
+	Finger fingers[kMostFingers];
+	for (int i = 0; i < count; ++i)
 	{
-		std::lock_guard<std::mutex> hold(g_userLock);
-		const u32 place = g_nextChange++ % kKeptChanges;
-		Fingers& change = g_changes[place];
-		change.count = count;
-		for (int i = 0; i < count; ++i)
-		{
-			const int* const values = idXYFlags + i * 4;
-			Finger& finger = change.fingers[i];
-			finger = {};
-			finger.id = u32(values[0]);
-			finger.x = values[1] * 100;
-			finger.y = values[2] * 100;
-			finger.source = 1;
-			finger.flags = u32(values[3]);
-			finger.time = MessageTime();
-		}
-		handle = kFirstTouchHandle + place * kTouchHandleStep;
+		const int* const values = idXYFlags + i * 4;
+		Finger& finger = fingers[i];
+		finger = {};
+		finger.id = u32(values[0]);
+		finger.x = values[1] * 100;
+		finger.y = values[2] * 100;
+		finger.source = 1;
+		finger.flags = u32(values[3]);
+		finger.time = MessageTime();
 	}
-	HostPostMessage(kTouch, u32(count), i32(handle));
+
+	// Each finger that goes up gets a change of its own. Of the touches that end in one change the game ends only every
+	// other one: it puts the last touch it holds in the place of the one that ended, and does not look at that place
+	// again for the same change (SlTouchPad_Platform::UpdateTouchDatabase). A touch that is passed over stays held
+	// with no finger down, and Android calls all fingers off in one go when it takes the screen for itself.
+	for (int goingUp = int(std::count_if(fingers, fingers + count, GoesUp)); goingUp > 1; --goingUp)
+	{
+		PostFirstLift(fingers, count);
+		Finger* const lifted = std::find_if(fingers, fingers + count, GoesUp);
+		std::copy(lifted + 1, fingers + count, lifted);
+		--count;
+	}
+	PostChange(fingers, count);
 }
 
 void HostKey(int scanCode, bool isDown)

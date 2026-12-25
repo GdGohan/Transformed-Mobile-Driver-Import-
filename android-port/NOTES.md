@@ -141,6 +141,8 @@ De menu's gaan via `ScreenEdges.cpp`, bij het laden van een bestand:
 - **Onnodig wachten weg** (`getShaderPipelineStages` in `dxvk_device.cpp`): de wachtregels noemden geometrie- en tessellatiestappen, die Direct3D 9 niet heeft. 4 tot 6 beelden per seconde op Sky Sanctuary en Shinobi. `SASRT_GEOMETRYWAIT=1` zet het terug.
 - **Schaduw op halve maat** (`HALF` in `SlSceneLightShaders.h`): het hele filter een keer per vier pixels, met de diepte erbij; klopt die niet (randen, verte), dan rekent de pixel zelf. 1,2 tot 1,5 ms sneller, en maar 0,1 tot 0,4% van de pixels meer dan 8 stappen anders dan de volledige berekening. `SART_SHADOWSHARED=2` deelt met de buren, `=0` elke pixel zelf.
 - Kopie van het beeld voor water alleen als iets hem leest, natuurkunde op 60 Hz.
+- **Geen hulpthreads voor het buigen van modellen** (`SlModel_SkinThreads`, op de telefoon 0): de drie threads van Re-Transformed wachtten vooral in een lus en kostten een derde kern. De tekenthread is zonder hen even snel. `SART_SKINTHREADS=3` zet ze terug.
+- **De chip wist de tussenbeelden van de scène zelf** (`SlSceneGBufferTask_ClearEach`) in plaats van met een vlak over het hele scherm: 0,3 ms per beeld, en in de beeldtest geen verschil.
 - **De videochip bewaart zijn klaargemaakte programma's** (`host/dxvk/vk_pipeline_cache.cpp`, `pipelines.bin` in de cachemap). Op Android moet de app dat zelf doen. Zonder: bij elke start 2,8 s werk, verspreid over de rit als haperingen tot 81 ms. Met: 0,06 s, hoogstens 1,5 ms per keer; alleen de eerste start is nog als vroeger. `SASRT_PIPELINECACHE=0` zet het uit; `run.log` noemt de aantallen (`Pipelines:`).
 - DXVK bewaart vertaalde programma's op het apparaat; het versienummer bevat een som van de vertaler, dus na een wijziging vervallen ze vanzelf.
 
@@ -151,6 +153,7 @@ Op 858 MHz ging Billy Hatcher daarmee van 21,4 naar 19,2 ms per beeld. Stroom: o
 - **Ultra** op Ocean View haalt 37 tot 52, High 59 tot 60, Medium 60 (koel toestel). Een race op "Medium" bleek Ultra: programma's die alleen Ultra gebruikt (`POINTS=7`, `REACH=1`) stonden daarna voor het eerst in de opslag van DXVK. Bij Algemeen was niet te zien welk niveau aanstond; nu wel. `run.log` begint sindsdien met de instellingen (`options:`).
 
 ### Wat niet hielp (niet opnieuw proberen)
+- Compressie van tussenbeelden: de Mali comprimeert ze al, in elk formaat dat wij gebruiken (nagevraagd met `VK_EXT_image_compression_control`). Het verkleinen voor de gloed leest al met vier gefilterde punten.
 - Van voor naar achter tekenen; schaduwkaart in 16 bits; twee kijkrondes in de schaduw; uitzonderingen in een lus; de overgang tussen schaduwkaarten over de buren verdelen; meer beelden vooruit (`SASRT_AHEAD`); randverzachting of scherpere texturen uitzetten (hooguit 1 beeld).
 - Threads vastzetten op snelle of zuinige kernen, hints uitzetten, `APerformanceHint_setPreferPowerEfficiency` (juist meer stroom), `floatEmulation` anders, mengen uitzetten zonder lampen, minder kijkpunten in de halve schaduw (patroon zichtbaar).
 - Donkere hoekjes delen met de buren: het beeld wordt te donker, of wijkt na het vervagen 5 tot 8% af.
