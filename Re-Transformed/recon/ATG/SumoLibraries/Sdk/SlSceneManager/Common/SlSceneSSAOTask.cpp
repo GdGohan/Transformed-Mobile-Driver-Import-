@@ -1,7 +1,3 @@
-#ifdef __ANDROID__
-#include "SlSceneOcclusion.h"
-#include <string.h>
-#endif
 #include "SlMemory/Common/SlMemory.h"
 #include "SlRender/Common/SlConstantBuffer.h"
 #include "SlSceneSSAOTask.h"
@@ -235,7 +231,7 @@ int SlSceneSSAOTask::s_quality = 1;
 
 namespace
 {
-	// Not in the original game: SART_SSAODUMP=<folder> saves the occlusion of every 100th frame (four times) as
+	// Not in the original game: SART_SSAODUMP=<folder> saves the occlusion of every 600th frame (four times) as
 	// <folder>\ssao<n>_raw.png, _box.png (the original's blur) and _aware.png (quality 1's), all from the same frame.
 	void SlSSAODump_Save(SlRenderContext& context, const SlResPtr<SlTexture>& texture, const char* folder, int index, const char* name)
 	{
@@ -253,23 +249,6 @@ namespace
 			if (context.m_pDevice->GetRenderTargetData(surface, copy) == D3D_OK)
 			{
 				char path[MAX_PATH];
-#ifdef __ANDROID__
-				// (no picture writer here: width, height, bytes a line and the bytes)
-				D3DLOCKED_RECT lines;
-				sprintf_s(path, "%s/ssao%d_%s.raw", folder, index, name);
-				FILE* const file = fopen(path, "wb");
-				if (file != 0 && copy->LockRect(&lines, 0, D3DLOCK_READONLY) == D3D_OK)
-				{
-					const unsigned int head[3] = { desc.Width, desc.Height, static_cast<unsigned int>(lines.Pitch) };
-					fwrite(head, 1, sizeof(head), file);
-					fwrite(lines.pBits, 1, desc.Height * lines.Pitch, file);
-					copy->UnlockRect();
-				}
-				if (file != 0)
-				{
-					fclose(file);
-				}
-#endif
 				sprintf_s(path, "%s\\ssao%d_%s.png", folder, index, name);
 				SlDdsTexture_SaveSurface(context.m_pDevice, copy, path, kSlImageFile_Png);
 			}
@@ -692,10 +671,6 @@ void SlSceneSSAOTask::RenderOcclusion(SlRenderContext& context, const TexturePtr
 	const SlSimdMath::SlMat projection(context.m_projection);
 	projection.Store(constants + 4);
 	SlSimdMath::Inverse(projection).Store(constants + 20);
-#ifdef __ANDROID__
-	float matrices[8][4];
-	memcpy(matrices, constants + 4, sizeof(matrices));
-#endif
 	constants[40] = static_cast<float>(linearDepth.Get()->m_width) / static_cast<float>(m_noise.Get()->m_width);
 	constants[41] = static_cast<float>(linearDepth.Get()->m_height) / static_cast<float>(m_noise.Get()->m_height);
 	constants[42] = 0.0f;
@@ -728,16 +703,7 @@ void SlSceneSSAOTask::RenderOcclusion(SlRenderContext& context, const TexturePtr
 		state.m_masks[2] |= 1;
 		SlRenderStateManager::PushState(context, state, 1);
 	}
-#ifdef __ANDROID__
-	const bool quick = SlSceneOcclusion_Set(context, matrices, matrices + 4);
-#endif
 	DrawFullScreenQuadOff(context, target, 0);
-#ifdef __ANDROID__
-	if (quick)
-	{
-		SlSceneOcclusion_Done(context);
-	}
-#endif
 	SlRenderStateManager::PopState(context, 1);
 	material->Unset(context);
 	SlRenderer::PopViewport(context);
@@ -954,16 +920,10 @@ void SlSceneSSAOTask::Process(SlRenderContext& context, SlSceneManager*)
 		TexturePtr spare = m_occlusionSpare;
 		static int s_dumpFrame = 0;
 		const char* const dumpFolder = SlSSAODump_Folder();
-		if (dumpFolder != 0 && ++s_dumpFrame % 100 == 0 && s_dumpFrame <= 400)
+		if (dumpFolder != 0 && ++s_dumpFrame % 600 == 0 && s_dumpFrame <= 2400)
 		{
-			const int index = s_dumpFrame / 100;
+			const int index = s_dumpFrame / 600;
 			SlSSAODump_Save(context, occlusion, dumpFolder, index, "raw");
-#ifdef __ANDROID__
-			SlSceneOcclusion_Off(true);
-			RenderOcclusion(context, m_depth, m_linearDepth, m_normals, m_occlusion);
-			SlSceneOcclusion_Off(false);
-			SlSSAODump_Save(context, occlusion, dumpFolder, index, "old");
-#endif
 			Blur(context, occlusion, spare);
 			SlSSAODump_Save(context, spare, dumpFolder, index, "box");
 			if (BlurDepthAware(context, occlusion, spare))

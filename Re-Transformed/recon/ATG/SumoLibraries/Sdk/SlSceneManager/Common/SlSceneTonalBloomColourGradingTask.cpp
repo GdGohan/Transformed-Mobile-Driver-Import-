@@ -438,7 +438,7 @@ namespace
 	// a dark wall shows steps. These are the post material's passes 6 and 7 (7: with motion blur) as they are, from the
 	// same constants and textures, with the rounding up or down spread over the pixels in a fixed pattern (interleaved
 	// gradient noise) so that their average is the exact colour. Pure black and white stay as they are.
-	IDirect3DPixelShader9* g_SlComposite_programs[2][2] = { { 0, 0 }, { 0, 0 } };  // [with QUICK][with motion blur]
+	IDirect3DPixelShader9* g_SlComposite_programs[2] = { 0, 0 };
 	int g_SlComposite_broken = 0;
 
 	// the program of pass 6 (0) or 7 (1), or 0 when it can't be made (the material's own is left)
@@ -459,22 +459,9 @@ namespace
 			"sampler2D last : register(s4);\n"
 			"float4 Tone(float2 uv)\n"
 			"{\n"
-
 			"	float3 c = min(max(tex2D(scene, uv).rgb, 0), 65504);\n"
 			"	float4 b = tex2D(bloom, uv);\n"
 			"	c *= b.a;\n"
-			"#if QUICK\n"
-			"	// (the same sums: one division for the three, and in half precision what is left between 0 and 1)\n"
-			"	float3 over = c * (filmicA.x * c + grey.x) + grey.y;\n"
-			"	float3 under = c * (filmicA.x * c + filmicA.y) + grey.z;\n"
-			"	float two = under.x * under.y;\n"
-			"	c = over * float3(under.yx * under.z, two) / (two * under.z) - grey.w;\n"
-			"	c *= (1 - exposure.z) / (filmicB.z + 0.001);\n"
-			"	c += bloomScale.rgb * b.rgb;\n"
-			"	half3 h = exp2(log2((half3)min(abs(c), 99)) * (half)(1 / control.w));\n"
-			"	h = lerp(h, (half3)tex3D(grading, h).rgb, (half)gradingMul.w);\n"
-			"	return saturate(half4(h, sqrt(dot(h, half3(0.299, 0.587, 0.114)))));\n"
-			"#else\n"
 			"	c = (c * (filmicA.x * c + grey.x) + grey.y) / (c * (filmicA.x * c + filmicA.y) + grey.z) - grey.w;\n"
 			"	c /= filmicB.z + 0.001;\n"
 			"	c -= exposure.z * c;\n"
@@ -482,7 +469,6 @@ namespace
 			"	c = exp2(log2(abs(c)) / control.w);\n"
 			"	c = lerp(c, tex3D(grading, c).rgb, gradingMul.w);\n"
 			"	return saturate(float4(c, sqrt(dot(c, float3(0.299, 0.587, 0.114)))));\n"
-			"#endif\n"
 			"}\n"
 			"float4 Dither(float4 c, float2 pixel)\n"
 			"{\n"
@@ -509,21 +495,15 @@ namespace
 		{
 			return 0;
 		}
-#ifdef __ANDROID__
-		const unsigned int quick = SlSceneShortcut::IsTaken(SlSceneShortcut::kQuickToneStep) ? 1u : 0u;
-#else
-		const unsigned int quick = 0;
-#endif
-		IDirect3DPixelShader9*& program = g_SlComposite_programs[quick][motionBlur];
-		if (program == 0)
+		if (g_SlComposite_programs[motionBlur] == 0)
 		{
-			const D3D_SHADER_MACRO macros[] = { { "QUICK", quick != 0 ? "1" : "0" }, { motionBlur != 0 ? "MOTION_BLUR" : 0, "1" }, { 0, 0 } };
+			const D3D_SHADER_MACRO macros[] = { { "MOTION_BLUR", "1" }, { 0, 0 } };
 			ID3DBlob* code = 0;
 			ID3DBlob* errors = 0;
-			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, macros, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
-				device->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()), &program) != D3D_OK)
+			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, motionBlur != 0 ? macros : 0, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
+				device->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()), &g_SlComposite_programs[motionBlur]) != D3D_OK)
 			{
-				program = 0;
+				g_SlComposite_programs[motionBlur] = 0;
 				g_SlComposite_broken = 1;
 			}
 			if (errors != 0)
@@ -537,7 +517,7 @@ namespace
 			}
 			(g_SlComposite_broken != 0 ? g_SlSceneShaders_statBroken : g_SlSceneShaders_statMade) |= 8;
 		}
-		return program;
+		return g_SlComposite_programs[motionBlur];
 	}
 }
 
