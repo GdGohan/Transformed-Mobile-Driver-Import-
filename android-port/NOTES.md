@@ -141,6 +141,7 @@ De menu's gaan via `ScreenEdges.cpp`, bij het laden van een bestand:
 - **Onnodig wachten weg** (`getShaderPipelineStages` in `dxvk_device.cpp`): de wachtregels noemden geometrie- en tessellatiestappen, die Direct3D 9 niet heeft. 4 tot 6 beelden per seconde op Sky Sanctuary en Shinobi. `SASRT_GEOMETRYWAIT=1` zet het terug.
 - **Schaduw op halve maat** (`HALF` in `SlSceneLightShaders.h`): het hele filter een keer per vier pixels, met de diepte erbij; klopt die niet (randen, verte), dan rekent de pixel zelf. 1,2 tot 1,5 ms sneller, en maar 0,1 tot 0,4% van de pixels meer dan 8 stappen anders dan de volledige berekening. `SART_SHADOWSHARED=2` deelt met de buren, `=0` elke pixel zelf.
 - Kopie van het beeld voor water alleen als iets hem leest, natuurkunde op 60 Hz.
+- **De videochip bewaart zijn klaargemaakte programma's** (`host/dxvk/vk_pipeline_cache.cpp`, `pipelines.bin` in de cachemap). Op Android moet de app dat zelf doen. Zonder: bij elke start 2,8 s werk, verspreid over de rit als haperingen tot 81 ms. Met: 0,06 s, hoogstens 1,5 ms per keer; alleen de eerste start is nog als vroeger. `SASRT_PIPELINECACHE=0` zet het uit; `run.log` noemt de aantallen (`Pipelines:`).
 - DXVK bewaart vertaalde programma's op het apparaat; het versienummer bevat een som van de vertaler, dus na een wijziging vervallen ze vanzelf.
 
 Op 858 MHz ging Billy Hatcher daarmee van 21,4 naar 19,2 ms per beeld. Stroom: ongeveer 7,9 W, en 2,5 W met een heel klein 3D-beeld; het zit dus in de pixels.
