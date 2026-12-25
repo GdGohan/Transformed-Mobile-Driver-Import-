@@ -2,6 +2,7 @@ package nl.sasrt.settings;
 
 import android.graphics.Point;
 import android.view.Display;
+import java.util.TreeSet;
 import nl.sasrt.common.Words;
 
 /** All settings of the picture that a level has, in the order in which they are shown. */
@@ -10,6 +11,7 @@ public final class SettingList {
   public static final int RESOLUTION = 0;
   public static final int FRAME_RATE = 1;
 
+  private static final int[] USUAL_FAST_RATES = {90, 120, 144};
   private static final int[] RESOLUTIONS = {50, 60, 70, 75, 85, 100};
   /** Milliseconds for a frame of the races that the costs were measured in, at the High level. */
   private static final double FRAME_TIME = 19.16;
@@ -67,16 +69,25 @@ public final class SettingList {
     // clang-format on
   }
 
-  /** What the screen can show. */
+  /**
+   * 60, each faster rate that the screen has a mode for, and the usual ones that go evenly into such a mode, as 120
+   * does into 240. GameActivity.holdScreenRate picks the mode.
+   */
   private static int[] frameRates(Display display) {
-    float fastest = 60;
+    TreeSet<Integer> rates = new TreeSet<>();
+    rates.add(60);
     for (Display.Mode mode : display.getSupportedModes()) {
-      fastest = Math.max(fastest, mode.getRefreshRate());
+      int hertz = Math.round(mode.getRefreshRate());
+      if (hertz > 60) {
+        rates.add(hertz);
+      }
+      for (int rate : USUAL_FAST_RATES) {
+        if (hertz % rate == 0) {
+          rates.add(rate);
+        }
+      }
     }
-    if (fastest > 115) {
-      return new int[] {60, 90, 120};
-    }
-    return fastest > 85 ? new int[] {60, 90} : new int[] {60};
+    return rates.stream().mapToInt(Integer::intValue).toArray();
   }
 
   private static String[] resolutionLabels(Display display) {
