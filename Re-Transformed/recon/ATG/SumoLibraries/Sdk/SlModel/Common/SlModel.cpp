@@ -1066,7 +1066,14 @@ namespace
 		{
 			char text[16];
 			const DWORD length = GetEnvironmentVariableA("SART_SKINTHREADS", text, sizeof(text));
-			int threads = length != 0 && length < sizeof(text) ? atoi(text) : 3;
+#ifdef __ANDROID__
+			// Not worth it on a phone: the render thread is as quick by itself, and three threads that wait in a loop between two
+			// meshes take a third of a core, and its heat.
+			const int usual = 0;
+#else
+			const int usual = 3;
+#endif
+			int threads = length != 0 && length < sizeof(text) ? atoi(text) : usual;
 			threads = threads < 0 ? 0 : (threads > 8 ? 8 : threads);
 			pool.m_wake = threads != 0 ? CreateSemaphoreA(0, 0, 64, 0) : 0;
 			int started = 0;

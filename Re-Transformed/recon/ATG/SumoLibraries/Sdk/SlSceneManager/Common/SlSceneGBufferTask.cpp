@@ -125,22 +125,45 @@ void SlSceneGBufferTask::SetTargets(SlRenderContext&, const TexturePtr& first, c
 	m_viewport.m_scissorHeight = static_cast<unsigned short>(height);
 }
 
+#ifdef __ANDROID__
+// Not in the original: the three buffers cleared by the chip to what the clear material writes (0 in the second, 0.5, 0,
+// 0.5, 0 in the third; the first it leaves alone, which here is 0). A phone's chip then neither fetches the old pictures
+// nor draws one more layer over the whole screen. False: the material has to do it.
+static bool SlSceneGBufferTask_ClearEach(SlRenderContext& context, const SlRenderTarget& buffers, unsigned int firstMask)
+{
+	if (!SlSceneShortcut::IsTaken(SlSceneShortcut::kTargetsCleared) || firstMask != 0 || buffers.m_colour[3].m_texture.Get() != 0)
+	{
+		return false;
+	}
+	SlRenderTarget some;
+	some.m_colour[0].m_texture = buffers.m_colour[0].m_texture;
+	some.m_colour[1].m_texture = buffers.m_colour[1].m_texture;
+	SlRenderer::SetRenderTarget(context, some, 0, 0);
+	context.m_pDevice->Clear(0, 0, D3DCLEAR_TARGET, 0, 1.0f, 0);
+	some.m_colour[0].m_texture = buffers.m_colour[2].m_texture;
+	some.m_colour[1].m_texture.Reset();
+	SlRenderer::SetRenderTarget(context, some, 0, 0);
+	context.m_pDevice->Clear(0, 0, D3DCLEAR_TARGET, D3DCOLOR_ARGB(0, 0x80, 0, 0x80), 1.0f, 0);
+	return true;
+}
+#endif
+
 // The g-buffer pass: the buffers cleared (the depth by the hardware, the colours by the clear
 // material), the camera set, the visible models gathered into the task's sort list and drawn.
 void SlSceneGBufferTask::Process(SlRenderContext& context, SlSceneManager* manager)
 {
 	m_pSceneManager = manager;
 	SlDisplay::BeginScene(context, 0);
+#ifdef __ANDROID__
+	const bool isCleared = SlSceneGBufferTask_ClearEach(context, m_renderTarget, m_clear.m_flags & 0xF);
+#endif
 	SlRenderer::SetRenderTarget(context, m_renderTarget, 0, 0);
 	SlRenderer::PushViewport(context, m_viewport);
 	SlRenderTargetClear clear = m_clear;
 	clear.m_flags &= ~kClear_ColourMask;
 	SlRenderer_Platform::ClearRenderTarget(context, clear);
 #ifdef __ANDROID__
-	if (SlSceneShortcut::IsTaken(SlSceneShortcut::kTargetsCleared))
-	{
-		context.m_pDevice->Clear(0, 0, D3DCLEAR_TARGET, 0, 1.0f, 0);  // not in the original: else a phone's chip fetches the old pictures first
-	}
+	if (!isCleared)
 #endif
 	ClearTargets(context, &clear.m_colour[0], m_clear.m_flags & 0xF);
 	SlRenderStateManager::PushState(context, m_renderState, 1);
