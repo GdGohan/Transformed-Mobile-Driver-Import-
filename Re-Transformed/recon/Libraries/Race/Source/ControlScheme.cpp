@@ -406,8 +406,7 @@ static void ControlTouch_UpdateStuntSwipe(const SlTouchPad* pad)
 		ControlTouch_ToHud(&startX, &startY);
 		s_stuntSwipe.Begin(touch->m_startId, startX, startY);
 	}
-	s_stuntSwipe.Update(x, y, ControlTouch_IsOnModel(s_stuntSwipe.m_startX, s_stuntSwipe.m_startY, model),
-		SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime);
+	s_stuntSwipe.Update(x, y, ControlTouch_IsOnModel(x, y, model), SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime);
 }
 #endif
 
