@@ -48,6 +48,36 @@ static void Check(const char* name, bool ok, Seen s)
 	s_failed += !ok;
 }
 
+// a flick from rest: slow at both ends, as a thumb's is
+static bool EveryFlickCountsOnce(float rest)
+{
+	for (float millimetres = 6; millimetres <= 25; ++millimetres)
+	{
+		for (float time = 0.06f; time <= 0.201f; time += 0.02f)
+		{
+			for (float phase = 0; phase < 0.3f; phase += 0.007f)
+			{
+				const float begins = rest > 0 ? rest + phase : phase * 0.05f;
+				std::vector<Point> path = {{0, 850, 800}, {begins + 0.0001f, 850, 800}};
+				for (int i = 1; i <= 20; ++i)
+				{
+					const float u = i / 20.0f;
+					const float part = u * u * u * (10 - 15 * u + 6 * u * u);
+					path.push_back({begins + time * u, 850 - millimetres * 1000 / 121 * part, 800});
+				}
+				path.push_back({begins + time + 0.3f, path.back().x, 800});
+				if (Run(path).flicks != 1)
+				{
+					printf(
+						"  %.0f mm in %.0f ms after %.3f s: %d\n", millimetres, time * 1000, begins, Run(path).flicks);
+					return false;
+				}
+			}
+		}
+	}
+	return true;
+}
+
 static bool Towards(float x, float y, float angle)
 {
 	StuntSwipe swipe;
@@ -84,10 +114,17 @@ int main()
 	Check("flick after drifting and sliding", s.flicks == 1, s);
 	s = Run({{0, 850, 800}, {0.1f, 850, 720}, {0.6f, 850, 720}, {0.7f, 850, 880}, {1, 850, 880}});
 	Check("two flicks in one hold", s.flicks == 2, s);
-	s = Run({{0, 850, 800}, {0.08f, 850, 700}}, 1.0f / 60.0f, false);
-	Check("began off the button", s.flicks == 0, s);
+	s = Run({{0, 850, 800}, {1.0f, 790, 800}, {1.08f, 790, 700}, {2, 790, 700}}, 1.0f / 60.0f, false);
+	Check("a flick by a thumb that has slid off the button", s.flicks == 0, s);
 	s = Run({{0, 850, 800}, {0.1f, 850, 700}}, 1.0f / 30.0f);
 	Check("flick at 30 updates", s.flicks >= 1, s);
+	// (121 mm of glass is 1000: the test phone's)
+	Check("flicks of 6 to 25 mm in 60 to 200 ms, from rest at any moment", EveryFlickCountsOnce(1.0f), {});
+	Check("the same by a thumb that has just come down", EveryFlickCountsOnce(0.0f), {});
+	s = Run({{0, 850, 800}, {1, 850, 800}, {1.1f, 850, 680}, {1.2f, 850, 680}, {1.3f, 850, 800}, {2, 850, 800}});
+	Check("a flick and the thumb's way back", s.flicks == 1, s);
+	s = Run({{0, 850, 800}, {1, 850, 800}, {1.1f, 850, 700}, {1.3f, 850, 700}, {1.4f, 770, 700}, {2, 770, 700}});
+	Check("up, and then to the left", s.flicks == 2 && s.angle > 3.0f, s);
 	s = Run({{0, 850, 800}, {0.04f, 860, 806}, {0.08f, 850, 800}, {1, 850, 800}});
 	Check("the wobble of a tap", s.flicks == 0, s);
 

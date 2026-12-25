@@ -83,12 +83,15 @@ Uit de knoppentabel in de iOS-app (`ControlSchemeList::Init_Touch`) en die van W
 - De eerste versie had verwisselde hoekpunten in `HUDInstance.cpp` (stuurknopje ging niet opzij), en op een breed scherm lagen de raakvlakken naast de knoppen. Beide hersteld.
 
 ### Stunts op de driftknop
-Gelezen uit `ReadControl` van het iOS-programma (0x3271d0), hier `StuntSwipe.h`.
-- Afstand = lengte van de veeg / (0,3 x de breedte van het 16:9-vlak). Drempel 0,12 x 1,1 (die 1,1 geldt op iOS voor elk toestel behalve een iPad): ongeveer 4% van de breedte.
-- Het telt alleen bij een snelheid van 0,75 per seconde of meer, dus de drempel binnen 0,18 s. Langzamer verschuift alleen het beginpunt.
-- Rust de duim (langer dan 0,25 s, minder dan 0,05), dan begint de meting opnieuw. De tijd loopt pas als de vinger echt beweegt (10 duizendsten) of na 0,6 s.
-- Het beginpunt moet op de knop liggen. Een veeg geldt een enkele spelstap.
-- Alleen de afstand meten was fout: dan deed de boot in Ocean View stunts tijdens het driften. Met een langzaam schuivende duim: afstand alleen 435 van 435 stappen een stunt, deze regel 0. Een heel korte veeg vlak na lang vasthouden kan op iOS en dus ook hier gemist worden.
+`StuntSwipe.h`. Afstand en snelheid zijn die van iOS (`ReadControl` in het iOS-programma, 0x3271d0): 0,12 x 1,1 van 0,3 x de breedte van het 16:9-vlak, dus ongeveer 4% van de breedte, met 0,75 per seconde of meer. De veeg moet op de knop beginnen en geldt een enkele spelstap.
+
+**Hoe er gemeten wordt wijkt sinds 25 december met opzet af van iOS.** iOS meet vanaf een punt dat onder een rustende duim elke 0,25 s opnieuw begint, en ook binnen een lange veeg. Op een telefoon van 121 mm breed (16:9-vlak) gaf dat, met de duim al op de knop:
+- een veeg van 8 mm lukte maar in 51 tot 82% van de gevallen (iPhone 5: 91 tot 95%, want daar is dezelfde fractie 3,5 in plaats van 4,8 mm);
+- een veeg vanaf 14 mm telde meestal twee keer, en een tweede keer tijdens een stunt breekt die af (`RacerStunt::AdvanceStunt`: `GetCanTriggerStunt` is dan 0).
+
+Nu wordt over de laatste ogenblikken van de aanraking gekeken: een veeg telt altijd precies een keer, hoe lang ook, tot de duim vertraagt; de weg terug naar waar de veeg begon telt niet. `test/swipe_test.py` loopt vegen van 6 tot 25 mm af, op elk moment en in 60 tot 200 ms. Een duim die tijdens het driften sneller dan ongeveer 20 mm/s schuift, kan iets vaker een stunt geven dan op iOS.
+
+Alleen de afstand meten was fout: dan deed de boot in Ocean View stunts tijdens het driften.
 
 ### Itemknop
 Tik = gewoon, omhoog = vooruit, omlaag = achteruit (`TouchSwipe.h`). De wachttijd voor "vasthouden" telt per getekend beeld, zodat een haperend beeld geen veeg opeet.
