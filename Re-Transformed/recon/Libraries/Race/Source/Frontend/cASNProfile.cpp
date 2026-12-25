@@ -2,6 +2,9 @@
 #include "cGameDatabaseHelpers.h"
 #include "Libraries/Race/Source/GameConfig.h"
 #include "cASNProfile.h"
+#ifdef __ANDROID__
+#include "UnlockEverything.h"
+#endif
 #include "cWorldTourSelectEvent.h"
 #include "Libraries/Race/Source/GameDatabase.h"
 #include "Tools/ExcelConverter/GameFiles/ExcelData.h"
@@ -829,6 +832,9 @@ void cASNProfile::OnLoad()
 			}
 		}
 	}
+#ifdef __ANDROID__
+	UnlockEverything(*this);  // not in the original: when the start screen asked for it
+#endif
 }
 
 // the options' defaults (volumes, brightness and microphone at 75, communication on), with the
@@ -929,6 +935,9 @@ void cASNProfile::InitialisePlayerGameOptions(unsigned int keepDatabase)
 	FeGameDatabaseHelpers::SetCharacterModsBits(Hash("metalsonic"), 0x7F);
 	FeGameDatabaseHelpers::SetCharacterModsBits(Hash("yogscast"), 0x7F);
 	FeGameDatabaseHelpers::SetCharacterModsBits(Hash("dragon"), 0x7F);
+#ifdef __ANDROID__
+	UnlockEverything(*this);  // not in the original: when the start screen asked for it
+#endif
 }
 
 void cASNProfile::Reset()
