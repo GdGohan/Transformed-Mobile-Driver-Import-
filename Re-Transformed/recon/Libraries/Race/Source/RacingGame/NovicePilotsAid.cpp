@@ -23,11 +23,13 @@
 #include "SlCore/Common/FnvHashLiteral.h"
 #include "SeSceneGraph/Common/SeScene.h"
 #include "SeSceneGraph/Common/SeGraphNode.h"
+#include "SeRender/Common/SeWindow.h"
 #include "SlCore/Common/SlColourStatic.h"
 #include "Libraries/Water/Common/Water13Simulation.h"
 #include "SlMaths/Common/SlMathUtils.h"
 #include "Libraries/Race/Source/VehicleAudioTweaks.h"
 #include <math.h>
+#include <string.h>
 #include <new>
 #include <malloc.h>
 
@@ -170,8 +172,9 @@ void NovicePilotsAid::GetRouteMarkers(SlSimdMath::SlVector4* positions, unsigned
 	const unsigned int first = m_pRacer->m_lineTracker.m_location.m_segment;
 	for (unsigned int i = 0; i < count; ++i)
 	{
-		positions[i] = m_pRoute->m_pSegments[first + i].m_pLink->m_pFrom->m_position;
-		indices[i] = first + i;
+		const unsigned int segment = (first + i) % static_cast<unsigned int>(m_pRoute->m_count);  // not in the original: the wrap
+		positions[i] = m_pRoute->m_pSegments[segment].m_pLink->m_pFrom->m_position;
+		indices[i] = segment;
 	}
 }
 
@@ -642,9 +645,15 @@ void NovicePilotsAid::UpdateEffects(GameEffectAnimation* effect, const SlSimdMat
 	const SlSimdMath::SlVec up(waypoint->m_up);
 	const SlSimdMath::SlVec at(position);
 	SeInstanceTransformNode* const node = effect->m_pRoot;
+	SlSimdMath::SlMatrix4& m = node->m_local;
+	if (ms_bMovingMarkers == 0 && memcmp(&m.row[3], &position, 3 * sizeof(float)) != 0)
+	{
+		// uncapped (not in the original game): the markers stand still along the line, and when the racer passes one each
+		// takes the next one's place, 7.5 m on: drawn there at once, or the blend slides the whole line forward
+		SeWindowManager_SnapTree(node);
+	}
 	node->SignalDirty();
 	node->m_bLocalChanged = 1;
-	SlSimdMath::SlMatrix4& m = node->m_local;
 	SlSimdMath::Cross3(up, forward).Store(m.row[0]);
 	forward.Store(m.row[1]);
 	up.Store(m.row[2]);

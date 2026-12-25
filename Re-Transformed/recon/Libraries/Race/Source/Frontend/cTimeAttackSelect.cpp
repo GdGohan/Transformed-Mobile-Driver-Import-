@@ -257,7 +257,7 @@ void cTimeAttackSelect::SetupSpectreMetaData(int record)
 	HotLapSpectre* const spectre = g_HotLapSpectre;
 	if (spectre->m_pData != 0)
 	{
-		::operator delete(spectre->m_pData);
+		delete[] static_cast<char*>(spectre->m_pData);
 		spectre->m_pData = 0;
 	}
 	const unsigned int score = (m_caches[m_selectedBoard].m_count != 0 && m_caches[m_selectedBoard].m_count != -1) ? m_caches[m_selectedBoard].m_scores[index] : 0;
@@ -277,7 +277,6 @@ void cTimeAttackSelect::SetupGhost()
 {
 	const void* const source = Leaderboards_GetAttachmentPtr();
 	const unsigned int size = Leaderboards_GetAttachmentSize();
-	// an array new; SetupSpectreMetaData frees it with a scalar delete
 	g_HotLapSpectre[m_ghostsLeft].m_pData = new char[kGhostDataSize];
 	memcpy(g_HotLapSpectre[m_ghostsLeft].m_pData, source, size);
 }
@@ -560,7 +559,9 @@ TrackInfo* cTimeAttackSelect::GetSelectedTrack()
 	if (m_uiSelectedTA == kDlcGP)
 	{
 		const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
-		return tracks[m_uiSelectedTATrack];
+		// not in the original: a track has two cells (its mirrored version is the second), and the test of the index. The
+		// original took the cell for the track, past the end from the last tracks' cells
+		return (m_uiSelectedTATrack >> 1) < tracks.size() ? tracks[m_uiSelectedTATrack >> 1] : 0;
 	}
 	const std::vector<GPInfo*> gps = FeGameDatabaseHelpers::GetAllGPs();
 	GPInfo* const cup = gps[m_uiSelectedTA];
@@ -602,7 +603,8 @@ void cTimeAttackSelect::SetTrackNewToFalse()
 	else
 	{
 		const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
-		TrackInfo* const track = tracks[m_uiSelectedTATrack >> 1];
+		// not in the original: the test of the index
+		TrackInfo* const track = (m_uiSelectedTATrack >> 1) < tracks.size() ? tracks[m_uiSelectedTATrack >> 1] : 0;
 		if (track != 0)
 		{
 			if ((m_uiSelectedTATrack & 1) != 0)
@@ -1108,6 +1110,7 @@ void cTimeAttackSelect::LeaderboardUpdate()
 		{
 			m_list = 1;
 			m_boardState = kBoard_NextGhost;
+			return;  // (the original went on with record -1)
 		}
 		if (!Leaderboards_HasAttachment(m_list, record))
 		{
@@ -1531,17 +1534,21 @@ bool cTimeAttackSelect::NavigateTrack(unsigned int direction)
 	if (m_uiSelectedTA == kDlcGP)
 	{
 		const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
-		const TrackInfo* const track = tracks[m_uiSelectedTATrack >> 1];
-		const int board = track->m_networkId;
-		m_selectedBoard = board - 1;
-		if ((m_uiSelectedTATrack & 1) == 0)
+		// not in the original: the test of the index
+		const TrackInfo* const track = (m_uiSelectedTATrack >> 1) < tracks.size() ? tracks[m_uiSelectedTATrack >> 1] : 0;
+		if (track != 0)
 		{
-			unlocked = track->m_unlocked != 0;
-		}
-		else
-		{
-			unlocked = track->m_mirrorUnlocked != 0;
-			m_selectedBoard = board + kMirrorBoardOffset - 1;
+			const int board = track->m_networkId;
+			m_selectedBoard = board - 1;
+			if ((m_uiSelectedTATrack & 1) == 0)
+			{
+				unlocked = track->m_unlocked != 0;
+			}
+			else
+			{
+				unlocked = track->m_mirrorUnlocked != 0;
+				m_selectedBoard = board + kMirrorBoardOffset - 1;
+			}
 		}
 	}
 	else
@@ -1787,6 +1794,10 @@ void cTimeAttackSelect::Update()
 			{
 				SetTrackNewToFalse();
 				const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
+				if ((m_uiSelectedTATrack >> 1) >= tracks.size())  // not in the original: the test of the index
+				{
+					return;
+				}
 				TrackInfo* const track = tracks[m_uiSelectedTATrack >> 1];
 				if ((m_uiSelectedTATrack & 1) != 0)
 				{

@@ -15,6 +15,8 @@
 # differences and a stutter map in <mode>\capture\burst_N). Results: build\tests\game\report.txt. Exit code 0 when all pass.
 # The game's random numbers start from -Seed (SART_SEED: the same AI field and choices every run; by default the one
 # the caller's SART_SEED gives, else 12345, the benchmarks'); -Seed 0 picks a new one, shown in the report to repeat it.
+# Several can run at once (in different modes: each mode has one results folder): every running game has a shader cache of
+# its own (build\tests\dxvk_cache), as DXVK lets only one game use a cache and the others stall while they load.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Sonic & All-Stars Racing Transformed",
     [string]$Exe = "",
@@ -45,6 +47,7 @@ param(
     [switch]$MachineGun,  # racing: the first car holds the machine gun and fires it while it flies (SART_MACHINEGUN; pick a race with flying), its tracers' sweeps judged
     [switch]$KeyTaps,  # with -Menu: no scripted presses; short down / up arrow taps made at the keyboard's read (SART_KEYTAPS), each to be taken by the menus
     [switch]$Steam,  # Steam on (SteamAppId set, as steam_appid.txt would): the game is started in its folder, which has none
+    [switch]$NoDlc,  # without the downloaded characters and tracks, which the game otherwise has in a test run whoever owns them (SART_DLC; runs up to 600 s)
     [switch]$TexCheck,  # each texture also made by D3DX (d3dx9_43.dll from the DirectX runtime) and compared with the game's (SART_TEXCHECK, SlDdsTexture_Platform.h)
     [switch]$PauseTest,  # with -Hud: Escape (pausing) and Space (resuming) tapped in turn every 2.5 s from 6 s into racing; the pauses and resumes counted and the pauses timed from the press (SART_PAUSETEST, GamePause.cpp)
     [switch]$StuntTest,  # car 0 given a stunt key pressed in the air, held 45 ms then flicked 10 ms in turn, and its stunts' starts timed (SART_STUNTTEST, RaceHandler.cpp)
@@ -74,6 +77,12 @@ public static class SartWin {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    // the name of an exe's files in DXVK's shader cache (dxvk_shader_cache.cpp, getDefaultFilePaths): FNV-1a of "\name.exe"
+    public static string CacheName(string exe) {
+        ulong hash = 0xcbf29ce484222325;
+        foreach (byte b in System.Text.Encoding.UTF8.GetBytes("\\" + System.IO.Path.GetFileName(exe))) hash = unchecked((hash ^ b) * 0x100000001b3);
+        return hash.ToString("x16");
+    }
 }
 "@
 # window rectangles in real pixels, so the screenshots cover the window when the desktop is scaled
@@ -161,6 +170,45 @@ function Read-Log($path) {
     return $rows
 }
 
+# a file opened for this process alone, or $null when another has it
+function Open-Alone($path) {
+    try { return [System.IO.File]::Open($path, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None) }
+    catch [System.IO.IOException] { return $null }
+}
+
+# A shader cache folder that no running game uses, kept for the next runs, and the lock that reserves it while the game runs.
+# A new one starts as a copy of the player's cache, or of another run's when a game has that open
+function Get-ShaderCache($exe) {
+    $cacheRoot = Join-Path $root "build\tests\dxvk_cache"
+    $name = [SartWin]::CacheName($exe)
+    for ($i = 1; $i -le 16; $i++) {
+        $folder = Join-Path $cacheRoot "$i"
+        New-Item -ItemType Directory -Force $folder | Out-Null
+        $lock = Open-Alone (Join-Path $folder "lock")
+        if ($lock -eq $null) { continue }
+        $lut = Join-Path $folder "$name.dxvk.lut"; $bin = Join-Path $folder "$name.dxvk.bin"
+        if ((Test-Path $lut) -and (Test-Path $bin)) {
+            # (a game can outlive the test run that started it)
+            $free = Open-Alone $lut
+            if ($free -eq $null) { $lock.Dispose(); continue }
+            $free.Dispose()
+        } else {
+            $sources = @(Join-Path $env:LOCALAPPDATA "dxvk") + @(1..16 | Where-Object { $_ -ne $i } | ForEach-Object { Join-Path $cacheRoot "$_" })
+            foreach ($source in $sources) {
+                if (-not (Test-Path (Join-Path $source "$name.dxvk.lut"))) { continue }
+                try {
+                    Copy-Item (Join-Path $source "$name.dxvk.bin") $bin -Force -ErrorAction Stop
+                    Copy-Item (Join-Path $source "$name.dxvk.lut") $lut -Force -ErrorAction Stop
+                    break
+                } catch { Remove-Item $bin, $lut -Force -ErrorAction SilentlyContinue }
+            }
+            if (-not (Test-Path $lut)) { Write-Host "shader cache $i starts empty: this run stalls more while it loads" }
+        }
+        return @{ Folder = $folder; Lock = $lock }
+    }
+    throw "no free shader cache in $cacheRoot"
+}
+
 $report = New-Object System.Collections.Generic.List[string]
 $spotFrames = New-Object System.Collections.Generic.List[object]  # a frame of each burst, for the spot check sheet
 if ($SpotSeed -eq 0) { $SpotSeed = Get-Random -Minimum 1 -Maximum 1000000 }
@@ -187,7 +235,7 @@ foreach ($mode in $Modes.Split(",")) {
     Write-Host "== $mode ($Seconds s)"
 
     # the game's console output to files; the settings through the environment (Start-Process inherits it)
-    $names = @("SART_FRAMECAP", "SART_VSYNC", "SART_WINDOWED", "SART_SELFTEST_LOG", "SART_SELFTEST_SECONDS", "SART_SKIPINTRO", "SART_AUTORACE", "SART_SELFTEST_RACE", "SART_CAPTURE", "SART_CAPTURE_FRAMES", "SART_CAPTURE_DIR", "SART_RESPOT", "SART_FRAMETIME_LOG", "SART_SIMRATE", "SART_AUTOEVENT", "SART_EVENTLIST", "SART_AUTOHUD", "SART_CAR0", "SART_ALLSTAR", "SART_AUTOMENU", "SART_TESTCURSOR", "SART_KEYTAPS", "SART_MACHINEGUN", "SART_MENUKEYS", "SART_MENULOG", "SART_SAVEFILE", "SART_TEXCHECK", "SART_VULKAN", "SART_RESIZABLEBAR", "SART_LOWLATENCY", "SART_SEED", "SART_HUDFRAME", "SART_STUNTTEST", "SART_PAUSETEST", "DXVK_LOG_PATH", "SteamAppId")
+    $names = @("SART_FRAMECAP", "SART_VSYNC", "SART_WINDOWED", "SART_SELFTEST_LOG", "SART_SELFTEST_SECONDS", "SART_SKIPINTRO", "SART_AUTORACE", "SART_SELFTEST_RACE", "SART_CAPTURE", "SART_CAPTURE_FRAMES", "SART_CAPTURE_DIR", "SART_RESPOT", "SART_FRAMETIME_LOG", "SART_SIMRATE", "SART_AUTOEVENT", "SART_EVENTLIST", "SART_AUTOHUD", "SART_CAR0", "SART_ALLSTAR", "SART_AUTOMENU", "SART_TESTCURSOR", "SART_KEYTAPS", "SART_MACHINEGUN", "SART_MENUKEYS", "SART_MENULOG", "SART_SAVEFILE", "SART_TEXCHECK", "SART_VULKAN", "SART_RESIZABLEBAR", "SART_LOWLATENCY", "SART_SEED", "SART_DLC", "SART_HUDFRAME", "SART_STUNTTEST", "SART_PAUSETEST", "DXVK_LOG_PATH", "SteamAppId")
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process"); [Environment]::SetEnvironmentVariable($name, $null, "Process") }
     # Vulkan and <lowlatency> are on by default: a mode that does not ask for them runs without, so its results stay
@@ -195,6 +243,7 @@ foreach ($mode in $Modes.Split(",")) {
     if ($mode -ne "default" -and $mode -ne "file") { [Environment]::SetEnvironmentVariable("SART_VULKAN", "0", "Process"); [Environment]::SetEnvironmentVariable("SART_LOWLATENCY", "0", "Process") }
     foreach ($entry in $modeTable[$mode].GetEnumerator()) { if ($entry.Key -like "SART_*") { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process") } }
     [Environment]::SetEnvironmentVariable("SART_SEED", "$Seed", "Process")
+    if (-not $NoDlc) { [Environment]::SetEnvironmentVariable("SART_DLC", "1", "Process") }
     # a settings file of the mode's own (only the keys the run needs; the player's settings.xml is not touched)
     $savedSettings = [Environment]::GetEnvironmentVariable("SART_SETTINGS", "Process")
     if ($modeTable[$mode].PHYSICSRATE -or $modeTable[$mode].SHADOWLEVEL -or $modeTable[$mode].TEXTURELEVEL) {
@@ -295,46 +344,55 @@ foreach ($mode in $Modes.Split(",")) {
     $exeDir = Split-Path -Parent $Exe
     $steamDll = Join-Path $GameDir "steam_api.dll"
     if ((Test-Path $steamDll) -and -not (Test-Path (Join-Path $exeDir "steam_api.dll"))) { Copy-Item $steamDll $exeDir }
+    # a shader cache of the run's own, unless the caller names one
+    $savedCache = [Environment]::GetEnvironmentVariable("DXVK_SHADER_CACHE_PATH", "Process")
+    $shaderCache = $(if ($savedCache) { $null } else { Get-ShaderCache $Exe })
+    if ($shaderCache -ne $null) { [Environment]::SetEnvironmentVariable("DXVK_SHADER_CACHE_PATH", $shaderCache.Folder, "Process") }
     try {
-        $process = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -WindowStyle Normal `
-            -RedirectStandardOutput (Join-Path $dir "stdout.txt") -RedirectStandardError (Join-Path $dir "stderr.txt")
-        $null = $process.Handle   # held so the exit code and time can be read later
+        try {
+            $process = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -WindowStyle Normal `
+                -RedirectStandardOutput (Join-Path $dir "stdout.txt") -RedirectStandardError (Join-Path $dir "stderr.txt")
+            $null = $process.Handle   # held so the exit code and time can be read later
+        } finally {
+            foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
+            [Environment]::SetEnvironmentVariable("SART_SETTINGS", $savedSettings, "Process")
+            [Environment]::SetEnvironmentVariable("DXVK_SHADER_CACHE_PATH", $savedCache, "Process")
+        }
+        $started = Get-Date
+        $hang = $null
+        $quitAt = $null
+        $nextShot = $(if ($racing) { 1.0e9 } else { $WarmUp })   # racing: from the race start
+        $raceAt = $null
+        $shot = 0
+        $focused = $false
+        while (-not $process.HasExited) {
+            Start-Sleep -Milliseconds 500
+            $elapsed = ((Get-Date) - $started).TotalSeconds
+            if (-not $focused) {
+                $process.Refresh()
+                if ($process.MainWindowHandle -ne [IntPtr]::Zero) { [SartWin]::SetForegroundWindow($process.MainWindowHandle) | Out-Null; $focused = $true }
+            }
+            if ((Test-Path $logPath)) {
+                $live = Read-Shared $logPath
+                if ($quitAt -eq $null -and $live -match "# quit") { $quitAt = $elapsed }
+                if ($racing -and $raceAt -eq $null -and $live -match "# race 1") { $raceAt = $elapsed; $nextShot = $elapsed + 2 }
+                $quiet = ((Get-Date) - (Get-Item $logPath).LastWriteTime).TotalSeconds
+                if ($quitAt -eq $null -and $quiet -gt $HangSeconds) { $hang = "log quiet for $([int]$quiet) s at $([int]$elapsed) s"; break }
+                if ($quitAt -ne $null -and $elapsed - $quitAt -gt $ShutdownSeconds) { $hang = "still running $([int]($elapsed - $quitAt)) s after quitting"; break }
+            } elseif ($elapsed -gt 60) { $hang = "no log after 60 s"; break }
+            if ($elapsed -gt $Seconds + 130 + $ShutdownSeconds) { $hang = "still running $([int]$elapsed) s after start"; break }
+            if ($ShotEvery -gt 0 -and $elapsed -ge $nextShot -and $quitAt -eq $null) {
+                try { Save-Shot $process (Join-Path $dir ("shot_{0:D2}.png" -f $shot)) } catch { }
+                $shot++; $nextShot += $ShotEvery
+            }
+        }
+        if ($hang -ne $null) {
+            try { Save-Shot $process (Join-Path $dir "hang.png") } catch { }
+            try { $process.Kill() } catch { }
+            $process.WaitForExit(10000) | Out-Null
+        }
     } finally {
-        foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
-        [Environment]::SetEnvironmentVariable("SART_SETTINGS", $savedSettings, "Process")
-    }
-    $started = Get-Date
-    $hang = $null
-    $quitAt = $null
-    $nextShot = $(if ($racing) { 1.0e9 } else { $WarmUp })   # racing: from the race start
-    $raceAt = $null
-    $shot = 0
-    $focused = $false
-    while (-not $process.HasExited) {
-        Start-Sleep -Milliseconds 500
-        $elapsed = ((Get-Date) - $started).TotalSeconds
-        if (-not $focused) {
-            $process.Refresh()
-            if ($process.MainWindowHandle -ne [IntPtr]::Zero) { [SartWin]::SetForegroundWindow($process.MainWindowHandle) | Out-Null; $focused = $true }
-        }
-        if ((Test-Path $logPath)) {
-            $live = Read-Shared $logPath
-            if ($quitAt -eq $null -and $live -match "# quit") { $quitAt = $elapsed }
-            if ($racing -and $raceAt -eq $null -and $live -match "# race 1") { $raceAt = $elapsed; $nextShot = $elapsed + 2 }
-            $quiet = ((Get-Date) - (Get-Item $logPath).LastWriteTime).TotalSeconds
-            if ($quitAt -eq $null -and $quiet -gt $HangSeconds) { $hang = "log quiet for $([int]$quiet) s at $([int]$elapsed) s"; break }
-            if ($quitAt -ne $null -and $elapsed - $quitAt -gt $ShutdownSeconds) { $hang = "still running $([int]($elapsed - $quitAt)) s after quitting"; break }
-        } elseif ($elapsed -gt 60) { $hang = "no log after 60 s"; break }
-        if ($elapsed -gt $Seconds + 130 + $ShutdownSeconds) { $hang = "still running $([int]$elapsed) s after start"; break }
-        if ($ShotEvery -gt 0 -and $elapsed -ge $nextShot -and $quitAt -eq $null) {
-            try { Save-Shot $process (Join-Path $dir ("shot_{0:D2}.png" -f $shot)) } catch { }
-            $shot++; $nextShot += $ShotEvery
-        }
-    }
-    if ($hang -ne $null) {
-        try { Save-Shot $process (Join-Path $dir "hang.png") } catch { }
-        try { $process.Kill() } catch { }
-        $process.WaitForExit(10000) | Out-Null
+        if ($shaderCache -ne $null) { $shaderCache.Lock.Dispose() }
     }
     $exitCode = $(if ($process.HasExited) { $process.ExitCode } else { "running" })
 

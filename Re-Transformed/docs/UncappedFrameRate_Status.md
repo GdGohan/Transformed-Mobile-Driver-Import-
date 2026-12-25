@@ -58,7 +58,7 @@ original's physics through the same path, the feel test's reference), `SART_FRAM
 | Camera blended per window on every display frame (view, fov, near, far) | `SeRender/Common/SeWindow.cpp` |
 | Particle systems blended with their emitters (exhausts no longer run a tick ahead of the car) | `SeParticle/Common/SeParticleSystem.cpp` |
 | Clock steps from the scheduler; the blend spans catch-up steps; deadline-based frame limiter | `SeApp.cpp`, `SeClockManager.cpp`, `SlDisplay_Platform.cpp` |
-| Explicit snaps: a snap applies to the node's next recorded position (respot, vehicle morph, Billy Hatchet ball respot, game camera cuts) | `SeInterpolation.h`, `SeWindow.cpp` (`SeWindowManager_SnapTree`, `_SnapCameraNode`), `Racer.cpp`, `RacerTransformService.cpp`, `GameCamera.cpp`, `Race_GameTypeBillyHatchet.cpp` |
+| Explicit snaps: a snap applies to the node's next recorded position (respot, vehicle morph, Billy Hatchet ball respot, game camera cuts; and things put elsewhere by less than the 10 m that snaps by itself: the flight line's markers, each taking the next one's place 7.5 m on, a boat's ripples, the collision sparks and the impact burst starting again at another point) | `SeInterpolation.h`, `SeWindow.cpp` (`SeWindowManager_SnapTree`, `_SnapCameraNode`), `Racer.cpp`, `RacerTransformService.cpp`, `GameCamera.cpp`, `Race_GameTypeBillyHatchet.cpp`, `NovicePilotsAid.cpp`, `GameEffectBoat.cpp`, `GameEffectSurfaceCollision.cpp`, `GameEffectImpactCollision.cpp` |
 | Spinning parts (wheels, propellers at speed): a turn over 90 degrees a tick keeps the newest tick's rotation while the position still blends, so the part stays on the car (the nearer tick's rotation flickers with the frame type) | `SeInterpolation.h` (`BlendWorld`, holdSpin) |
 | Camera cut on the same camera node (over 10 m or 90 degrees): view and lens both snap | `SeWindow.cpp` |
 | Vapour trail and slipstream heads pinned to the drawn car (the head placed along the trail by how far the frame is behind the tick) | `SeTickRate::FrameOffsetSince`, `GameEffectVapourTrail.cpp`, `GameEffectSlipstream.cpp` |
@@ -474,6 +474,24 @@ and that need no input to run. It runs at each display frame by the time that fr
   The node's update keeps the markers' bookkeeping (`SumoToolFrame_ReadAll`, the frame tick). The HUD's held frames
   keep their shift from the 60 Hz tick (`SumoToolHeld_Shift`). With `SART_HUDFRAME=0`, and as the tick loop closes,
   the node's update steps them as the original.
+- The menus' own slide of an object, the World Tour event grid's (between events, and to an unlocked event), is in
+  the draw group too (2026-12-24): `SumoToolFrame_StartSlide` / `Slide` / `EndSlide` (ST_FramePositions.h) place it
+  by the slide's time at each display frame, on the curve of the original's 60 Hz steps. Before, the menu moved it at
+  each tick while the shift to the frame's time still read it once a 60 Hz tick, so at 240 Hz it jumped back by up to
+  5 px (640 wide) at each 60 Hz tick. The stutter map does not see such a jump: measure an object's place.
+- The menus' camera zoom (`PlayNavigationZoomAnimation`) goes over 10 m in a tick, which the camera's blend took for
+  a cut: `SeWindowManager_CameraMoves` marks the tick's change as a move. Backwards it starts at the animation's end;
+  the original's first tick showed the wide shot.
+- Menu sweep in `sim60_144` (what moves only at ticks stands out): World Tour, Grand Prix, Time Attack, Single Race,
+  local Custom Game, options, licence and stickers, loading, race end, reward, World Tour options. Nothing else is
+  tick-only but the credits, a movie.
+- The XP bar (`GameStateShowRewardEarned.cpp`) and the fruit machine's third reel (`cFrontEndManager.cpp`), whose key
+  frame the menu sets at each tick, are held between the last two ticks' places at each display frame:
+  `SumoToolFrame_HoldBetween`. That reel's path (a near miss) never runs, as in the original: its chance is compared
+  with a value a percentage never has; it was checked with the test forced.
+- Swept since, with the scripted presses going on after a race: the fruit machine, reward screen, stickers, the star
+  count and unlock back in the World Tour, Grand Prix results, standings and podium, and the pause menu: none tick-only.
+  Not run: matchmaking and online lobbies (Steam). The friends button opens Steam's own overlay.
 
 ### The scene nodes (2026-12-15)
 
@@ -893,6 +911,13 @@ log's `# shaders` line says which were made, and one that can't be made leaves t
   - 3 (the default): four splits reaching twice as far as the track's three (the track sets that reach, mostly 320 units), the fourth
     in the grid's empty cell. One view only, and from `shadowlevel` 2. Materials that read the shadows themselves are
     compiled for three splits, so they get the first, third and fourth.
+- At every `shadowquality`, two faults of the original are fixed:
+  - The blend between two splits started part way to the sides of the picture, a circular seam (Graveyard Gig). The part
+    of a split drawn unblended is now a sphere about the split's own centre, from where the blend is measured
+    (`SlScenePSSMMaskTask_InnerRadius`).
+  - The light's view started a fixed distance from a split's centre (285 units on Temple Trouble), which cut off casters
+    nearer the light: the shadow on the lower left lane there was missing in the distance and grew in. It now starts at
+    the top of the track's casters (`SlScenePSSMTask::m_reach`), the biases kept the same in world units. No measurable cost.
 - `reflections` (`SART_REFLECTIONS`, `WaterReflections.cpp`): the water is drawn again over itself, and a ray
   reflected by its ripples is followed over the screen (24 steps, then 5 halvings). Where it finds nothing the original's
   cube map stays. The ripples are read 3 mip levels smoother than the water's, or fast water turns the picture to specks,
@@ -1023,6 +1048,9 @@ the scenes shown). Capture with seconds since the start (`-Race 0 -Menu -Capture
 `-MenuKeys "L3 A R3 A W A W | R L"` reaches single race track select and slides the islands both ways every 1.5 s
 from about 24.9 s (`-Capture "25.0s,28.0s" -CaptureFrames 150`). `-Cursor` (`SART_TESTCURSOR=1`) moves the mouse cursor round a circle,
 three seconds a turn by the wall clock, in place of the real mouse.
+
+Test runs have the downloaded characters and tracks without asking Steam (`SART_DLC=1`, only in a self-test run of up to
+600 s), so the random AI field differs from runs before 2026-12-24; `-NoDlc` leaves them out, as the benchmarks do.
 
 The game's random numbers start from `-Seed` (`SART_SEED`, default 12345, or the caller's `SART_SEED`), so every
 run has the same AI field; `-Seed 0` picks a new one and the report gives it. `tests\render_bench.ps1` (four-player

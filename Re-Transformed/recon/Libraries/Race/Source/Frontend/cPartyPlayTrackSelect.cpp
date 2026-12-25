@@ -114,7 +114,8 @@ void cPartyPlayTrackSelect::SetTrackNewToFalse()
 	if (m_uiSelectedGP == kDlcGP)
 	{
 		const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
-		TrackInfo* const track = tracks[m_uiSelectedGPTrack >> 1];
+		// not in the original: the test of the index
+		TrackInfo* const track = (m_uiSelectedGPTrack >> 1) < tracks.size() ? tracks[m_uiSelectedGPTrack >> 1] : 0;
 		if (track != 0)
 		{
 			if ((m_uiSelectedGPTrack & 1) == 0)
@@ -161,7 +162,7 @@ TrackInfo* cPartyPlayTrackSelect::GetSelectedTrack()
 	if (m_uiSelectedGP == kDlcGP)
 	{
 		const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
-		return tracks[m_uiSelectedGPTrack >> 1];
+		return (m_uiSelectedGPTrack >> 1) < tracks.size() ? tracks[m_uiSelectedGPTrack >> 1] : 0;  // not in the original: the test of the index
 	}
 	const std::vector<GPInfo*> gps = FeGameDatabaseHelpers::GetAllGPs();
 	GPInfo* const gp = gps[m_uiSelectedGP];
@@ -735,6 +736,10 @@ void cPartyPlayTrackSelect::Update()
 			{
 				SetTrackNewToFalse();
 				const std::vector<TrackInfo*> tracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
+				if ((m_uiSelectedGPTrack >> 1) >= tracks.size())  // not in the original: the test of the index
+				{
+					return;
+				}
 				TrackInfo* const track = tracks[m_uiSelectedGPTrack >> 1];
 				g_PartyPlaySelectedTrack = track;
 				bool mirrored;

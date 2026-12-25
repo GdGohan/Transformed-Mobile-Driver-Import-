@@ -543,7 +543,10 @@ void SeWindowNode::UpdateRenderTasks(SlRenderContext& context, void*)
 	if (m_pssmTask.Get() != 0)
 	{
 		m_pssmTask->m_enabled = m_bRenderTaskShadowMaps;
-		m_pssmMaskTask->m_enabled = m_bRenderTaskShadowMaps;
+		if (m_pssmMaskTask.Get() != 0)  // not in the original: the test
+		{
+			m_pssmMaskTask->m_enabled = m_bRenderTaskShadowMaps;
+		}
 		const SlResPtr<SlTexture> colour = m_targets[3];
 		const SlResPtr<SlTexture> gBuffer0 = m_targets[5];
 		const SlResPtr<SlTexture> gBuffer1 = m_targets[6];
@@ -592,7 +595,10 @@ void SeWindowManager::RenderTaskRenderDisplayLists(SlRenderContext& context, voi
 		SlRenderer_Platform::ClearRenderTarget(context, clear);
 		SlRenderer::PopViewport(context);
 	}
-	for (std::list<SePtr<SeWindowNode> >::const_iterator it = ms_pActiveRenderTaskWindows->begin(); it != ms_pActiveRenderTaskWindows->end(); ++it)
+	// not in the original: the test (the list goes when the game closes)
+	static const std::list<SePtr<SeWindowNode> > s_none;
+	const std::list<SePtr<SeWindowNode> >& windows = ms_pActiveRenderTaskWindows != 0 ? *ms_pActiveRenderTaskWindows : s_none;
+	for (std::list<SePtr<SeWindowNode> >::const_iterator it = windows.begin(); it != windows.end(); ++it)
 	{
 		SeWindowNode* const window = it->Get();
 		const unsigned int flags = window->m_nodeFlags;

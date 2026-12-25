@@ -616,20 +616,210 @@ void SumoToolFrame_Track(unsigned int hash, unsigned int parts)
 	}
 }
 
-void SumoToolFrame_Stop(unsigned int hash)
+namespace
 {
-	CObjectEntry* const object = g_object_manager.GetSmObject(hash);
+	struct SumoToolSlide
+	{
+		unsigned int m_hash;  // the object's, looked up before each use; 0: no slide
+		unsigned int m_tick;  // SeTickRate::g_simTick as the menu last gave the slide's time
+		float m_elapsed;
+		float m_length;
+		float m_from[2];
+		float m_to[2];
+	};
+	SumoToolSlide g_SumoToolSlide = {};
+
+	// The share of the way left at a time in the slide. The original took a share t / length of the way left at each
+	// 60 Hz tick; this is that product over the ticks as a function of the time, the same at any rate: the exponential
+	// of 60 a second times the integral of ln(1 - t / length), taken from the middle of a tick, where it matches the
+	// original's ticks.
+	float SumoToolSlide_Left(float elapsed, float length)
+	{
+		if (elapsed <= 0.0f)
+		{
+			return 1.0f;
+		}
+		const float rate = static_cast<float>(SeTickRate::kBaseRate);
+		const float half = 0.5f / rate;
+		const float start = 1.0f - half / length;
+		const float end = 1.0f - (elapsed + half) / length;
+		if (elapsed >= length || start <= 0.0f)
+		{
+			return 0.0f;
+		}
+		const float atEnd = end > 0.0f ? end * logf(end) - end : 0.0f;
+		return expf(-rate * length * (atEnd - (start * logf(start) - start)));
+	}
+
+	void SumoToolSlide_Place(float elapsed)
+	{
+		const SumoToolSlide& slide = g_SumoToolSlide;
+		CObjectEntry* const object = g_object_manager.GetSmObject(slide.m_hash);
+		if (object == 0)
+		{
+			g_SumoToolSlide.m_hash = 0;
+			return;
+		}
+		const float left = SumoToolSlide_Left(elapsed, slide.m_length);
+		object->m_state.m_x = slide.m_to[0] + (slide.m_from[0] - slide.m_to[0]) * left;
+		object->m_state.m_y = slide.m_to[1] + (slide.m_from[1] - slide.m_to[1]) * left;
+		object->UpdateRenderProperties();
+	}
+
+	// the draw group's: the slide at the display frame's time
+	void SumoToolSlide_FrameUpdate()
+	{
+		// (not given its time in the newest tick: the menu is not updating, the object stays where it is)
+		if (g_SumoToolSlide.m_hash == 0 || SeTickRate::g_hudPerFrame == 0 || g_SumoToolSlide.m_tick != SeTickRate::g_simTick)
+		{
+			return;
+		}
+		SumoToolSlide_Place(g_SumoToolSlide.m_elapsed + SeTickRate::ClampFrameOffset(SeTickRate::FrameOffsetSinceOnMain(g_SumoToolSlide.m_tick)));
+	}
+}
+
+void SumoToolFrame_StartSlide(unsigned int hash, float targetX, float targetY, float length)
+{
+	const CObjectEntry* const object = g_object_manager.GetSmObject(hash);
 	if (object == 0)
+	{
+		g_SumoToolSlide.m_hash = 0;
+		return;
+	}
+	g_SumoToolSlide.m_hash = hash;
+	g_SumoToolSlide.m_tick = SeTickRate::g_simTick;
+	g_SumoToolSlide.m_elapsed = 0.0f;
+	g_SumoToolSlide.m_length = length;
+	g_SumoToolSlide.m_from[0] = object->m_state.m_x;
+	g_SumoToolSlide.m_from[1] = object->m_state.m_y;
+	g_SumoToolSlide.m_to[0] = targetX;
+	g_SumoToolSlide.m_to[1] = targetY;
+	SeApp_AddFrameUpdate(&SumoToolSlide_FrameUpdate, 2);
+}
+
+void SumoToolFrame_Slide(float elapsed)
+{
+	if (g_SumoToolSlide.m_hash == 0)
 	{
 		return;
 	}
-	for (unsigned int i = 0; i < kSumoToolFrameSlots; ++i)
+	g_SumoToolSlide.m_tick = SeTickRate::g_simTick;
+	g_SumoToolSlide.m_elapsed = elapsed;
+	SumoToolSlide_Place(elapsed);
+}
+
+void SumoToolFrame_EndSlide()
+{
+	if (g_SumoToolSlide.m_hash != 0)
 	{
-		if (g_SumoToolFrame_slots[i].m_pObject == object)
+		SumoToolSlide_Place(g_SumoToolSlide.m_length);
+		g_SumoToolSlide.m_hash = 0;
+	}
+}
+
+namespace
+{
+	struct SumoToolBetween
+	{
+		unsigned int m_hash;  // the object's, looked up before each use; 0: a free slot
+		unsigned int m_from;
+		unsigned int m_to;
+		unsigned int m_tick;  // SeTickRate::g_simTick at the last update
+		unsigned int m_span;  // the ticks from the update before (1 at every tick; 0: nothing to blend from)
+		float m_last;
+		float m_now;
+		float m_shownFrame;  // the key frame a display frame left the object at
+		unsigned int m_shown;  // a display frame moved it since the last update
+	};
+	const unsigned int kSumoToolBetweens = 16;
+	SumoToolBetween g_SumoToolBetween_slots[kSumoToolBetweens];
+	const float kSumoToolBetween_Jump = 0.25f;
+
+	// the draw group's: each object between its last two updates' places. One not updated any more is put where its
+	// last update had it, unless something else has moved it since, and let go.
+	void SumoToolBetween_FrameUpdate()
+	{
+		if (SeTickRate::g_hudPerFrame == 0)
 		{
-			g_SumoToolFrame_slots[i].m_pObject = 0;
+			return;
+		}
+		for (unsigned int i = 0; i < kSumoToolBetweens; ++i)
+		{
+			SumoToolBetween& slot = g_SumoToolBetween_slots[i];
+			if (slot.m_hash == 0)
+			{
+				continue;
+			}
+			CObjectEntry* const object = g_object_manager.GetSmObject(slot.m_hash);
+			const unsigned int since = SeTickRate::g_simTick - slot.m_tick;
+			if (object == 0 || since >= SeTickRate::TicksPerBaseTick())
+			{
+				if (object != 0 && slot.m_shown != 0 && object->m_animStart == object->m_animEnd && object->m_animFrame == slot.m_shownFrame)
+				{
+					object->SetObjectKeyframeByHash(slot.m_from, slot.m_to, slot.m_now, true);
+				}
+				slot.m_hash = 0;
+				continue;
+			}
+			// (moved by something else since its last update or frame)
+			if (slot.m_shown != 0 && (object->m_animStart != object->m_animEnd || object->m_animFrame != slot.m_shownFrame))
+			{
+				slot.m_hash = 0;
+				continue;
+			}
+			if (slot.m_span == 0 || slot.m_last == slot.m_now)
+			{
+				continue;
+			}
+			float alpha = (static_cast<float>(since) + SeTickRate::g_frameAlpha) / static_cast<float>(slot.m_span);
+			alpha = alpha > 1.0f ? 1.0f : alpha;
+			object->SetObjectKeyframeByHash(slot.m_from, slot.m_to, slot.m_last + (slot.m_now - slot.m_last) * alpha, true);
+			slot.m_shownFrame = object->m_animFrame;
+			slot.m_shown = 1;
 		}
 	}
+}
+
+void SumoToolFrame_HoldBetween(unsigned int hash, unsigned int from, unsigned int to, float t)
+{
+	g_object_manager.SetObjectKeyframeByHash(hash, from, to, t, true);
+	SumoToolBetween* slot = 0;
+	for (unsigned int i = 0; i < kSumoToolBetweens; ++i)
+	{
+		SumoToolBetween& other = g_SumoToolBetween_slots[i];
+		if (other.m_hash == hash)
+		{
+			slot = &other;
+			break;
+		}
+		if (slot == 0 && other.m_hash == 0)
+		{
+			slot = &other;
+		}
+	}
+	if (slot == 0)
+	{
+		return;
+	}
+	const unsigned int tick = SeTickRate::g_simTick;
+	const bool follows = slot->m_hash == hash && slot->m_from == from && slot->m_to == to;
+	if (!follows || slot->m_tick != tick)
+	{
+		const unsigned int span = tick - slot->m_tick;
+		slot->m_last = slot->m_now;
+		slot->m_span = follows && span <= SeTickRate::TicksPerBaseTick() ? span : 0;
+	}
+	if (!(fabsf(t - slot->m_last) <= kSumoToolBetween_Jump))
+	{
+		slot->m_span = 0;
+	}
+	slot->m_hash = hash;
+	slot->m_from = from;
+	slot->m_to = to;
+	slot->m_tick = tick;
+	slot->m_now = t;
+	slot->m_shown = 0;
+	SeApp_AddFrameUpdate(&SumoToolBetween_FrameUpdate, 3);
 }
 
 void SumoToolFrame_TrackHeld(unsigned int hash)

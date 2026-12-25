@@ -55,6 +55,7 @@
 #include "RaceNetworkManager.h"
 #include "SlMaths/Common/SlMathUtils.h"
 #include "VehicleAudioTweaks.h"
+#include "Libraries/SeSumoTool/SumoToolEm/ST_FramePositions.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -122,7 +123,7 @@ namespace
 float g_ShowReward_PictureTime;  // 0x00C4F420
 
 CSceneHelper g_ShowReward_PostRaceStrings;  // 0x00C4F468
-// the rewards scene helper: an array of one; the end-of-race checks also read rewards[1], one past its end
+// the rewards scene helper: an array of one
 CSceneHelper g_ShowReward_Rewards[1];  // 0x00C4F4C8
 // qsort comparisons of two standings, by score then racer (higher first, lower first)
 int CompareUInt64Descending(const void* first, const void* second)
@@ -292,6 +293,12 @@ void GameState_ShowRewardEarned::PlayerGrowXP::SetXPString()
 	m_uAnimHash = HashSceneObjectName(m_pScene->m_name.AsChar(), name);
 }
 
+// the bar's fill (not in the original: held by the draw group between the ticks, ST_FramePositions.h)
+static void ShowBar(const CSceneHelper* scene, const char* name, float fill)
+{
+	SumoToolFrame_HoldBetween(HashSceneObjectName(scene->m_name.AsChar(), name), Hash("XP_BAR_START"), Hash("XP_BAR_END"), fill);
+}
+
 void GameState_ShowRewardEarned::PlayerGrowXP::UpdateElements()
 {
 	char name[64];
@@ -356,19 +363,19 @@ void GameState_ShowRewardEarned::PlayerGrowXP::UpdateElements()
 		if (m_bFinishing == 0)
 		{
 			sprintf(name, "LEVEL_UP_GROUP_P%d", m_iPlayer + 1);
-			m_pScene->SetObjectKeyframe(name, "XP_BAR_START", "XP_BAR_END", m_uLevel < 5 ? m_fXP / m_fXPNeeded : 1.0f, true);
+			ShowBar(m_pScene, name, m_uLevel < 5 ? m_fXP / m_fXPNeeded : 1.0f);
 			return;
 		}
 		RaceHandler::m_pWorld->m_pAudioManager->Play2DSound(SlStringT<char>("Play_Text_Inside_Boxes_Move"), 0, 0);
 		sprintf(name, "LEVEL_UP_GROUP_P%d", m_iPlayer + 1);
-		m_pScene->SetObjectKeyframe(name, "XP_BAR_START", "XP_BAR_END", m_fXP / m_fXPNeeded, true);
+		ShowBar(m_pScene, name, m_fXP / m_fXPNeeded);
 		sprintf(name, "REWARD_STRING_P%d", m_iPlayer + 1);
 		m_pScene->PlayObjectAnim(name, "STRING_OFF_START", "STRING_OFF_END", PLAYBACK_LINEAR, true);
 		m_uAnimHash = HashSceneObjectName(m_pScene->m_name.AsChar(), name);
 		return;
 	}
 	sprintf(name, "LEVEL_UP_GROUP_P%d", m_iPlayer + 1);
-	m_pScene->SetObjectKeyframe(name, "XP_BAR_START", "XP_BAR_END", m_fXP / m_fXPNeeded, true);
+	ShowBar(m_pScene, name, m_fXP / m_fXPNeeded);
 	sprintf(name, "REWARDS_P%d", m_iPlayer + 1);
 	m_pScene->PlayObjectAnim(name, "LEVEL_UP_START", "LEVEL_UP_END", PLAYBACK_LINEAR, true);
 	m_uAnimHash = HashSceneObjectName(m_pScene->m_name.AsChar(), name);
@@ -1226,7 +1233,7 @@ void GameState_ShowRewardEarned::OnUpdate()
 					}
 				}
 				const char glyph[4] = { '\xEF', '\x80', '\x80', 0 };
-				m_aPlayers[i - 1].RegisterItem(Hash("TOKENS_COLLECTED"), Hash("REWARDS"), racer->m_experience, glyph, 1.0f, 0);
+				m_aPlayers[i - 1].RegisterItem(Hash("TOKENS_COLLECTED"), Hash("REWARDS"), racer != 0 ? racer->m_experience : 0, glyph, 1.0f, 0);
 				m_aPlayers[i - 1].RegisterItem(Hash("XP_POINTS_TOTAL"), Hash("REWARDS"), sum, "", 0.0f, 0);
 			}
 		}
@@ -1271,7 +1278,8 @@ void GameState_ShowRewardEarned::OnUpdate()
 		break;
 	}
 	case kState_RewardsHold:
-		if (rewards.ObjectAnimFinished() && g_ShowReward_Rewards[1].ObjectAnimFinished() &&
+		// (the original also asked a second scene here and below, past the end of the array of one)
+		if (rewards.ObjectAnimFinished() &&
 			(InputSkip(cFrontEndManager::m_MasterPlayerDevice, 1, 1) || m_bTouchSkip != 0 || m_tTimer.HasExpired()))
 		{
 			m_bTouchSkip = 0;
@@ -1280,7 +1288,7 @@ void GameState_ShowRewardEarned::OnUpdate()
 		}
 		break;
 	case kState_RewardsOff:
-		if (rewards.ObjectAnimFinished() && g_ShowReward_Rewards[1].ObjectAnimFinished())
+		if (rewards.ObjectAnimFinished())
 		{
 			rewards.HideObject("REWARDS_GROUP", true);
 			m_iState = kState_Licence;

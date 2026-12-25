@@ -66,6 +66,8 @@ SlInstanceParticleEmitter::SlInstanceParticleEmitter()
 	SlSimdMath::SlMat::Identity().Store(m_frameWorld);
 	m_frameWorldStep = 0;
 	m_frameFixedSpawn = 0;
+	m_burstLeft = 0.0f;
+	m_emissionStarts = 1;
 }
 
 void SlInstanceParticleEmitter::AddToSystem(SlInstanceParticleSystem* system)
@@ -89,6 +91,8 @@ void SlInstanceParticleEmitter::ResetTimingVariables()
 	m_bursts = 0;
 	m_startDelay = delay;
 	m_burstTimer = delay;
+	m_burstLeft = 0.0f;
+	m_emissionStarts = 1;
 	m_carried = 0.0f;
 }
 
@@ -177,17 +181,23 @@ void SlInstanceParticleEmitter::Init(SlDefinitionParticleEmitter* definition, Sl
 	}
 }
 
-// the particles to spawn this frame
+// The particles to spawn this step.
+// Not in the original: how many do not depend on the step. The original asked once a step whether a burst was on and spawned
+// for the whole step, so a burst had its rate times its length rounded up to steps: the picture in a racer's transformation,
+// 100 a second for 0.001 s, was one particle from a 60 Hz tick and none from a short frame. Here an emission's first particle
+// comes at its start and the others 1 / rate apart, as long as it lasts: its rate times its length, rounded up. An emission is a
+// constant emitter's from its trigger, or a burst with those that follow it without a gap; the steps' parts of it, and as many
+// bursts as a step covers, are added up exactly.
 void SlInstanceParticleEmitter::Update(float dt)
 {
 	m_spawnCount = 0;
 	const unsigned int flags = m_uFlags;
-	if ((flags & kFlag_WaitForTrigger) != 0 || (flags & kFlag_On) == 0 || m_pStyle == 0)
+	if ((flags & kFlag_WaitForTrigger) != 0 || (flags & kFlag_On) == 0 || m_pStyle == 0 || dt <= 0.0f)
 	{
 		return;
 	}
 	const SlDefinitionParticleEmitter* const definition = m_pDefinition;
-	int spawning = 0;
+	const SlParticleEmitterTimingParams& timing = definition->m_timingParams;
 	if (m_startDelay > FLT_EPSILON)
 	{
 		m_startDelay -= dt;
@@ -195,72 +205,17 @@ void SlInstanceParticleEmitter::Update(float dt)
 		{
 			return;
 		}
+		// (what is left of the step, where the original went on with all of it)
+		dt = -m_startDelay;
 		m_startDelay = 0.0f;
-	}
-	const float rate = (flags & kFlag_RateAsIs) != 0 ? m_fSpawnRateModifier : definition->m_timingParams.m_fSpawnRate * m_fSpawnRateModifier;
-	const float perSecond = rate * g_SlParticle_RateScale;
-	float spawn = 0.0f;
-	if ((definition->m_timingParams.m_uiFlags & SlParticleEmitterTimingParams::kFlag_ConstantSpawn) == 0)
-	{
-		m_burstTimer -= dt;
-		if (m_burstTimer < 0.0f)
+		if (dt <= 0.0f)
 		{
-			const int repeats = definition->m_timingParams.m_iNumSpawns;
-			if (repeats < 0 || m_bursts < repeats)
-			{
-				m_burstGap = static_cast<float>(rand() % 10000) / 10000.0f * definition->m_timingParams.m_fSpawnDelayRandom + definition->m_timingParams.m_fSpawnDelay;
-				const float length = static_cast<float>(rand() % 10000) / 10000.0f * definition->m_timingParams.m_fSpawnDurationRandom +
-					definition->m_timingParams.m_fSpawnDuration;
-				++m_bursts;
-				m_burstLength = length;
-				m_burstTimer = length + m_burstGap;
-				if (m_burstLength <= 0.0f)
-				{
-					spawn = perSecond;
-					m_carried = 0.0f;
-				}
-			}
-			else
-			{
-				if ((definition->m_timingParams.m_uiFlags & SlParticleEmitterTimingParams::kFlag_WaitForTrigger) != 0)
-				{
-					m_uFlags = flags | kFlag_WaitForTrigger;
-				}
-				m_burstTimer = 0.0f;
-			}
-		}
-		if (m_burstLength != 0.0f && m_burstGap < m_burstTimer)
-		{
-			spawn = m_carried + perSecond * dt;
-			const SlRampf32* const ramp = definition->m_pBurstShape;
-			if (ramp == 0)
-			{
-				spawning = 1;
-			}
-			else
-			{
-				const float zero = 0.0f;
-				const float elapsed = m_burstTimer - m_burstGap;
-				const float ratio = 1.0f - SlMax(zero, elapsed) / m_burstLength;
-				float shape = 0.0f;
-				ramp->GetValue(ratio, &shape);
-				spawning = 1;
-				spawn = shape * spawn;
-			}
+			return;
 		}
 	}
-	else
-	{
-		spawning = 1;
-		spawn = dt * perSecond + m_carried;
-	}
-	if (definition->m_spawnParams.m_flagBits.m_interFrameInterpolation != 0 && (definition->m_timingParams.m_uiFlags & SlParticleEmitterTimingParams::kFlag_ParticlesPerMetre) != 0)
-	{
-		using namespace SlSimdMath;
-		const float moved = Sqrt(LengthSq3(SlVec(m_world.row[3]) - SlVec(m_previousWorld.row[3]))).X();
-		spawn = definition->m_timingParams.m_fPPM * moved * m_fSpawnRateModifier + spawn;
-	}
-	if ((definition->m_timingParams.m_uiFlags & SlParticleEmitterTimingParams::kFlag_SpawnRateNoise) != 0 && spawning != 0)
+	const float modifiedRate = (flags & kFlag_RateAsIs) != 0 ? m_fSpawnRateModifier : timing.m_fSpawnRate * m_fSpawnRateModifier;
+	float perSecond = modifiedRate * g_SlParticle_RateScale;
+	if ((timing.m_uiFlags & SlParticleEmitterTimingParams::kFlag_SpawnRateNoise) != 0)
 	{
 		// smoothed gradient noise over the noise table, between the definition's noise rate and
 		// the emitter's own
@@ -274,17 +229,107 @@ void SlInstanceParticleEmitter::Update(float dt)
 		const float lower = g_SlParticle_NoiseTable[static_cast<unsigned int>(static_cast<int>(base)) & 0xFF] * fraction;
 		const float noise = smooth * upper + lower * (1.0f - smooth);
 		const float mix = (1.0f - (1.0f - noise) * (1.0f - noise)) * 0.5f + 0.5f;
-		const float noisyRate = mix * definition->m_timingParams.m_fSpawnRateNoiseAdd + perSecond * (1.0f - mix);
-		spawn = m_carried + dt * noisyRate;
-		m_noiseTime = dt * definition->m_timingParams.m_fSpawnRateNoiseSpeed + m_noiseTime;
+		perSecond = mix * timing.m_fSpawnRateNoiseAdd + perSecond * (1.0f - mix);
 	}
-	unsigned int count = static_cast<unsigned int>(static_cast<float>(floor(spawn)));
-	if (count >= 0xFFFF)
+	int spawning = 0;
+	float whole = 0.0f;           // the particles of the emissions that ended in this step
+	float pending = m_carried;    // those of the one that is on, with the last step's fraction
+	if ((timing.m_uiFlags & SlParticleEmitterTimingParams::kFlag_ConstantSpawn) == 0)
 	{
-		count = 0xFFFF;
+		const int repeats = timing.m_iNumSpawns;
+		float time = dt;  // what is left of the step
+		for (;;)
+		{
+			if (m_burstLeft > 0.0f)
+			{
+				spawning = 1;
+				float rate = perSecond;
+				const SlRampf32* const ramp = definition->m_pBurstShape;
+				if (ramp != 0)
+				{
+					float shape = 0.0f;
+					ramp->GetValue(1.0f - m_burstLeft / m_burstLength, &shape);
+					rate *= shape;
+				}
+				const float part = time < m_burstLeft ? time : m_burstLeft;
+				bool started = false;
+				if (rate > 0.0f)
+				{
+					started = m_emissionStarts != 0;
+					pending += rate * part + (started ? 1.0f : 0.0f);
+					m_emissionStarts = 0;
+				}
+				m_burstLeft -= part;
+				if (m_burstLeft <= 0.00001f)
+				{
+					m_burstLeft = 0.0f;
+					if (m_burstGap > 0.0f || (repeats >= 0 && m_bursts >= repeats))
+					{
+						// the emission's end: a particle due just then is not part of it (nor by the sum's rounding)
+						pending -= 0.001f;
+						const float least = started ? 1.0f : 0.0f;
+						whole += static_cast<float>(floor(pending > least ? pending : least));
+						pending = 0.0f;
+					}
+				}
+			}
+			if (time < m_burstTimer)
+			{
+				m_burstTimer -= time;
+				break;
+			}
+			time -= m_burstTimer;
+			m_burstTimer = 0.0f;
+			if (repeats >= 0 && m_bursts >= repeats)
+			{
+				if ((timing.m_uiFlags & SlParticleEmitterTimingParams::kFlag_WaitForTrigger) != 0)
+				{
+					m_uFlags = flags | kFlag_WaitForTrigger;
+				}
+				break;
+			}
+			if (m_bursts == 0 || m_burstGap > 0.0f)
+			{
+				m_emissionStarts = 1;
+			}
+			m_burstGap = static_cast<float>(rand() % 10000) / 10000.0f * timing.m_fSpawnDelayRandom + timing.m_fSpawnDelay;
+			m_burstLength = static_cast<float>(rand() % 10000) / 10000.0f * timing.m_fSpawnDurationRandom + timing.m_fSpawnDuration;
+			++m_bursts;
+			m_burstLeft = m_burstLength > 0.0f ? m_burstLength : 0.0f;
+			if (m_burstLeft == 0.0f)
+			{
+				// a burst without a length: a second's particles at once
+				whole += perSecond;
+				pending = 0.0f;
+			}
+			const float period = m_burstLeft + m_burstGap;
+			m_burstTimer = period > 0.001f ? period : 0.001f;  // (so that a step's bursts come to an end)
+		}
 	}
-	m_spawnCount = count;
-	m_carried = spawn - static_cast<float>(m_spawnCount);
+	else
+	{
+		spawning = 1;
+		if (perSecond > 0.0f)
+		{
+			pending += dt * perSecond + (m_emissionStarts != 0 ? 1.0f : 0.0f);
+			m_emissionStarts = 0;
+		}
+	}
+	if (definition->m_spawnParams.m_flagBits.m_interFrameInterpolation != 0 && (timing.m_uiFlags & SlParticleEmitterTimingParams::kFlag_ParticlesPerMetre) != 0)
+	{
+		// (the fraction is kept without a burst too, where the original dropped it every step)
+		using namespace SlSimdMath;
+		const float moved = Sqrt(LengthSq3(SlVec(m_world.row[3]) - SlVec(m_previousWorld.row[3]))).X();
+		pending += timing.m_fPPM * moved * m_fSpawnRateModifier;
+	}
+	if ((timing.m_uiFlags & SlParticleEmitterTimingParams::kFlag_SpawnRateNoise) != 0 && spawning != 0)
+	{
+		m_noiseTime = dt * timing.m_fSpawnRateNoiseSpeed + m_noiseTime;
+	}
+	const float spawn = whole + pending;
+	const float count = static_cast<float>(floor(spawn));
+	m_spawnCount = count >= 65535.0f ? 0xFFFF : (count > 0.0f ? static_cast<unsigned int>(count) : 0u);
+	m_carried = spawn - count;
 }
 
 SlInstanceParticleEmitter* SlDefinitionParticleEmitter::CreateInstance(SlInstanceParticleSystem* system)
