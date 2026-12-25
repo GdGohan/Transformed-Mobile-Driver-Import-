@@ -1,6 +1,6 @@
 # Transformed Mobile
 
-![A race with the touch controls: a snowy village street, the steering wheel on the left, the item and drift buttons on the right](android-port/docs/race.jpg)
+![A race with the touch controls: Sonic on Ocean View, the steering wheel on the left, the item and drift buttons on the right](android-port/docs/race.jpg)
 
 Unofficial Android port of *Sonic & All-Stars Racing Transformed*: the PC version running natively on 64-bit phones and tablets, with the touch controls, race screen and pause menu of the iOS version.
 
