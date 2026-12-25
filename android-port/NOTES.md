@@ -3,7 +3,7 @@
 Wat gemeten is, waarom dingen zijn zoals ze zijn, en wat al geprobeerd is. Hoe de onderdelen samenhangen staat in de `README.md` van `host`, `guest` en `app`; bouwen, uitgeven en testgereedschap in `BUILDING.md`.
 
 ## Vaste regels
-- **Basis: [Re-Transformed](https://github.com/Tyaap/Re-Transformed) van Tyaap**, tak `enhanced`, nu commit `9089d90816a5908b724b356bc4fc42b798102076` (23 december 2026). Komt er een update van Re-Transformed mee, dan noemt de commit altijd: Tyaap, de link, en de commit waar we dan op zitten. Hetzelfde geldt voor de momentopname op GitHub.
+- **Basis: [Re-Transformed](https://github.com/Tyaap/Re-Transformed) van Tyaap**, tak `enhanced`, nu commit `7463f7cd9d6b24d603b742ef6842dba4ba248c7e` (25 december 2026). Komt er een update van Re-Transformed mee, dan noemt de commit altijd: Tyaap, de link, en de commit waar we dan op zitten. Hetzelfde geldt voor de momentopname op GitHub.
 - Uit Re-Transformed gaat **niets van derden** mee: geen FSR, DLSS, XeSS, Reflex of Anti-Lag 2 (daarop is de toestemming gegeven).
 - Spelbestanden, en wat de app er op het apparaat van maakt, komen nooit in git, in de app of in het bronpakket. `check_apk.py` en `make_source.py` bewaken dat.
 - Zo dicht mogelijk bij het origineel: meten in het spel of het iOS-programma en dat overnemen, niets zelf erbij verzinnen.
@@ -17,7 +17,12 @@ Wat gemeten is, waarom dingen zijn zoals ze zijn, en wat al geprobeerd is. Hoe d
 - `-fms-volatile` in `build_guest.py` moet blijven: het spel gebruikt `volatile` tussen threads en rekent op de volgorde die Microsofts compiler geeft. `-mcpu=generic+lse` hoort daarbij: zonder die vlag gebruikt de compiler `ldapr`, en dat kent de emulator niet.
 
 ### Weggelaten en aangepast bij de update van 23 december
-De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroept is leeg in `guest/src/replaced/`, zodat zijn code verder gelijk blijft. `LICENSE.txt` is gebleven.
+De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroept is leeg in `guest/src/replaced/`, zodat zijn code verder gelijk blijft.
+
+### De update van 25 december (twintig commits, samengevoegd zonder botsingen in de code)
+- Wat hij brengt: reparaties van fouten uit het origineel die geheugen beschadigen of laten vastlopen, deeltjes die bij elk beeldtempo even vaak ontstaan, schaduwen zonder ronde naad tussen de delen van de schaduwkaart en zonder verre schaduwen die ingroeien, een vastloper tijdens het laden van een baan, en de licentie (GPL 3, de onderdelen van derden uitgezonderd). `LICENSE.txt` is nu die van Tyaap.
+- De schaduwmaskering laat een deel nu rond zijn eigen midden overlopen in het volgende. De lichtstap doet dat overlopen zelf en vraagt de straal daarvoor aan de maskering (`SlSceneOnePass_UnblendedRadius` in `SlScenePSSMMaskTask.cpp`), zodat de twee niet uit elkaar kunnen lopen.
+- De nieuwe code gebruikt `std::mutex` (lijst van racelijnvolgers). De C++-bibliotheek zit niet in het spel; `guest/src/runtime/windows.cpp` levert het slot. Zonder dat meldt de lader "NOT AVAILABLE" en doet het slot niets: na elke update `build/undefined.txt` nalopen (`link_guest.py` noemt het aantal).
 
 ## Valkuilen
 - **`qsort` moet precies die van Visual C++ zijn** (`guest/src/runtime/sort.h`): racers met een gelijke stand komen anders in een andere volgorde dan op de pc, en de plek bepaalt welke items je krijgt. Met een heapsort stond de speler in de Battle-arena op plek 10 in plaats van 1. `test/sort_test.py` vergelijkt met de bibliotheek van Windows zelf.
@@ -199,6 +204,7 @@ Stand op 25 december 2026, emulator, High, met de volle kleurdiepte. Deel van de
 ## Beeld: wat zo hoort en wat niet
 - De witte vlakken met trapranden op de motorkap van de taxi horen zo: het spel spiegelt een vast plaatje van een stad van 128x128 in de lak. Ook de korte oranje flits na "GET READY" zit in de pc-versie.
 - Donkere ruitjes op de kofferbak die aan en uit springen (schaduw dunner dan een punt van de schaduwkaart) ook: in 18 tot 43% van de beelden op de pc, 33% hier. Zo gelaten.
+- Sinds de update van 25 december loopt er geen ronde overgang meer door de schaduwen die met de camera meeschuift, en groeien verre schaduwen niet meer in bij het naderen (reparaties van Tyaap in Re-Transformed).
 - Grove traptreden in schaduwen in de verte (palm op de muur en de tempel van Ocean View) horen zo: een punt van de verre schaduwkaarten is daar tientallen beeldpunten groot, en ook het gladde schaduwfilter van Re-Transformed verzacht over minstens 1,5 punt (`SlShadowSmooth_Set`). Op 24 december is kort over 3 punten verzacht; dat week in 5% van de beeldpunten af van het origineel en gaf tijdens het rijden een zichtbare overgang waar de schaduw scherper werd. Teruggedraaid.
 - Hersteld: de laagste schaduwstand tekende drie lagen in plaats van de twee van het origineel; de lichtstap kan nu ook met twee overweg. De verste laag vervaagt niet meer waar het origineel hem de hele wereld laat dekken (schaduwstand 0 en 1), en er is geen grondmist meer als de mist uit staat.
 - Hersteld (25 december): de belichting. Het spel past de helderheid aan op wat in beeld is, en dat stond op de telefoon stil door de kleinere kleurdiepte (zie "Wat niet hielp"). Donkere banen zijn nu lichter, zoals op de pc; startlampen en ander glas gloeien weer; het hoofdmenu is scherp waar het hoort.

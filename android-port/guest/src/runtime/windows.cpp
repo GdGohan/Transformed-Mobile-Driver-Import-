@@ -4,6 +4,7 @@
 #include <string>
 #include <algorithm>
 #include <chrono>
+#include <mutex>
 
 // ---- the host's part (host/windows/kernel_threads.cpp, host/windows/kernel_system.cpp)
 
@@ -254,6 +255,22 @@ namespace chrono
 		return time_point(nanoseconds(time.QuadPart * 100));
 	}
 } // namespace chrono
+
+// The C++ library's lock, which Re-Transformed guards its list of racing line trackers with. What it is made of is
+// Android's lock for a process with 32-bit pointers: one number, free at 0, as the locks above are.
+static_assert(sizeof(mutex) == sizeof(int), "std::mutex is one number here");
+
+void mutex::lock()
+{
+	::Lock(reinterpret_cast<int*>(this));
+}
+
+void mutex::unlock() _NOEXCEPT
+{
+	::Unlock(reinterpret_cast<int*>(this));
+}
+
+mutex::~mutex() _NOEXCEPT {}
 
 _LIBCPP_END_NAMESPACE_STD
 

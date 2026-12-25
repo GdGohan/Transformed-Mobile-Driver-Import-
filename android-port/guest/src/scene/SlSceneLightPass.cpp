@@ -1,5 +1,6 @@
 #include "SlSceneLightPass.h"
 #include "SlSceneLightPrograms.h"
+#include "SlSceneOnePass.h"
 #include "SlSceneShortcuts.h"
 #include "SlSceneManager/Common/SlSceneCamera.h"
 #include "SlSceneManager/Common/SlScenePSSMMaskTask.h"
@@ -618,7 +619,9 @@ namespace
 				// SlScenePSSMMaskTask::RenderSplits)
 				const bool isWholeWorld = i == m_splits - 1 && m_shadows->m_useWorldSphere[i] != 0;
 				m_constants[kFades][i] =
-					isWholeWorld || i >= m_splits ? kNeverFaded : 1.0f / (sphere[3] - mask.m_fade * sphere[3]);
+					isWholeWorld || i >= m_splits
+						? kNeverFaded
+						: 1.0f / (sphere[3] - SlSceneOnePass_UnblendedRadius(*m_shadows, i, mask.m_fade));
 				m_constants[kWeights][i] = 1.0f / (m_reach[i] * m_reach[i]);
 				m_constants[kPitches][i] = m_pitches[i];
 				memcpy(m_constants[kSplitScale + i], m_splitScale[i], sizeof(m_splitScale[i]));
@@ -628,10 +631,9 @@ namespace
 					sphere[3] = 0.0f; // (no point is within a split)
 				}
 			}
-			m_constants[kFades][3] = 1.0f - mask.m_fade;
 			m_constants[kPitches][3] = IsWideUpClose() ? 1.0f : 0.0f;
 
-			const float extent = m_shadows->m_extent * 2.0f;
+			const float extent = m_shadows->m_reach * 2.0f;
 			m_constants[kBias][0] = mask.m_softNear / extent;
 			m_constants[kBias][1] = mask.m_softFar / extent;
 			m_constants[kBias][2] = mask.m_softness;

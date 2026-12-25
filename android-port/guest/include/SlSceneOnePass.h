@@ -7,6 +7,7 @@ class SlRenderContext;
 class SlSceneManager;
 class SlSceneTask;
 class SlScenePSSMMaskTask;
+class SlScenePSSMTask;
 class SlSceneDeferredShadingTask;
 class SlSceneDeferredGIShadingTask;
 class SlSceneSSAOFogTask;
@@ -25,3 +26,7 @@ void SlSceneOnePass_BeginCopy(SlSceneCopyRenderTargetTask*, SlSceneTask* water, 
 // At each task of the list: true when it is done already. The first of the four draws them all, if it can.
 // (SlSceneTaskList.cpp)
 bool SlSceneOnePass_Handle(SlRenderContext&, SlSceneManager*, SlSceneTask*);
+
+// What the light step asks of the game: the radius about a shadow split's centre within which the split is drawn
+// unblended, as Re-Transformed's shadow mask works it out (SlScenePSSMMaskTask.cpp).
+float SlSceneOnePass_UnblendedRadius(const SlScenePSSMTask&, unsigned int split, float fade);

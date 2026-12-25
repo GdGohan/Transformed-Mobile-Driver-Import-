@@ -49,7 +49,7 @@ Vertex main(Vertex i) { return i; }
 	//   c12  diffuseBlend  the engine's own two for the volumes
 	//   c13  shineBlend
 	//   c14  spheres       the splits' centres and radii
-	//   c17  fades         1 / the splits' faded bands; how far their middles move for the unfaded part, over the radius
+	//   c17  fades         1 / the splits' faded bands: the band between the radius within which a split is unblended and its edge
 	//   c18  splitScale    the first split's shadow texture to each split's
 	//   c21  splitMove
 	//   c27  bias          how much nearer to the sun a point is taken: x * depth ^ z + y; w: 1 when z is 1
@@ -280,8 +280,7 @@ half2 Look(float3 uvz, half weight, float pitch, float2 odd)
 }
 #endif
 )hlsl"
-	// ---- The whole filter at one point, faded into the next split's. away: the depth. The middle of a split is moved to
-	// the eye for the part that is not faded.
+	// ---- The whole filter at one point, faded into the next split's. away: the depth.
 	R"hlsl(#if BROAD == 3
 half Own(float3 position, float3 shadeAt, float away)
 {
@@ -296,8 +295,6 @@ half Own(float3 position, float3 shadeAt, float away)
 		float radius = dot(pick, radii);
 		float away2 = dot(pick, far);
 		float inside = saturate((radius - sqrt(away2)) * dot(pick, fades.xyz));
-		float moved = radius * fades.w;
-		inside = away2 - 2 * moved * dot(pick, float3(to0.z, to1.z, to2.z)) + moved * moved < radius * radius ? 1 : inside;
 		float back = bias.y;
 		[branch] if (bias.w > 0)
 			back += away * bias.x;
@@ -401,8 +398,6 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 		float radius = dot(pick, radii);
 		float away2 = dot(pick, far);
 		float inside = saturate((radius - sqrt(away2)) * dot(pick, fades.xyz));
-		float moved = radius * fades.w;
-		inside = away2 - 2 * moved * dot(pick, float3(to0.z, to1.z, to2.z)) + moved * moved < radius * radius ? 1 : inside;
 		float back = bias.y;
 		[branch] if (bias.w > 0)
 			back += away * bias.x;
@@ -460,8 +455,6 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 			float radius = dot(pick, radii);
 			float away2 = dot(pick, far);
 			float inside = saturate((radius - sqrt(away2)) * dot(pick, fades.xyz));
-			float moved = radius * fades.w;
-			inside = away2 - 2 * moved * dot(pick, float3(to0.z, to1.z, to2.z)) + moved * moved < radius * radius ? 1 : inside;
 			float3 shadeAt = shadeRay * away;
 			float back = bias.y;
 			[branch] if (bias.w > 0)
