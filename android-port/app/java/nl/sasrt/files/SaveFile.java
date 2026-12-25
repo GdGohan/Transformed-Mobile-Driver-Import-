@@ -30,6 +30,15 @@ public final class SaveFile {
     previous = new File(context.getFilesDir(), "save_before.bin");
   }
 
+  /** Starts another folder's save as a copy of this one's, unless it has one already. */
+  public static void copyIfNew(File from, File to) throws IOException {
+    File source = new File(from, NAME);
+    File target = new File(to, NAME);
+    if (source.length() == SIZE && !target.exists()) {
+      SafeFiles.write(target, Files.readAllBytes(source.toPath()));
+    }
+  }
+
   public boolean exists() {
     return current.length() == SIZE;
   }

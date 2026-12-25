@@ -44,6 +44,7 @@ game's code and data depend on them. Many headers are only there because the gam
 | `steam_api.h` | Steam, which isn't there: no friends, no online play. Only the saved files do something |
 | `SlSceneOnePass.h`, `SlSceneShortcuts.h` | nothing: what `src/` adds to the game's drawing |
 | `ParityTest.h` | nothing: the picture test in `src/test/` |
+| `UnlockEverything.h` | nothing: the start screen's setting that opens everything (`src/UnlockEverything.cpp`) |
 
 Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 

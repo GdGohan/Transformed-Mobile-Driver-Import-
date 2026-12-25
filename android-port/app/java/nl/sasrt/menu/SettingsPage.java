@@ -27,7 +27,8 @@ final class SettingsPage extends MenuPage {
   private static final int GAME_LANGUAGE = 1;
   private static final int CONTROLS = 2;
   private static final int QUICK_START = 3;
-  private static final int GENERAL_COUNT = 4;
+  private static final int UNLOCK_ALL = 4;
+  private static final int GENERAL_COUNT = 5;
 
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
@@ -276,6 +277,8 @@ final class SettingsPage extends MenuPage {
       fillControlsRow();
     } else if (number == QUICK_START) {
       fillQuickStartRow();
+    } else if (number == UNLOCK_ALL) {
+      fillUnlockAllRow();
     } else {
       fillLanguageRow(number == LAUNCHER_LANGUAGE);
     }
@@ -315,6 +318,17 @@ final class SettingsPage extends MenuPage {
     row.step = this::stepQuickStart;
   }
 
+  private void fillUnlockAllRow() {
+    boolean isOn = options.hasAllUnlocked();
+    row.name = say("Unlock everything");
+    row.help = say(
+        "All characters, tracks and modes are open. Your own progress is kept apart and comes back when you turn this off.");
+    row.label = say(isOn ? "On" : "Off");
+    row.canGoLower = isOn;
+    row.canGoHigher = !isOn;
+    row.step = this::stepUnlockAll;
+  }
+
   private boolean stepControls(int way) {
     boolean toWindows = way > 0;
     if (toWindows == options.hasWindowsControls() || menu.files.art.lacksTouch()) {
@@ -330,6 +344,15 @@ final class SettingsPage extends MenuPage {
       return false;
     }
     options.setQuickStart(on);
+    return true;
+  }
+
+  private boolean stepUnlockAll(int way) {
+    boolean on = way > 0;
+    if (on == options.hasAllUnlocked()) {
+      return false;
+    }
+    options.setAllUnlocked(on);
     return true;
   }
 

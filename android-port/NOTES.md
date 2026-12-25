@@ -252,6 +252,9 @@ Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app h
 - Talen: `Words.java`, zes talen; `dev/check_words.py` controleert ze, en of het spel elke letter heeft. Ontbreekt de spraak van een taal, dan is die Engels en zijn de teksten vertaald.
 - Save (`SaveFile.java`): `ast_save.bin`, altijd 600064 bytes, dezelfde vorm als op de pc (Steam: `userdata/<nummer>/212480/remote`). Kop: som, versie 2, som van de gegevens, lengte. De vervangen save blijft als `save_before.bin`.
 
+### Alles ontgrendelen
+Algemeen, "Unlock everything" (`SART_UNLOCKALL=1`): personages met hun onderdelen, banen, gespiegelde banen, cups, modi, World Tour en de moeilijkheid Expert staan open (`guest/src/UnlockEverything.cpp`, aangeroepen door `cASNProfile` na het laden). Sterren, trofeeen en tijden blijven zoals verdiend. Losse extra's van Steam blijven dicht. Het spel zou de open lijst als verdiend opslaan; daarom krijgt het dan een eigen map `save_unlocked`, de eerste keer een kopie van `save` (`GameActivity.saveFolder`). De echte voortgang blijft zo onaangeraakt.
+
 ### Altijd liggend
 Telefoon: `sensorLandscape`. Vanaf 600 dp breed (tablet, uitgeklapte vouwtelefoon) negeert Android die vraag; daar vraagt `Lying.java` `FULL_SENSOR` en draait de app zijn beeld zelf een kwartslag.
 

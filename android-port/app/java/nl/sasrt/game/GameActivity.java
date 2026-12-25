@@ -31,6 +31,8 @@ import nl.sasrt.LauncherActivity;
 import nl.sasrt.common.Lying;
 import nl.sasrt.common.SystemBars;
 import nl.sasrt.files.GameFiles;
+import nl.sasrt.files.SaveFile;
+import nl.sasrt.settings.Options;
 
 /**
  * The game's window, in a process of its own (LauncherActivity starts it with the chosen settings as OPTIONS). The
@@ -308,15 +310,33 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private void startGame() {
     try {
       File image = GameParts.unpack(this, gameFolder);
-      // the device's test leaves the player's progress alone
-      File save = new File(getFilesDir(), isTest() ? "testsave" : "save");
-      save.mkdirs();
+      File save = saveFolder();
       start(gameFolder.getPath(), save.getPath(), getCacheDir().getPath(), image.getPath(),
           getApplicationInfo().nativeLibraryDir, allOptions());
       pads.watch(this);
     } catch (IOException | PackageManager.NameNotFoundException e) {
       throw new RuntimeException(e);
     }
+  }
+
+  /** The player's own, or one that leaves it alone: for the device's test, and with everything unlocked. */
+  private File saveFolder() throws IOException {
+    File own = new File(getFilesDir(), "save");
+    if (isTest()) {
+      return made(new File(getFilesDir(), "testsave"));
+    }
+    String options = getIntent().getStringExtra(OPTIONS);
+    if (options == null || !options.contains(Options.ALL_UNLOCKED)) {
+      return made(own);
+    }
+    File unlocked = made(new File(getFilesDir(), "save_unlocked"));
+    SaveFile.copyIfNew(own, unlocked); // (with the player's controls, volumes and times)
+    return unlocked;
+  }
+
+  private static File made(File folder) {
+    folder.mkdirs();
+    return folder;
   }
 
   /** The start screen's settings or the test's, after those of options.txt, which are the same for every start. */

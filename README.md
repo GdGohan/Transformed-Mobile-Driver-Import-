@@ -25,6 +25,7 @@ To play you need your own copy of both versions:
 - **Four picture levels.** Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
 - **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.
 - **Quick start.** A setting that skips the logos and the movie, straight to the title screen.
+- **Unlock everything.** A setting that opens all characters, tracks and modes. Your own progress is kept apart.
 - **Your progress.** Loads the PC version's save file, and exports yours in the same format.
 - **Updates from the app itself.** Your files, progress and settings stay.
 
