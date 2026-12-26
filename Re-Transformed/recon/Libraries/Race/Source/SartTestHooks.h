@@ -4,7 +4,7 @@
 //   SART_SKIPINTRO   nonzero: no logo or attract movie and no minimum load time
 //   SART_AUTORACE    nonzero: from the title screen straight into a single race of AI cars, without the
 //                    Steam pop-up, the save warning or loading or saving the profile. "cup,track" picks the
-//                    race (indexes in the single race select, default 0,0).
+//                    race (indexes in the single race select, default 0,0); "10,0" is the bonus track, "10,1" mirrored.
 //   SART_AUTOEVENT   with SART_AUTORACE: "pp,n" races party play event n (its mode, track and tuning; a pad 0 car with no input, the rest AI),
 //                    "wt,n" World Tour event n (one car at pad 0 with no input, as the event wants a player, and
 //                    the event's AI cars) instead of the single race

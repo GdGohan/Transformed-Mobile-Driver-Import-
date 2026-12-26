@@ -417,6 +417,19 @@ void cStartGame::QuickRaceStart()
 		RemoveCharacterFromList(&characters, racer->m_hash);
 	}
 	cFrontEndManager* const frontEnd = cFrontEndManager::ms_pSE_RTTI_SINGLETON;
+	// not in the original: a test run's cup after the last stands for the bonus track (its second one is that track mirrored)
+	if (SartTestHooks::AutoRace() && cSingleRaceTrackSelect::m_uiSelectedSR >= FeGameDatabaseHelpers::GetAllGPs().size())
+	{
+		const std::vector<TrackInfo*> bonusTracks = FeGameDatabaseHelpers::GetAllUnlockedDLCTracks();
+		if (!bonusTracks.empty())
+		{
+			frontEnd->m_dlcTrackChosen = 1;
+			frontEnd->m_pDlcTrack = bonusTracks[0];
+			frontEnd->m_dlcTrackMirrored = cSingleRaceTrackSelect::m_uiSelectedSRTrack != 0;
+		}
+		cSingleRaceTrackSelect::m_uiSelectedSR = 0;
+		cSingleRaceTrackSelect::m_uiSelectedSRTrack = 0;
+	}
 	if (frontEnd->m_dlcTrackChosen == 0)
 	{
 		const std::vector<GPInfo*> cups = FeGameDatabaseHelpers::GetAllGPs();
