@@ -123,7 +123,7 @@ namespace
 		test.isSaving = true;
 	}
 
-	// The part of the picture, in thousandths, that is not the same in the moment's first two ways.
+	// How many pixels are not the same in the moment's first two ways.
 	unsigned int Difference(const Test& test)
 	{
 		const unsigned int kHeader = 54;
@@ -135,7 +135,7 @@ namespace
 			snprintf(name, sizeof(name), "parity\\%u_%u\\frame_000.bmp", test.moments[test.moment], test.ways[i]);
 			files[i] = fopen(name, "rb");
 		}
-		unsigned int all = 0, different = 0;
+		unsigned int different = 0;
 		if (files[0] != 0 && files[1] != 0)
 		{
 			fseek(files[0], kHeader, SEEK_SET);
@@ -143,7 +143,7 @@ namespace
 			unsigned char a[3 * 256], b[3 * 256];
 			while (fread(a, 1, sizeof(a), files[0]) == sizeof(a) && fread(b, 1, sizeof(b), files[1]) == sizeof(b))
 			{
-				for (unsigned int i = 0; i < sizeof(a); i += 3, ++all)
+				for (unsigned int i = 0; i < sizeof(a); i += 3)
 				{
 					different += abs(a[i] - b[i]) > kSeen || abs(a[i + 1] - b[i + 1]) > kSeen || abs(a[i + 2] - b[i + 2]) > kSeen;
 				}
@@ -156,14 +156,15 @@ namespace
 				fclose(files[i]);
 			}
 		}
-		return all != 0 ? different * 1000 / all : 0;
+		return different;
 	}
 
-	// The ways after the first two: none when those are the same.
+	// The ways after the first two: none when those are as good as the same.
 	void AddHalves(Test& test)
 	{
 		test.wayCount = 2;
-		if (Difference(test) == 0)
+		const unsigned int kFewestPixels = 40; // (as in dev/missing.py)
+		if (Difference(test) < kFewestPixels)
 		{
 			return;
 		}

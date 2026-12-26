@@ -27,7 +27,8 @@ namespace
 		kDreamValley = 0x69f5311f,
 		kGraffitiCity = 0x2582770c,
 		kRaceOfAges = 0x4e1f9868,
-		kShibuyaDowntown = 0x59099973
+		kShibuyaDowntown = 0x59099973,
+		kOutrunBay = 0xa63b7ec9
 	};
 
 	// The things of a track stand together.
@@ -102,6 +103,12 @@ namespace
 		{kShibuyaDowntown, 0x5ee4573c, 0xde90, 8},
 		{kShibuyaDowntown, 0x5ee4573c, 0xde90, 11},
 		{kShibuyaDowntown, 0x5ee4573c, 0xde90, 1},
+
+		{kOutrunBay, kObject, 0x0, 105}, // sailing boats; the first three are seen from the start line
+		{kOutrunBay, kObject, 0x0, 106},
+		{kOutrunBay, kObject, 0x0, 107},
+		{kOutrunBay, kObject, 0x0, 109},
+		{kOutrunBay, kObject, 0x0, 110},
 	};
 	const unsigned int kThingCount = sizeof(kThings) / sizeof(kThings[0]);
 

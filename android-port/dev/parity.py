@@ -7,7 +7,7 @@ pictures and compares them.
 usage: python dev/parity.py <name> [--phone] [--tracks 0,0 0,1 ...] [--menu "A W A"] [--moments 300,900,1500]
                             [--ways 0,all] [--level high] [VAR=value ...]
   --phone     in the app on the phone (ANDROID_SERIAL names it); without it the emulator, without the app
-  --tracks    cup,track of each race (all twenty)
+  --tracks    cup,track of each race (all twenty; 10,0 is Outrun Bay)
   --menu      instead of races: these presses in the menus (SART_MENUKEYS in SartTestHooks.h), on the emulator only
   --moments   60 Hz updates after the start of the race at which the frame is held; in the menus, after the game's start
   --ways      what is left out of the port's shortcuts in each picture: sums of SlSceneShortcut values, or "all". The
