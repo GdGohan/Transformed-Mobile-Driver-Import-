@@ -46,7 +46,7 @@ Keep a copy of that folder in a second place, and never share it: with it anyone
 
 1. Raise the version, such as 1.0 to 1.1, and run `python build.py`. It stops when anything of the game is in the app.
 2. Run `python scripts\make_source.py`: the source that goes with it, as the GPL asks, packed in `build\release`.
-3. Make a release on GitHub with the tag `v1.1`, `build\apk\sasrt.apk` (as `Transformed-Mobile-v1.1.apk`; the app takes any name that ends in .apk) and the packed source as its files, and what is new as its text. The app shows the part under the heading of its language (`## English`, `## Nederlands`, `## Deutsch`, ...), or else the English one.
+3. Make a release on GitHub with the tag `v1.1`, `build\apk\sasrt.apk` (as `Transformed-Mobile-v1.1.apk`; the app takes any name that ends in .apk) and the packed source as its files, and what is new as its text. The app shows the part under the heading `## What is new`.
 
 `python dev\publish.py` puts the two local histories (this folder and Re-Transformed) together in `build\github`, as they go to GitHub.
 

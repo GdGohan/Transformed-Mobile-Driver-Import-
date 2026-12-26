@@ -1,6 +1,5 @@
 package nl.sasrt.install;
 
-import nl.sasrt.common.Words;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -8,6 +7,7 @@ import org.json.JSONObject;
 /** A version of the app that can be fetched, as GitHub's page of releases tells of it. */
 public final class Release {
   private static final String SHA256 = "sha256:";
+  private static final String HEADING = "What is new";
 
   public final String version;
   private final String notes;
@@ -59,40 +59,25 @@ public final class Release {
     return index < parts.length ? Integer.parseInt(parts[index]) : 0;
   }
 
+  /** What its text has under its heading "What is new", without the signs of its layout; without it, all of it. */
   public String whatIsNew() {
-    return whatIsNew(notes);
-  }
-
-  /**
-   * What a release says is new, in the language of the start screen: its text may have a piece for each language,
-   * under a heading with the language's name ("## Nederlands"). Else the English piece, else all of it.
-   */
-  static String whatIsNew(String notes) {
-    int noLanguage = Words.CODES.length;
-    StringBuilder[] pieces = new StringBuilder[noLanguage + 1];
-    for (int i = 0; i < pieces.length; i++) {
-      pieces[i] = new StringBuilder();
-    }
-    int current = noLanguage;
+    StringBuilder all = new StringBuilder();
+    StringBuilder news = new StringBuilder();
+    boolean isNews = false;
     for (String line : notes.replace("\r", "").split("\n")) {
       if (line.startsWith("#")) {
-        int language = Words.called(line.replaceAll("[#*:]", "").trim());
-        if (language >= 0) {
-          current = language;
-        }
+        isNews = line.replaceAll("[#*:]", "").trim().equalsIgnoreCase(HEADING);
         continue;
       }
       String signsBecome = line.startsWith("* ") ? "-" : "";
       String text = line.replaceAll("[*`>]", signsBecome).trim();
       if (!text.isEmpty()) {
-        pieces[current].append(text).append('\n');
+        all.append(text).append('\n');
+        if (isNews) {
+          news.append(text).append('\n');
+        }
       }
     }
-    for (int language : new int[] {Words.now(), Words.ENGLISH}) {
-      if (pieces[language].length() > 0) {
-        return pieces[language].toString().trim();
-      }
-    }
-    return pieces[noLanguage].toString().trim();
+    return (news.length() > 0 ? news : all).toString().trim();
   }
 }

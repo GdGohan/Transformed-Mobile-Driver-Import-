@@ -11,7 +11,7 @@ import nl.sasrt.menu.Question;
 final class UpdateOffer {
   /** The least time that "Looking..." is there, so that it isn't a flash. */
   private static final long LEAST_LOOKING = 700;
-  private static final int LONGEST_NEWS = 220;
+  private static final int LONGEST_NEWS = 260;
   /** After how many bytes it shows again how far it is. */
   private static final long STEP_SHOWN = 1 << 18;
 
@@ -47,11 +47,20 @@ final class UpdateOffer {
     launcher.menu().ask(Words.say("UPDATES"), text, new String[] {Words.say("OK")});
   }
 
-  private void offer(Release release) {
-    String news = release.whatIsNew();
-    if (news.length() > LONGEST_NEWS) {
-      news = news.substring(0, LONGEST_NEWS).trim() + "...";
+  /** As many whole lines as there is room for; of a first line that is too long, whole words. */
+  private static String shorten(String news) {
+    if (news.length() <= LONGEST_NEWS) {
+      return news;
     }
+    int line = news.lastIndexOf('\n', LONGEST_NEWS);
+    if (line > 0) {
+      return news.substring(0, line) + "\n...";
+    }
+    return news.substring(0, Math.max(news.lastIndexOf(' ', LONGEST_NEWS), 0)) + "...";
+  }
+
+  private void offer(Release release) {
+    String news = shorten(release.whatIsNew());
     String text = news.isEmpty() ? "" : Words.say("What is new") + ":\n" + news + "\n\n";
     text +=
         Words.say("Your files, progress and settings stay. The app closes for the update. Open it again afterwards.");

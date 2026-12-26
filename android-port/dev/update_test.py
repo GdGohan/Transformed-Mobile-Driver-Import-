@@ -16,20 +16,18 @@ import sys
 APK = pathlib.Path(__file__).resolve().parent.parent / 'build/update/sasrt.apk'
 PORT_NUMBER = 8123
 FROM_THE_EMULATOR = f'http://10.0.2.2:{PORT_NUMBER}'
-NEWS = '''## English
+NEWS = '''**Unofficial Android version.** You need your own copy of the game.
 
-- Better touch buttons
-- Faster start
+## What is new
+The DLC that comes with the PC version now works:
 
-## Nederlands
+- Outrun Bay, under Bonus Tracks in Single Race
+- Metal Sonic
+- Ryo Hazuki
 
-- Betere touchknoppen
-- Start sneller op
+And one enhancement that the PC version does not have: five sailing boats on Outrun Bay no longer jump into sight.
 
-## Deutsch
-
-* Bessere Touch-Tasten
-* Startet schneller
+Install it over the version you have: your game files, settings and saves stay.
 '''
 
 

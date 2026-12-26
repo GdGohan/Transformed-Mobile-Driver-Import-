@@ -254,17 +254,6 @@ public final class Words {
     return NAMES[current][language];
   }
 
-  /** The language with this name, in English or in that language itself, or with this code; else -1. */
-  public static int called(String name) {
-    for (int i = 0; i < CODES.length; i++) {
-      if (name.equalsIgnoreCase(NAMES[ENGLISH][i]) || name.equalsIgnoreCase(NAMES[i][i])
-          || name.equalsIgnoreCase(CODES[i])) {
-        return i;
-      }
-    }
-    return -1;
-  }
-
   /** The language with this code, or -1. */
   public static int of(String code) {
     for (int i = 0; i < CODES.length; i++) {
