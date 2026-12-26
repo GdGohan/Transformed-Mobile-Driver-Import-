@@ -4,8 +4,8 @@
 // The game would write all this into the player's save as if it had been earned. So the app gives it a save of its own
 // (GameActivity.java), and the player's progress is as it was once the setting is off again.
 //
-// What was sold separately stays as it is: whether that is there is another question than whether it is open
-// (GameDatabase::m_bMetalSonicAndOutrunDLCAvailable and the like).
+// The Yogscast character stays away: whether an expansion is there is another question than whether it is open
+// (ISteamApps in steam_api.h).
 #include "UnlockEverything.h"
 #include "Libraries/Race/Source/Frontend/cASNProfile.h"
 #include "Libraries/Race/Source/Frontend/cGameDatabaseHelpers.h"

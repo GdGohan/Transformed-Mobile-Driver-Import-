@@ -180,9 +180,17 @@ struct ISteamFriends
 
 // ---- the game itself
 
+// The Collection, the only way the shop sells the game, comes with Metal Sonic, Outrun Bay and Ryo Hazuki.
+// The Yogscast character is sold separately, and there is nobody to ask whether the player bought it.
 struct ISteamApps
 {
-	bool BIsSubscribedApp(AppId_t) { return false; }
+	enum
+	{
+		kMetalSonicAndOutrun = 229660,
+		kRyoHazuki = 271030
+	};
+
+	bool BIsSubscribedApp(AppId_t app) { return app == kMetalSonicAndOutrun || app == kRyoHazuki; }
 
 	const char* GetCurrentGameLanguage() { return ""; }
 };
