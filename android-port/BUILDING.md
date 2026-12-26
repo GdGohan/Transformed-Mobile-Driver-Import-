@@ -45,8 +45,9 @@ Keep a copy of that folder in a second place, and never share it: with it anyone
 `release.json` has the version and the GitHub repository (`"github": "name/repository"`) where the app looks for new versions; empty means that it never looks. That repository's releases have to be public.
 
 1. Raise the version, such as 1.0 to 1.1, and run `python build.py`. It stops when anything of the game is in the app.
-2. Run `python scripts\make_source.py`: the source that goes with it, as the GPL asks, packed in `build\release`.
-3. Make a release on GitHub with the tag `v1.1`, `build\apk\sasrt.apk` (as `Transformed-Mobile-v1.1.apk`; the app takes any name that ends in .apk) and the packed source as its files, and what is new as its text. The app shows the part under the heading `## What is new`.
+2. Make a release on GitHub with the tag `v1.1`, `build\apk\sasrt.apk` (as `Transformed-Mobile-v1.1.apk`; the app takes any name that ends in .apk) as its only file, and what is new as its text. The source that the GPL asks for is this repository, so push it first. The app shows the part under the heading `## What is new`.
+
+`python scripts\make_source.py` packs the source by itself, with the changes to Re-Transformed as patches; a release does not need it.
 
 `python dev\publish.py` puts the two local histories (this folder and Re-Transformed) together in `build\github`, as they go to GitHub.
 
