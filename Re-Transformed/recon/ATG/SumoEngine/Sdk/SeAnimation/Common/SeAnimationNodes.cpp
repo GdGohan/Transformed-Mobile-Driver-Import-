@@ -31,6 +31,9 @@
 #include <string.h>
 #include <windows.h>
 #include <new>
+#ifdef __ANDROID__
+#include "SlAlwaysDrawn.h"
+#endif
 
 unsigned int SlSkeleton::GetNumBones() const
 {
@@ -306,6 +309,9 @@ void SeInstanceAnimatorNode::OnUpdate()
 		const unsigned short cell = m_cell;
 		hidden = SeWindowManager::ms_pCombinedItemVisData != 0 && cell != 0
 			&& (SeWindowManager::ms_pCombinedItemVisData[(cell - 1) >> 5] & (1u << ((cell - 1) & 0x1F))) == 0;
+#ifdef __ANDROID__
+		hidden = hidden && !SlAlwaysDrawn::IsObject(cell - 1); // not in the original: what the list hides wrongly moves too
+#endif
 	}
 	if (!hidden)
 	{

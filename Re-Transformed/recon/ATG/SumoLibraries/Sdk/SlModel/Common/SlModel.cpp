@@ -35,6 +35,9 @@
 #include "SlRender/PcDx9/SlRenderState_Platform.h"
 #include "SlMaths/Common/SlMathsConstants.h"
 #include "SlMaths/Common/SlMatrix4Helpers.h"
+#ifdef __ANDROID__
+#include "SlAlwaysDrawn.h"
+#endif
 #include <d3d9.h>
 #include <new>
 #include <string.h>
@@ -438,6 +441,26 @@ void __fastcall SlModel_DrawCullTreeList(SlRenderContext& context, const unsigne
 
 static_assert(sizeof(SlModelWorkInstance) == kWorkInstanceSize, "layout of SlModelWorkInstance");
 
+#ifdef __ANDROID__
+namespace
+{
+	// Not in the original: whether an instance of this command is drawn although the track's list hides it.
+	bool SlModel_IsAlwaysDrawn(const SlRenderCommandWork& work, const SlModelResource* resource, unsigned short instance)
+	{
+		const unsigned int command = static_cast<unsigned int>(reinterpret_cast<const char*>(work.m_pCommand) - work.m_pData);
+		return SlAlwaysDrawn::IsPart(resource->m_nameHash, command, instance);
+	}
+
+	// The same for a mesh of which the list has some nodes (their place in the command data; 0: none).
+	bool SlModel_IsAlwaysDrawn(const SlRenderCommandWork& work, const SlModelResource* resource, unsigned int nodes)
+	{
+		const unsigned short* const roots = reinterpret_cast<const unsigned short*>(work.m_pData + nodes);
+		const bool isWhole = nodes != 0 && roots[0] == 0;
+		return !isWhole && SlModel_IsAlwaysDrawn(work, resource, static_cast<unsigned short>(0));
+	}
+}
+#endif
+
 void SlModel::CmdRootNode(SlRenderContext&, SlRenderCommandWork& work)
 {
 	const SlModelCmdRootNode* const command = static_cast<const SlModelCmdRootNode*>(work.m_pCommand);
@@ -448,6 +471,13 @@ void SlModel::CmdRootNode(SlRenderContext&, SlRenderCommandWork& work)
 		if (work.m_pvsVolume != -1)
 		{
 			const unsigned int entry = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_volumeTableOffset)[work.m_pvsVolume];
+#ifdef __ANDROID__
+			if (SlModel_IsAlwaysDrawn(work, m_pResource.Get(), entry))
+			{
+				work.m_state.m_pVolumeRoots = 0;
+			}
+			else
+#endif
 			if (entry == 0)
 			{
 				instance.m_visibility = SlModelVisibility_Outside;
@@ -491,6 +521,13 @@ void SlModel::CmdRootNodeSphere(SlRenderContext&, SlRenderCommandWork& work)
 		if (work.m_pvsVolume != -1)
 		{
 			const unsigned int entry = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_volumeTableOffset)[work.m_pvsVolume];
+#ifdef __ANDROID__
+			if (SlModel_IsAlwaysDrawn(work, m_pResource.Get(), entry))
+			{
+				work.m_state.m_pVolumeRoots = 0;
+			}
+			else
+#endif
 			if (entry == 0)
 			{
 				instance.m_visibility = SlModelVisibility_Outside;
@@ -591,7 +628,11 @@ void SlModel::CmdExpandRoot(SlRenderContext&, SlRenderCommandWork& work)
 			{
 				const unsigned int bit = command->m_count * work.m_pvsVolume + i;
 				unsigned short cull = SlModelVisibility_Outside;
+#ifdef __ANDROID__
+				if ((bits[bit >> 5] & (1 << (bit & 0x1F))) != 0 || SlModel_IsAlwaysDrawn(work, m_pResource.Get(), static_cast<unsigned short>(i)))
+#else
 				if ((bits[bit >> 5] & (1 << (bit & 0x1F))) != 0)
+#endif
 				{
 					to->m_mask = work.m_pRoots->m_mask;
 					SlSimdMath::Multiply(matrices[i], SlSimdMath::SlMat(work.m_pRoots->m_matrix)).Store(to->m_matrix);
@@ -752,7 +793,11 @@ void SlModel::CmdInstanceNodesSphere(SlRenderContext&, SlRenderCommandWork& work
 		{
 			const unsigned int bit = command->m_visibleStride * work.m_pvsVolume + i;
 			const unsigned int* const bits = reinterpret_cast<const unsigned int*>(work.m_pData + command->m_visibleBitsOffset);
+#ifdef __ANDROID__
+			if ((bits[bit >> 5] & (1 << (bit & 0x1F))) == 0 && !SlModel_IsAlwaysDrawn(work, m_pResource.Get(), static_cast<unsigned short>(i)))
+#else
 			if ((bits[bit >> 5] & (1 << (bit & 0x1F))) == 0)
+#endif
 			{
 				instance.m_visibility = SlModelVisibility_Outside;
 			}
