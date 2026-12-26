@@ -14,6 +14,7 @@ Wat gemeten is, waarom dingen zijn zoals ze zijn, en wat al geprobeerd is. Hoe d
 - De spelcode wordt gebouwd als echte ARM64-code met 32-bits pointers (`arm64_32`). Daardoor kloppen alle structuren met de spelbestanden zonder die om te zetten.
 - Het resultaat is `build/game.macho`. De lader (`host`) zet dat onder de 4 GB in het Android-proces.
 - Direct3D 9 gaat via DXVK 3.2.1 naar Vulkan, met een eigen vensterlaag (`host/dxvk/wsi_android.cpp`).
+- DXVK eist van een videochip meer dan dit spel gebruikt. Mist hij iets, dan stopt het spel binnen een seconde na de startknop, en `run.log` zegt `Missing:`. Tot en met 1.2 gebeurde dat op de Adreno 740 en 720 (gehele getallen van 64 bits) en op oudere Mali's zoals de G715 en G610 (dat, en `dualSrcBlend` en `depthClipEnable`). De Adreno 740 is gezien in een log van een speler, de rest staat zo op vulkan.gpuinfo.org. Die eisen zijn eraf (`ANDROID_OPTIONAL` in `dxvk_device_info.cpp`). `SASRT_FEWFEATURES=1` doet zo'n chip na in de emulator; de reparatie is op zo'n toestel zelf nog niet gezien.
 - `-fms-volatile` in `build_guest.py` moet blijven: het spel gebruikt `volatile` tussen threads en rekent op de volgorde die Microsofts compiler geeft. `-mcpu=generic+lse` hoort daarbij: zonder die vlag gebruikt de compiler `ldapr`, en dat kent de emulator niet.
 
 ### Weggelaten en aangepast bij de update van 23 december

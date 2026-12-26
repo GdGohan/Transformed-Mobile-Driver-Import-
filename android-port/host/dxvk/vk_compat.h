@@ -12,6 +12,8 @@ namespace dxvk::vkcompat
 		bool maintenance6 = false;    // VK_KHR_maintenance6
 		bool loadOpNone = false;      // VK_KHR_load_store_op_none
 		bool nullDescriptor = false;  // of VK_EXT_robustness2: leaving a slot of a shader empty
+		bool depthClip = false;       // VK_EXT_depth_clip_enable: done in DXVK's own sources (dxvk_graphics.cpp)
+		bool int64 = false;           // whole numbers of 64 bits in shaders: nothing the game uses needs them
 		uint32_t hostMemoryTypes = 0; // a bit for each kind of memory that the processor can write to
 		uint32_t graphicsFamily = 0;  // of the queue that draws
 	};

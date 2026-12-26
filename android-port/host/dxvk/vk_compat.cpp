@@ -5,6 +5,7 @@
 #include "vk_compat.h"
 #include "vk_empty_slots.h"
 #include "vk_pipeline_cache.h"
+#include "util/log/log.h"
 #include <cstring>
 #include <vector>
 
@@ -54,6 +55,22 @@ namespace dxvk::vkcompat
 			s_destroyImage(device, image, nullptr);
 		}
 
+		// Tells in the log when a shader does need whole numbers of 64 bits on a chip without them.
+		void CheckNumbers(const VkShaderModuleCreateInfo& info)
+		{
+			constexpr uint32_t kHeaderWords = 5, kOpCapability = 17, kInt64 = 11;
+			const uint32_t* const code = info.pCode;
+			const size_t words = info.codeSize / sizeof(uint32_t);
+			// (the capabilities come first)
+			for (size_t at = kHeaderWords; at + 1 < words && (code[at] & 0xFFFF) == kOpCapability; at += code[at] >> 16)
+			{
+				if (code[at + 1] == kInt64)
+				{
+					Logger::warn("NOT AVAILABLE: a shader wants 64-bit whole numbers");
+				}
+			}
+		}
+
 		// With maintenance5 a shader's code may hang on the stage itself. Without it the stage gets a module, which has
 		// to live only while the pipeline is made.
 		class ShaderModules
@@ -87,6 +104,10 @@ namespace dxvk::vkcompat
 				VkShaderModuleCreateInfo info = *reinterpret_cast<const VkShaderModuleCreateInfo*>(before->pNext);
 				const void* const rest = info.pNext;
 				info.pNext = nullptr;
+				if (g_missing.int64)
+				{
+					CheckNumbers(info);
+				}
 				if (s_createShaderModule(m_device, &info, nullptr, &stage.module) == VK_SUCCESS)
 				{
 					m_modules.push_back(stage.module);
