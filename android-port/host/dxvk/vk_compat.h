@@ -20,6 +20,25 @@ namespace dxvk::vkcompat
 
 	extern Missing g_missing;
 
+	// Whether a program can blend by a second colour of its own (D3DBLEND_SRCCOLOR2). An Adreno 740 says that it does,
+	// and then refuses the programs, so only trying tells. The game asks (SasrtBlendsTwo): it draws its light in the
+	// original's way when it can't be done, and in both ways as long as that isn't known.
+	enum class BlendsTwo : uint32_t
+	{
+		no,
+		yes,
+		unknown
+	};
+
+	// What the driver says about it at the start, and what an earlier start found out.
+	void startBlendsTwo(bool isSupported, const VkPhysicalDeviceProperties& chip);
+
+	// Such a program has been made, or was refused. The latter is kept for the next starts, until the driver is another.
+	void triedBlendsTwo(VkResult result);
+
+	// For testing: SASRT_REFUSE=1 refuses those programs, as that chip does; 2 leaves it unknown.
+	bool refusesTwo();
+
 	// What an empty texture slot of this kind holds: a black picture, or nothing when the driver takes an empty slot.
 	VkDescriptorImageInfo nullImage(VkImageViewType type);
 

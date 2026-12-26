@@ -32,6 +32,8 @@
 #include <d3d9.h>
 #include <stdio.h>
 
+extern "C" unsigned int h_BlendsTwo(); // host/d3d9/d3d9.cpp
+
 namespace
 {
 	OnePass::Tasks s_tasks;
@@ -162,7 +164,9 @@ bool SlSceneOnePass_Handle(SlRenderContext& context, SlSceneManager* scene, SlSc
 		{
 			SaveEveryWay(context, scene);
 		}
-		s_isLit = OnePass::DrawLight(context, scene, s_tasks);
+		// Until the graphics chip is known to take the program, the tasks draw the light as well, over this. A chip that
+		// refuses it then doesn't show a frame without light.
+		s_isLit = OnePass::DrawLight(context, scene, s_tasks) && h_BlendsTwo() == 1;
 		if (OnePass::TestMode() == '2')
 		{
 			BeginComparison(context);

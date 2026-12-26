@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 
 u64 (*g_gpuIdleTime)();
+static u32 (*g_blendsTwo)();
 
 namespace d3d9
 {
@@ -116,6 +117,7 @@ namespace d3d9
 				return nullptr;
 			}
 			g_gpuIdleTime = (u64 (*)())dlsym(library, "SasrtGpuIdle");
+			g_blendsTwo = (u32 (*)())dlsym(library, "SasrtBlendsTwo");
 			const auto create = (IDirect3D9 * (*)(UINT)) dlsym(library, "Direct3DCreate9");
 			IDirect3D9* const direct3D = create(D3D_SDK_VERSION);
 			const UINT adapters = direct3D ? direct3D->GetAdapterCount() : 0;
@@ -137,7 +139,14 @@ namespace d3d9
 			return Wrap(direct3D);
 		}
 
-		const Export direct3D9[] = {{"_Direct3DCreate9", (void*)&Create}};
+		// Whether the video chip takes programs that blend by a second colour of their own: 0 no, 1 yes, 2 not known
+		// before one has been made (host/dxvk/vk_compat.h).
+		u32 h_BlendsTwo()
+		{
+			return g_blendsTwo ? g_blendsTwo() : 0;
+		}
+
+		const Export direct3D9[] = {{"_Direct3DCreate9", (void*)&Create}, {"_h_BlendsTwo", (void*)&h_BlendsTwo}};
 		EXPORTS(direct3D9);
 	} // namespace
 } // namespace d3d9

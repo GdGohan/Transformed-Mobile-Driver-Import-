@@ -6,12 +6,75 @@
 #include "vk_empty_slots.h"
 #include "vk_pipeline_cache.h"
 #include "util/log/log.h"
+#include "util/util_string.h"
+#include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <string>
+#include <sys/stat.h>
 #include <vector>
 
 namespace dxvk::vkcompat
 {
 	Missing g_missing;
+
+	namespace
+	{
+		std::atomic<BlendsTwo> s_blendsTwo;
+		std::string s_driver; // which one it is; in the file: the one that refused
+
+		char AskedToRefuse()
+		{
+			static const char* const s_asked = std::getenv("SASRT_REFUSE");
+			return s_asked ? *s_asked : 0;
+		}
+
+		std::string RefusedPath()
+		{
+			return CacheFolder() + "/blends_two_refused.txt";
+		}
+	} // namespace
+
+	bool refusesTwo()
+	{
+		return AskedToRefuse() == '1';
+	}
+
+	void startBlendsTwo(bool isSupported, const VkPhysicalDeviceProperties& chip)
+	{
+		s_driver = str::format(chip.vendorID, " ", chip.deviceID, " ", chip.driverVersion, refusesTwo() ? " test" : "");
+		std::ifstream file(RefusedPath());
+		std::string refused;
+		std::getline(file, refused);
+		const bool isRefused = refused == s_driver;
+		s_blendsTwo = isSupported && !isRefused ? BlendsTwo::unknown : BlendsTwo::no;
+		if (isRefused)
+		{
+			Logger::info("Blending by a second colour: refused at an earlier start");
+		}
+	}
+
+	void triedBlendsTwo(VkResult result)
+	{
+		if (AskedToRefuse() == '2')
+		{
+			return;
+		}
+		if (result == VK_SUCCESS)
+		{
+			BlendsTwo before = BlendsTwo::unknown; // (one that was refused counts for all)
+			s_blendsTwo.compare_exchange_strong(before, BlendsTwo::yes);
+			return;
+		}
+		const bool isPassing = result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY ||
+							   result == VK_ERROR_DEVICE_LOST;
+		if (s_blendsTwo.exchange(BlendsTwo::no) != BlendsTwo::no && !isPassing && !CacheFolder().empty())
+		{
+			mkdir(CacheFolder().c_str(), 0700);
+			std::ofstream(RefusedPath()) << s_driver << std::endl;
+		}
+	}
 
 	namespace
 	{
@@ -336,3 +399,8 @@ namespace dxvk::vkcompat
 		return kept ? kept : chosen;
 	}
 } // namespace dxvk::vkcompat
+
+extern "C" __attribute__((visibility("default"))) uint32_t SasrtBlendsTwo()
+{
+	return uint32_t(dxvk::vkcompat::s_blendsTwo.load());
+}

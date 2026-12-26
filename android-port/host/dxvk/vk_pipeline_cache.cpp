@@ -51,15 +51,9 @@ namespace dxvk::vkcompat
 		Clock::duration s_time;    // that making them took
 		Clock::duration s_slowest; // the longest of them
 
-		std::string Folder()
-		{
-			const char* const cache = getenv("XDG_CACHE_HOME");
-			return cache ? std::string(cache) + "/dxvk" : std::string();
-		}
-
 		std::string Path()
 		{
-			return Folder() + "/pipelines.bin";
+			return CacheFolder() + "/pipelines.bin";
 		}
 
 		// A file that was cut off or damaged must not reach the driver.
@@ -101,7 +95,7 @@ namespace dxvk::vkcompat
 
 		bool WriteStored(const std::vector<char>& data)
 		{
-			mkdir(Folder().c_str(), 0700);
+			mkdir(CacheFolder().c_str(), 0700);
 			const std::string beside = Path() + ".new";
 			FILE* const file = fopen(beside.c_str(), "wb");
 			if (!file)
@@ -212,11 +206,17 @@ namespace dxvk::vkcompat
 		}
 	} // namespace
 
+	std::string CacheFolder()
+	{
+		const char* const cache = getenv("XDG_CACHE_HOME");
+		return cache ? std::string(cache) + "/dxvk" : std::string();
+	}
+
 	PFN_vkVoidFunction PipelineCacheProc(const Driver& driver, const char* name, PFN_vkVoidFunction next)
 	{
 		static const bool s_isOff = getenv("SASRT_PIPELINECACHE") && *getenv("SASRT_PIPELINECACHE") == '0';
 		const bool isGraphics = !std::strcmp(name, "vkCreateGraphicsPipelines");
-		if (s_isOff || !next || Folder().empty() || (!isGraphics && std::strcmp(name, "vkCreateComputePipelines")))
+		if (s_isOff || !next || CacheFolder().empty() || (!isGraphics && std::strcmp(name, "vkCreateComputePipelines")))
 		{
 			return nullptr;
 		}

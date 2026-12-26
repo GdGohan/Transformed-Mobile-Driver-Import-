@@ -34,6 +34,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern "C" unsigned int h_BlendsTwo(); // host/d3d9/d3d9.cpp
+
 namespace
 {
 	using namespace OnePass;
@@ -223,6 +225,7 @@ namespace
 		kNoHalfShadow = 7,
 		kOtherShadow = 8,
 		kTaskOff = 9, // + 1 the sun's, + 2 the volumes', + 4 the fog's
+		kNoSecondColour = 17, // the graphics chip doesn't take the program: SRCCOLOR2
 		kNotWholePicture = 20,
 		kNoProgram = 30,     // + the kind
 		kVolumeMissing = 100 // + 1, 2 and 4 for those that are there
@@ -314,6 +317,10 @@ namespace
 				SlRenderer_IsDeferredShading() == 0 || SlScenePSSMTask::s_quality == 0)
 			{
 				return Refuse(kSwitchedOff);
+			}
+			if (h_BlendsTwo() == 0)
+			{
+				return Refuse(kNoSecondColour);
 			}
 			if (m_shadows == 0 || !HasUsualSplits() || m_tasks.mask->m_mode == 1)
 			{
