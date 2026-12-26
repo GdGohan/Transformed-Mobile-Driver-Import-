@@ -25,6 +25,8 @@ To play you need your own copy of both versions:
 - **Four picture levels.** Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
 - **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.
 - **Quick start.** A setting that skips the logos and the movie, straight to the title screen.
+- **DLC.** The DLC that comes with the PC version works: Outrun Bay, Metal Sonic and Ryo Hazuki.
+- **Less pop-in.** Things that the PC version hides by mistake, such as Ocean View's rainbow at the start line, are always drawn.
 - **Unlock everything.** A setting that opens all characters, tracks and modes. Your own progress is kept apart.
 - **Your progress.** Loads the PC version's save file, and exports yours in the same format.
 - **Updates from the app itself.** Your files, progress and settings stay.
@@ -82,6 +84,7 @@ What makes the difference is mostly lighting in one pass instead of four, shadow
 ## What does not work
 
 - Online play and leaderboards: they need Steam.
+- The Yogscast DLC (Simon), which is sold separately.
 - Everything the iOS version sold, such as buying All-Star moves, is left out.
 
 ## Building
