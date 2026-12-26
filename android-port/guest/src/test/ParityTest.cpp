@@ -6,6 +6,9 @@
 // SART_PARITY_FROM=start             counts from the game's first update instead: for the menus.
 // SART_PARITY_WAYS=<n>,<n>,...       each a sum of SlSceneShortcut values to leave out, or "all". Unset: "0,all", the
 //                                    port's way and the original's.
+// SART_PARITY_FIND=1                 finds what a track's list of things to see hides wrongly (dev/missing.py): each frame
+//                                    with the list and without it, and where those differ also with each half of what it
+//                                    hides (SlSceneShortcut::kHalfShift), and with and without it once more.
 // SART_PARITY_SETTLE=<frames>        the frames drawn in a way before its picture is saved (45: the lazy copy of the
 //                                    scene takes 30 to change its mind).
 //
@@ -15,6 +18,7 @@
 // The game's physics give the same race from the update that racing begins in, whatever the frame rate (its own
 // "simhash" test, SeApp.cpp). So a picture at an update shows the same moment in every run and on every device.
 #include "ParityTest.h"
+#include "SlAlwaysDrawn.h"
 #include "SlSceneShortcuts.h"
 #include "SeCore/Common/SeTickRate.h"
 #include "SlRender/PcDx9/SlDisplayCapture.h"
@@ -25,7 +29,7 @@
 
 namespace
 {
-	const unsigned int kMostMoments = 32;
+	const unsigned int kMostMoments = 128;
 	const unsigned int kMostWays = 24;
 	const unsigned int kRacing = 2; // SeTickRate::g_statRace from the start of the race on
 
@@ -38,6 +42,7 @@ namespace
 		unsigned int settleFrames;
 		unsigned int leftOutOtherwise; // between the moments
 		bool countsFromStart;          // and not from the start of a race
+		bool finds;                    // what a track's list hides wrongly
 
 		bool isRacing;
 		unsigned int updates; // since racing began
@@ -83,6 +88,12 @@ namespace
 			s_test.leftOutOtherwise = SlSceneShortcut::LeftOut();
 			const char* const from = getenv("SART_PARITY_FROM");
 			s_test.countsFromStart = from != 0 && strcmp(from, "start") == 0;
+			s_test.finds = getenv("SART_PARITY_FIND") != 0;
+			if (s_test.finds)
+			{
+				s_test.ways[0] = 0;
+				s_test.ways[1] = SlSceneShortcut::kVisibilityList;
+			}
 		}
 		return s_test.momentCount != 0 ? &s_test : 0;
 	}
@@ -110,6 +121,59 @@ namespace
 		snprintf(folder, sizeof(folder), "parity\\%u_%u", test.moments[test.moment], test.ways[test.way]);
 		SlDisplay_CaptureBegin(test.isWarm ? folder : "parity\\first", 1);
 		test.isSaving = true;
+	}
+
+	// The part of the picture, in thousandths, that is not the same in the moment's first two ways.
+	unsigned int Difference(const Test& test)
+	{
+		const unsigned int kHeader = 54;
+		const int kSeen = 16; // of 255
+		FILE* files[2];
+		for (unsigned int i = 0; i < 2; ++i)
+		{
+			char name[64];
+			snprintf(name, sizeof(name), "parity\\%u_%u\\frame_000.bmp", test.moments[test.moment], test.ways[i]);
+			files[i] = fopen(name, "rb");
+		}
+		unsigned int all = 0, different = 0;
+		if (files[0] != 0 && files[1] != 0)
+		{
+			fseek(files[0], kHeader, SEEK_SET);
+			fseek(files[1], kHeader, SEEK_SET);
+			unsigned char a[3 * 256], b[3 * 256];
+			while (fread(a, 1, sizeof(a), files[0]) == sizeof(a) && fread(b, 1, sizeof(b), files[1]) == sizeof(b))
+			{
+				for (unsigned int i = 0; i < sizeof(a); i += 3, ++all)
+				{
+					different += abs(a[i] - b[i]) > kSeen || abs(a[i + 1] - b[i + 1]) > kSeen || abs(a[i + 2] - b[i + 2]) > kSeen;
+				}
+			}
+		}
+		for (unsigned int i = 0; i < 2; ++i)
+		{
+			if (files[i] != 0)
+			{
+				fclose(files[i]);
+			}
+		}
+		return all != 0 ? different * 1000 / all : 0;
+	}
+
+	// The ways after the first two: none when those are the same.
+	void AddHalves(Test& test)
+	{
+		test.wayCount = 2;
+		if (Difference(test) == 0)
+		{
+			return;
+		}
+		const unsigned int kAgain = 1u << 5; // (stands for nothing, so that the pictures have names of their own)
+		for (unsigned int bit = 0; SlAlwaysDrawn::AskedFor() >> bit != 0; ++bit)
+		{
+			test.ways[test.wayCount++] = SlSceneShortcut::kVisibilityList | (bit + 1) << SlSceneShortcut::kHalfShift;
+		}
+		test.ways[test.wayCount++] = kAgain;
+		test.ways[test.wayCount++] = SlSceneShortcut::kVisibilityList | kAgain;
 	}
 
 	void LetWorldGo(Test& test)
@@ -184,6 +248,10 @@ void ParityTest_BeforeFrame()
 		return;
 	}
 	Say("saved", *test);
+	if (test->finds && test->way == 1)
+	{
+		AddHalves(*test);
+	}
 	if (test->way + 1 < test->wayCount)
 	{
 		BeginWay(*test, test->way + 1);

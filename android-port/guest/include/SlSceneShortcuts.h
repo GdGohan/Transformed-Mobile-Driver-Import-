@@ -12,7 +12,14 @@ namespace SlSceneShortcut
 		kFourTexelsARead = 1u << 2,     // SlScenePSSMMaskTask.cpp: FOUR
 		kTargetsCleared = 1u << 3,      // a target cleared where all of it is about to be drawn over
 		kPassesJoined = 1u << 4,        // a depth target given to a pass that doesn't use it, so that it joins the next
-		kAll = (1u << 5) - 1
+		kAll = (1u << 5) - 1,
+
+		// The original's own, for a test: a track's list of what is to be seen from each part of it (SlAlwaysDrawn.h).
+		// Without it all is drawn, or half of what it hides: with n << kHalfShift the things with bit n - 1 in their number.
+		kVisibilityList = 1u << 6,
+		// The things that the list hides wrongly drawn all the same (SlAlwaysDrawn.h): left out, the game's own picture.
+		kListMended = 1u << 7,
+		kHalfShift = 8
 	};
 
 	// False: a test has asked for the original's way.
