@@ -2065,7 +2065,7 @@ index fc646eb..ecac8bb 100644
      if (m_debugFlags.isClear()) {
        // Disable any usage of the extension altogether
 diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
-index 31c1164..3aad081 100644
+index 31c1164..f28d521 100644
 --- a/src/dxvk/dxvk_memory.cpp
 +++ b/src/dxvk/dxvk_memory.cpp
 @@ -232,6 +232,13 @@ namespace dxvk {
@@ -2082,6 +2082,48 @@ index 31c1164..3aad081 100644
      if (renderTargetUsage || !m_device->canUseDescriptorHeap() || m_device->hasCudaInterop()) {
        descriptor.legacy.image.imageLayout = key.layout;
  
+@@ -790,6 +797,15 @@ namespace dxvk {
+ 
+ 
+ 
++  // What is not used of a chunk is lost to everything else, and a phone stops
++  // the game when its memory runs out.
++#ifdef __ANDROID__
++  constexpr static VkDeviceSize LargestChunkSize = DxvkMemoryPool::MaxChunkSize / 4u;
++#else
++  constexpr static VkDeviceSize LargestChunkSize = DxvkMemoryPool::MaxChunkSize;
++#endif
++
++
+   DxvkMemoryAllocator::DxvkMemoryAllocator(DxvkDevice* device)
+   : m_device(device), m_sharingModeInfo(m_device->getSharingMode()) {
+     VkPhysicalDeviceMemoryProperties memInfo = m_device->adapter()->memoryProperties();
+@@ -924,7 +940,8 @@ namespace dxvk {
+           // limit if the resource is large. HVV is usually slow to allocate
+           // from and may be very limited in size, so we should avoid dedicated
+           // allocations as well as fragmentation as much as possible.
+-          maxChunkSize = DxvkPageAllocator::MaxChunkSize / (env::is32BitHostPlatform() ? 4u : 1u);
++          // (a phone has only such memory: there its own limit counts)
++          maxChunkSize = LargestChunkSize / (env::is32BitHostPlatform() ? 4u : 1u);
+           maxChunkSize = std::min(maxChunkSize, type.heap->properties.size / MinAllocationsPerHeap);
+           maxChunkSize = std::max(maxChunkSize, selectedPool.maxChunkSize);
+ 
+@@ -2073,13 +2090,13 @@ namespace dxvk {
+   VkDeviceSize DxvkMemoryAllocator::determineMaxChunkSize(
+     const DxvkMemoryType&       type,
+           bool                  mappable) const {
+-    VkDeviceSize size = DxvkMemoryPool::MaxChunkSize;
++    VkDeviceSize size = LargestChunkSize;
+ 
+     // Prefer smaller chunks for host-visible allocations in order to
+     // reduce the amount of address space required. We compensate for
+     // the smaller size by allowing more unused memory on these heaps.
+     if (mappable)
+-      size /= env::is32BitHostPlatform() ? 16u : 4u;
++      size = std::min(size, DxvkMemoryPool::MaxChunkSize / (env::is32BitHostPlatform() ? 16u : 4u));
+ 
+     // Ensure that we can at least do 7  allocations to fill
+     // the heap. Might be useful on systems with small BAR.
 diff --git a/src/dxvk/dxvk_meta_blit.cpp b/src/dxvk/dxvk_meta_blit.cpp
 index 0bd82fa..b288ce9 100644
 --- a/src/dxvk/dxvk_meta_blit.cpp
