@@ -12,13 +12,14 @@ index fb69151..59d6af1 100644
  #include "wsi/native_sdl3.h"
  #elif DXVK_WSI_SDL2
 diff --git a/src/d3d9/d3d9.sym b/src/d3d9/d3d9.sym
-index bbfaee0..baee844 100644
+index bbfaee0..60a463d 100644
 --- a/src/d3d9/d3d9.sym
 +++ b/src/d3d9/d3d9.sym
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,8 @@
  {
    global:
 +    SasrtGpuIdle;
++    SasrtMeasurePasses;
 +    SasrtBlendsTwo;
      Direct3DCreate9;
      Direct3DCreate9Ex;
@@ -481,16 +482,30 @@ index 5ccc30b..d840ac5 100644
              D3D9DeviceEx*             pDevice,
        const D3D9_COMMON_TEXTURE_DESC* pDesc,
 diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
-index eee5a6d..bd9048d 100644
+index eee5a6d..67be2e0 100644
 --- a/src/d3d9/d3d9_swapchain.cpp
 +++ b/src/d3d9/d3d9_swapchain.cpp
-@@ -1,4 +1,5 @@
+@@ -1,10 +1,19 @@
  #include "d3d9_swapchain.h"
 +#include "../dxvk/dxvk_passtimes.h"
  #include "d3d9_surface.h"
  #include "d3d9_monitor.h"
  
-@@ -766,6 +767,8 @@ namespace dxvk {
+ #include "d3d9_hud.h"
+ #include "d3d9_window.h"
+ 
++// Android port, the start screen's test: how long each render pass takes, the mean of so many frames, to the log. With 0:
++// whether that is still going on.
++extern "C" __attribute__((visibility("default"))) uint32_t SasrtMeasurePasses(uint32_t frames) {
++  if (frames)
++    dxvk::PassTimes::s_frames = frames;
++  return dxvk::PassTimes::s_frames;
++}
++
+ namespace dxvk {
+ 
+   static uint16_t MapGammaControlPoint(float x) {
+@@ -766,6 +775,8 @@ namespace dxvk {
                   && cp[i].b == identity;
      }
  
@@ -499,7 +514,7 @@ index eee5a6d..bd9048d 100644
      if (!isIdentity && !m_presentParams.Windowed)
        m_blitter->setGammaRamp(NumControlPoints, cp.data());
      else
-@@ -869,6 +872,82 @@ namespace dxvk {
+@@ -869,6 +880,82 @@ namespace dxvk {
    }
  
  
@@ -582,7 +597,7 @@ index eee5a6d..bd9048d 100644
    void D3D9SwapChainEx::PresentImage(UINT SyncInterval) {
      m_parent->Flush();
  
-@@ -882,7 +961,39 @@ namespace dxvk {
+@@ -882,7 +969,39 @@ namespace dxvk {
      PresenterSync sync = { };
      Rc<DxvkImage> backBuffer;
  
@@ -623,7 +638,7 @@ index eee5a6d..bd9048d 100644
  
      if (status >= 0 && status != VK_NOT_READY) {
        VkRect2D srcRect = {
-@@ -938,6 +1049,10 @@ namespace dxvk {
+@@ -938,6 +1057,10 @@ namespace dxvk {
          cBlitter->present(contextObjects, cHud, VkClearColorValue(),
            cDstView, cDstRect, cSrcView, cSrcRect);
  
@@ -634,7 +649,7 @@ index eee5a6d..bd9048d 100644
          // Submit command list and present
          ctx->endFrame();
          ctx->synchronizeWsi(cSync);
-@@ -949,6 +1064,7 @@ namespace dxvk {
+@@ -949,6 +1072,7 @@ namespace dxvk {
        m_parent->FlushCsChunk();
      }
  
@@ -642,7 +657,7 @@ index eee5a6d..bd9048d 100644
      SyncFrameLatency();
  
      // Rotate swap chain buffers so that the back
-@@ -998,7 +1114,10 @@ namespace dxvk {
+@@ -998,7 +1122,10 @@ namespace dxvk {
  
    void D3D9SwapChainEx::DestroyBackBuffers() {
      for (auto& backBuffer : m_backBuffers)
@@ -653,7 +668,7 @@ index eee5a6d..bd9048d 100644
  
      m_backBuffers.clear();
    }
-@@ -1061,6 +1180,7 @@ namespace dxvk {
+@@ -1061,6 +1188,7 @@ namespace dxvk {
        D3D9Surface* surface;
        try {
          surface = new D3D9Surface(m_parent, &desc, isExtended, this, nullptr, nullptr);
@@ -661,7 +676,7 @@ index eee5a6d..bd9048d 100644
          m_parent->IncrementLosableCounter();
        } catch (const DxvkError& e) {
          DestroyBackBuffers();
-@@ -1149,6 +1269,9 @@ namespace dxvk {
+@@ -1149,6 +1277,9 @@ namespace dxvk {
      if (m_frameLatencyCap)
        maxFrameLatency = std::min(maxFrameLatency, m_frameLatencyCap);
  
@@ -997,7 +1012,7 @@ index 585d1c1..e7c0dbc 100644
              DxvkCmdBuffer                 cmdBuffer,
        const char*                         text);
 diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
-index 28741ea..a57d921 100644
+index 28741ea..d2262a7 100644
 --- a/src/dxvk/dxvk_context.cpp
 +++ b/src/dxvk/dxvk_context.cpp
 @@ -6,7 +6,11 @@
@@ -1117,7 +1132,7 @@ index 28741ea..a57d921 100644
          depthAccess |= VK_ACCESS_2_SHADER_READ_BIT;
        }
  
-@@ -6586,6 +6617,22 @@ namespace dxvk {
+@@ -6586,6 +6617,23 @@ namespace dxvk {
      // End actual rendering command
      m_cmd->cmdEndRendering(DxvkCmdBuffer::ExecBuffer);
  
@@ -1127,7 +1142,8 @@ index 28741ea..a57d921 100644
 +      name = str::format(r.rendering.renderArea.extent.width, "x", r.rendering.renderArea.extent.height);
 +      for (uint32_t i = 0; i < MaxNumRenderTargets; i++) { const auto& t = m_state.om.framebufferInfo.getColorTarget(i); if (t.view) name += str::format(" ", t.view->info().format, ":", ops(r.color[i])); }
 +      const auto& d = m_state.om.framebufferInfo.getDepthTarget(); if (d.view) name += str::format(" ", d.view->info().format, ":", ops(r.depth));
-+      name += " " + PassTimes::Get().shader; if (PassTimes::Get().tag) name += str::format(" [", PassTimes::Get().tag, "]"); PassTimes::Get().shader.clear();
++      if (PassTimes::s_always || !m_state.om.framebufferInfo.getColorTarget(1).view) name += " " + PassTimes::Get().shader;  // (the scene's own pass ends with another each frame)
++      if (PassTimes::Get().tag) name += str::format(" [", PassTimes::Get().tag, "]"); PassTimes::Get().shader.clear();
 +      DxvkCommandList::s_listBarriers = PassTimes::Get().ListThis();
 +      if (PassTimes::Get().ListThis()) { if (PassTimes::Get().First()) Logger::warn("LISTFRAME");
 +        std::string list; for (uint32_t i = 0; i < MaxNumRenderTargets; i++) { const auto& t = m_state.om.framebufferInfo.getColorTarget(i); if (t.view) list += str::format(" ", reinterpret_cast<uintptr_t>(t.view->image()) >> 6 & 0xffff); }
@@ -1140,7 +1156,7 @@ index 28741ea..a57d921 100644
      // Emit render target barriers
      releaseRenderTargets();
    }
-@@ -6901,6 +6948,19 @@ namespace dxvk {
+@@ -6901,6 +6949,19 @@ namespace dxvk {
                    DxvkContextFlag::GpDirtyViewport);
      }
  
@@ -1160,7 +1176,7 @@ index 28741ea..a57d921 100644
      // Update attachment usage info based on the pipeline state
      m_state.om.attachmentMask.merge(pipelineInfo.attachments);
  
-@@ -7016,6 +7076,13 @@ namespace dxvk {
+@@ -7016,6 +7077,13 @@ namespace dxvk {
  
    template<VkPipelineBindPoint BindPoint>
    void DxvkContext::updateSamplerSet(const DxvkPipelineLayout* layout) {
@@ -1174,7 +1190,7 @@ index 28741ea..a57d921 100644
      if (m_features.test(DxvkContextFeature::DescriptorBuffer)) {
        const uint32_t     bufferIndex = 0u;
        const VkDeviceSize bufferOffset = 0u;
-@@ -7043,6 +7110,28 @@ namespace dxvk {
+@@ -7043,6 +7111,28 @@ namespace dxvk {
    }
  
  
@@ -1203,7 +1219,7 @@ index 28741ea..a57d921 100644
    template<VkPipelineBindPoint BindPoint, bool AlwaysTrack>
    bool DxvkContext::updateResourceBindings(const DxvkPipelineBindings* layout) {
      if (m_features.test(DxvkContextFeature::DescriptorHeap)) {
-@@ -7137,11 +7226,17 @@ namespace dxvk {
+@@ -7137,11 +7227,17 @@ namespace dxvk {
                      descriptorInfo.image.sampler = VK_NULL_HANDLE;
                      descriptorInfo.image.imageView = VK_NULL_HANDLE;
                      descriptorInfo.image.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1221,7 +1237,7 @@ index 28741ea..a57d921 100644
                  }
                } break;
  
-@@ -7819,7 +7914,11 @@ namespace dxvk {
+@@ -7819,7 +7915,11 @@ namespace dxvk {
      std::array<VkDeviceSize, MaxNumVertexBindings> strides;
      
      bool oldDynamicStrides = m_flags.test(DxvkContextFlag::GpDynamicVertexStrides);
@@ -1233,7 +1249,7 @@ index 28741ea..a57d921 100644
  
      // Set buffer handles and offsets for active bindings
      for (uint32_t i = 0; i < m_state.gp.state.il.bindingCount(); i++) {
-@@ -8179,6 +8278,14 @@ namespace dxvk {
+@@ -8179,6 +8279,14 @@ namespace dxvk {
          m_state.pc.resourceData.data());
      }
  
@@ -2092,13 +2108,15 @@ index 0bd82fa..b288ce9 100644
      // Compute pixel coordinate from the higher bits of the integer coordinate
 diff --git a/src/dxvk/dxvk_passtimes.h b/src/dxvk/dxvk_passtimes.h
 new file mode 100644
-index 0000000..943fc97
+index 0000000..ecde5c3
 --- /dev/null
 +++ b/src/dxvk/dxvk_passtimes.h
-@@ -0,0 +1,40 @@
-+// Android port: how long the graphics chip takes for each render pass (SASRT_PASSTIMES=1); the mean of every 100 frames goes to the log.
+@@ -0,0 +1,45 @@
++// Android port: how long the graphics chip takes for each render pass. The mean goes to the log: of every 100 frames with SASRT_PASSTIMES=1,
++// and once at the end of the start screen's test (SasrtMeasurePasses).
 +#pragma once
 +#include <algorithm>
++#include <atomic>
 +#include <deque>
 +#include <map>
 +#include <stdlib.h>
@@ -2108,7 +2126,9 @@ index 0000000..943fc97
 +namespace dxvk {
 +  class PassTimes {
 +  public:
-+    static bool Wanted() { static const bool on = getenv("SASRT_PASSTIMES") != nullptr; return on; }
++    static inline const bool s_always = getenv("SASRT_PASSTIMES") != nullptr;
++    static inline std::atomic<uint32_t> s_frames = s_always ? 100u : 0u;  // the mean of so many; 0: nothing is measured
++    static bool Wanted() { return s_frames.load(std::memory_order_relaxed); }
 +    static PassTimes& Get() { static PassTimes one; return one; }
 +    void Pass(DxvkDevice* device, DxvkCommandList* cmd, std::string name) {
 +      auto vk = device->vkd();
@@ -2120,20 +2140,21 @@ index 0000000..943fc97
 +    std::string shader;  // the last draw's
 +    char tag = 0;  // which of the ways being compared this frame is drawn in (told by the game)
 +    bool First() const { return m_index == 0; }
-+    bool ListThis() const { return m_frame % 100 == 50; }
++    bool ListThis() const { return s_always && m_frame % 100 == 50; }
 +    void Frame(DxvkDevice* device) {
 +      auto vk = device->vkd(); ++m_frame; m_index = 0;
-+      while (!m_open.empty() && m_open.front().frame + 10 < m_frame) {
++      while (!m_open.empty() && m_open.front().frame + 2 < m_frame) {
 +        Entry e = std::move(m_open.front()); uint64_t v[2] = { }; if (vk->vkGetQueryPoolResults(vk->device(), m_pool, e.query, 1, sizeof(v), v, sizeof(v), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT) || !v[1]) { m_open.front() = std::move(e); break; }
-+        m_open.pop_front(); vk->vkResetQueryPool(vk->device(), m_pool, e.query, 1); if (m_last && v[0] > m_last) { auto& s = m_sum[e.name]; s.ms += (v[0] - m_last) * double(m_period) / 1e6; ++s.count; s.order += e.index; } m_last = v[0];
++        m_open.pop_front(); vk->vkResetQueryPool(vk->device(), m_pool, e.query, 1); if (m_last && v[0] > m_last) { auto& s = m_sum[e.name]; s.ms += (v[0] - m_last) * double(m_period) / 1e6; ++s.count; s.order += e.index; } m_last = v[0]; if (!e.index) ++m_measured;
 +      }
-+      if (m_frame % 100) return; std::vector<std::pair<double, std::string>> all; double total = 0;
-+      for (auto& s : m_sum) { total += s.second.ms; all.push_back({ s.second.order / double(s.second.count), str::format(s.second.ms / 100, " ms  x", s.second.count / 100.0, " each ", s.second.ms / s.second.count, "  ", s.first) }); }
-+      std::sort(all.begin(), all.end()); Logger::warn(str::format("PASSTIMES frame ", m_frame, ": ", total / 100, " ms")); for (auto& a : all) Logger::warn("PASS " + a.second); m_sum.clear();
++      const uint32_t frames = s_frames; if (m_measured <= frames) return; std::vector<std::pair<double, std::string>> all; double total = 0;
++      for (auto& s : m_sum) { total += s.second.ms; all.push_back({ s.second.order / double(s.second.count), str::format(s.second.ms / frames, " ms  x", double(s.second.count) / frames, " each ", s.second.ms / s.second.count, "  ", s.first) }); }
++      std::sort(all.begin(), all.end()); Logger::warn(str::format("PASSTIMES frame ", m_frame, ": ", total / frames, " ms")); for (auto& a : all) Logger::warn("PASS " + a.second); m_sum.clear();
++      m_measured = 0; if (!s_always) s_frames = 0;
 +    }
 +  private:
 +    enum { Size = 16384 }; struct Entry { uint32_t query; uint64_t frame; uint32_t index; std::string name; }; struct Sum { double ms = 0, order = 0; uint32_t count = 0; };
-+    VkQueryPool m_pool = VK_NULL_HANDLE; uint32_t m_next = 0, m_index = 0; uint64_t m_frame = 0, m_last = 0; float m_period = 1; std::deque<Entry> m_open; std::map<std::string, Sum> m_sum;
++    VkQueryPool m_pool = VK_NULL_HANDLE; uint32_t m_next = 0, m_index = 0, m_measured = 0; uint64_t m_frame = 0, m_last = 0; float m_period = 1; std::deque<Entry> m_open; std::map<std::string, Sum> m_sum;
 +  };
 +}
 diff --git a/src/dxvk/dxvk_pipelayout.cpp b/src/dxvk/dxvk_pipelayout.cpp

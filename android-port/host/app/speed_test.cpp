@@ -1,7 +1,8 @@
 // The start screen's test (LauncherActivity, Options): how much a race costs this device.
 //
 // SASRT_TEST names the file for the result. Once the race has gone on for some seconds it takes, over 25 s, what a
-// frame costs the video chip and the busiest thread; then the game ends.
+// frame costs the video chip and the busiest thread. After that, for the log alone, the time of each step of drawing over
+// some more frames; then the game ends.
 #include "frame_cost.h"
 #include "run.h"
 #include <algorithm>
@@ -12,6 +13,7 @@
 namespace
 {
 	const double kSecondsBefore = 8, kSecondsMeasured = 25;
+	const double kSecondsOfPasses = 5, kMostSecondsOfPasses = 15;
 
 	std::atomic<int> g_isRacing;
 
@@ -34,6 +36,15 @@ namespace
 				return;
 			}
 			const double now = Seconds();
+			if (m_isDone)
+			{
+				if (!g_measurePasses(0) || now - m_start > kMostSecondsOfPasses)
+				{
+					usleep(200000); // (the last lines are on their way to the log)
+					_exit(0);
+				}
+				return;
+			}
 			if (m_start == 0)
 			{
 				m_start = now + kSecondsBefore;
@@ -52,6 +63,7 @@ namespace
 			if (now - m_start >= kSecondsMeasured)
 			{
 				Finish(now - m_start);
+				MeasurePasses(now);
 			}
 		}
 
@@ -83,7 +95,19 @@ namespace
 				fprintf(file, "frame=%.2f\ngpu=%.2f\ncpu=%.2f\n", frame, videoChip, processor);
 				fclose(file);
 			}
-			_exit(0);
+		}
+
+		// The result is there already: this makes each frame a little slower.
+		void MeasurePasses(double now)
+		{
+			if (!g_measurePasses)
+			{
+				_exit(0);
+			}
+			const double frames = m_frames / (now - m_start) * kSecondsOfPasses;
+			g_measurePasses(u32(std::clamp(frames, 4.0, 200.0)));
+			m_start = now;
+			m_isDone = true;
 		}
 
 		static int64_t VideoChipIdle() { return g_gpuIdleTime ? g_gpuIdleTime() : 0; }
@@ -91,6 +115,7 @@ namespace
 		const char* const m_resultPath = getenv("SASRT_TEST");
 		double m_start = 0; // of the measuring
 		int m_frames = 0;
+		bool m_isDone = false; // the result is written
 		int64_t m_idle = 0;
 		std::vector<int32_t> m_threads;
 		std::vector<int64_t> m_threadTimes; // at the start

@@ -35,6 +35,7 @@ void HostPad(int number, int buttons, const float* triggersAndSticks);
 
 void HostD3DReport(int frames); // what the calls took since the last time, in the log
 extern u64 (*g_gpuIdleTime)();  // how long the video chip had nothing to do so far, in microseconds; or 0
+extern u32 (*g_measurePasses)(u32 frames); // how long each step of drawing takes, to the log; or 0. (0): is it still on?
 
 // ---- app/game_screen.cpp or shell/main.cpp: what the graphics and the sound ask of either
 
