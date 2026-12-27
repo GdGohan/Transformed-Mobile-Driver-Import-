@@ -44,12 +44,15 @@ public final class Options {
   private final Art art;
   private final SharedPreferences store;
   private final File testResult;
+  /** Of a test that still runs, or was left: the last result stays until there is a new one. */
+  private final File newTestResult;
   private int chosenLevel;
 
   public Options(Context context, Display display) {
     store = store(context);
     art = new Art(context);
     testResult = new File(context.getFilesDir(), "test.txt");
+    newTestResult = new File(context.getFilesDir(), "newtest.txt");
     settings = SettingList.forScreen(display);
     defaults = SettingList.levels();
     launcherLanguage = LanguageChoice.ofLauncher(store);
@@ -242,7 +245,8 @@ public final class Options {
   // ---- the device's test
 
   /** What is chosen while a race is loaded; the test has these of the Very low level all the time. */
-  private static final List<String> LOADED = Arrays.asList("SART_TEXTURELEVEL", "SART_MODELLEVEL");
+  private static final List<String> LOADED = 
+      Arrays.asList("SART_TEXTURELEVEL", "SART_TEXTUREFILTER", "SART_MODELLEVEL");
 
   /** A level as it comes, but as the test draws it. */
   int[] valuesInTest(int level) {
@@ -283,9 +287,19 @@ public final class Options {
     store.edit().putBoolean(TEST_OFFERED_KEY, true).apply();
   }
 
-  /** Where the game writes what it measured. */
-  public File testResultFile() {
-    return testResult;
+  /** Where the game writes what it measures in a test that begins now. */
+  public File newTestResult() {
+    newTestResult.delete();
+    return newTestResult;
+  }
+
+  /** What the test found that has just ended, which takes the place of the last result; null when it found nothing. */
+  public DeviceTest takeTestResult() {
+    DeviceTest found = DeviceTest.read(newTestResult);
+    if (found != null) {
+      newTestResult.renameTo(testResult);
+    }
+    return found;
   }
 
   /** What the test found, or null when there was none (yet). */

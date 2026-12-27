@@ -144,7 +144,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
   private void goBack() {
     if (isTest()) {
-      pauseTestOrGoOn();
+      pauseTestOrGoOn(false);
     } else {
       back();
     }
@@ -179,22 +179,31 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     return options != null && options.contains(TEST_RESULT);
   }
 
-  private void pauseTestOrGoOn() {
+  private void pauseTestOrGoOn(boolean withKeys) {
     if (testPause == null) {
       return; // (its pictures are still being made)
     }
     isTestPaused = !isTestPaused;
     pauseTest(isTestPaused);
-    testPause.show(isTestPaused);
+    testPause.show(isTestPaused, withKeys);
   }
 
   private void stopTest() {
+    pauseTest(true); // (so that nothing more is written)
+    deleteTestResult();
+    finish();
+    view.postDelayed(() -> {
+      deleteTestResult();
+      Process.killProcess(Process.myPid());
+    }, 300);
+  }
+
+  /** What there was of it already. */
+  private void deleteTestResult() {
     Matcher result = RESULT_FILE.matcher(allOptions());
     if (result.find()) {
-      new File(result.group(1)).delete(); // (what there was of it already)
+      new File(result.group(1)).delete();
     }
-    finish();
-    view.postDelayed(() -> Process.killProcess(Process.myPid()), 300);
   }
 
   // ---- which way the picture lies
@@ -325,10 +334,10 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private void addTestPause(FrameLayout picture, TestBar bar, File made) {
     try {
       RoundButtons buttons = new RoundButtons(bar, made);
-      ExitButton button = new ExitButton(this, buttons, pictureHeight(), isTurned, this::pauseTestOrGoOn);
+      ExitButton button = new ExitButton(this, buttons, pictureHeight(), isTurned, () -> pauseTestOrGoOn(false));
       picture.addView(button, button.place());
-      testPause = new TestPause(this, bar, buttons, this::pauseTestOrGoOn, this::stopTest);
-      testPause.show(isTestPaused);
+      testPause = new TestPause(this, bar, buttons, () -> pauseTestOrGoOn(false), this::stopTest);
+      testPause.show(isTestPaused, false);
       picture.addView(testPause);
     } catch (IOException e) {
       throw new RuntimeException(e);
@@ -497,6 +506,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
     int code = event.getKeyCode();
     if (isTest()) {
+      if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+        return super.dispatchKeyEvent(event);
+      }
       if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
         onKeyInTest(code);
       }
@@ -526,9 +538,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private void onKeyInTest(int code) {
     if (isTestPaused) {
       testPause.onKey(code);
-    } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B
+    } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B
         || code == KeyEvent.KEYCODE_BUTTON_START) {
-      pauseTestOrGoOn();
+      pauseTestOrGoOn(true);
     }
   }
 

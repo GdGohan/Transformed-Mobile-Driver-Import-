@@ -6,7 +6,7 @@
 // work costs, which stands still then, is measured while driving.
 //
 //   SASRT_TEST=<file>        where the result goes: a line for each level, <name>=<video chip>,<processor>, milliseconds
-//                            a frame. trying=<name>: the game ended while that level was drawn for the first time.
+//                            a frame. trying=<name>: the game ended while that level was drawn.
 //   SASRT_TESTLEVELS=<name>:<VAR>=<value>,<VAR>=<value>;<name>:...    the levels, the lowest first
 //   SASRT_TESTSTOP=<ms>      no level is tried above one that takes the video chip longer
 //   SASRT_TESTSPOTS=<n>,...  other places: updates (60 a second) since the race began
@@ -20,6 +20,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <stdlib.h>
 #include <unistd.h>
@@ -222,7 +223,7 @@ namespace
 
 		void FrameShown()
 		{
-			std::lock_guard<std::mutex> hold(m_lock);
+			std::unique_lock<std::mutex> hold(m_lock);
 			if (m_isPaused)
 			{
 				return; // (one that was still on its way)
@@ -245,6 +246,7 @@ namespace
 				}
 				break;
 			case Step::Done:
+				hold.unlock();
 				usleep(useconds_t(kLastPicture * 1e6)); // (the last lines are on their way to the log, too)
 				_exit(0);
 			}
@@ -298,9 +300,7 @@ namespace
 				m_pausedAt = ::Seconds();
 				return;
 			}
-			m_stepStart += ::Seconds() - m_pausedAt;
-			m_settledFrames = 0;
-			m_isMeasuring = false;
+			Restart();
 		}
 
 	private:
@@ -318,6 +318,13 @@ namespace
 			m_step = step;
 			m_level = int(level);
 			m_isNew = true;
+			m_first.reset();
+			Restart();
+		}
+
+		// The chips have to get up to speed again, too.
+		void Restart()
+		{
 			m_stepStart = ::Seconds();
 			m_settledFrames = 0;
 			m_isMeasuring = false;
@@ -376,7 +383,7 @@ namespace
 		{
 			TakeDriving();
 			Level& level = m_levels[m_level];
-			if (level.times == 0 && m_trying != level.name)
+			if (m_trying != level.name)
 			{
 				m_trying = level.name;
 				WriteResult();
@@ -386,13 +393,27 @@ namespace
 			{
 				return;
 			}
-			const Cost cost = m_meter.Read(now);
+			Cost cost = m_meter.Read(now);
+			if (m_first && m_first->videoChip < cost.videoChip)
+			{
+				cost = *m_first;
+			}
 			level.sum.Add(cost);
 			++level.times;
+			const bool isTooSlow =
+				m_spot == 0 && cost.videoChip > std::max(m_slowest, Processor(m_levels[0]) * kAsSlowAsProcessor);
+			if (isTooSlow && !m_first)
+			{
+				m_first = cost; // (once more: something else may have held it up, and no higher level would be tried)
+				level.sum = Cost();
+				level.times = 0;
+				Restart();
+				return;
+			}
 			m_trying.clear();
 			Log("the test: %s at spot %d: the video chip %.2f ms, a frame %.2f", level.name.c_str(), m_spot + 1,
 				cost.videoChip, m_meter.Seconds(now) * 1000 / m_meter.Frames());
-			if (m_spot == 0 && cost.videoChip > std::max(m_slowest, Processor(m_levels[0]) * kAsSlowAsProcessor))
+			if (isTooSlow)
 			{
 				m_levels.resize(m_level + 1);
 			}
@@ -453,8 +474,10 @@ namespace
 			{
 				fprintf(file, "trying=%s\n", m_trying.c_str());
 			}
-			fclose(file);
-			rename(unfinished.c_str(), m_resultPath.c_str());
+			if (fclose(file) == 0) // (not on a full disk)
+			{
+				rename(unfinished.c_str(), m_resultPath.c_str());
+			}
 		}
 
 		void MeasurePasses(double frame)
@@ -495,7 +518,8 @@ namespace
 		bool m_isNew = false; // the game has not taken over the level's settings yet
 		bool m_isPaused = false;
 		double m_pausedAt = 0;
-		std::string m_trying; // the level that is drawn for the first time
+		std::string m_trying; // the level that is drawn
+		std::optional<Cost> m_first; // of a level that is measured twice
 
 		Meter m_meter;
 		int m_settledFrames = 0;

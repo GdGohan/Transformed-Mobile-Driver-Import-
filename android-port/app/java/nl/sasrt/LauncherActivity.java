@@ -51,9 +51,12 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   /** From here on phones begin to slow down: 42 degrees, in tenths. */
   private static final int HOT_BATTERY = 420;
 
+  /** Frames a second: with fewer the player is told so. */
+  private static final int SMOOTH = 30;
+
   /** The test's race: one of the heaviest tracks, always the same. */
   private static final String TEST_RACE = "SART_AUTORACE=2,1 SART_AUTOHUD=1 SART_SEED=5 SART_SKIPINTRO=1 "
-      + "SASRT_FULLHZ=1 SASRT_SOUND=mute";
+      + "SART_FRAMECAP=0 SART_VSYNC=0 SASRT_FULLHZ=1 SASRT_SOUND=mute"; // (nothing that lets the chips slow down)
   private static final String IS_TESTING = "testing"; // (in the saved state)
 
   final Handler later = new Handler(Looper.getMainLooper());
@@ -317,6 +320,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override
   public void play() {
     if (files.isReady()) {
+      isTesting = false;
       gameStarter.start(options.environment(options.chosenLevel()));
     } else {
       menu.show(MenuView.Page.FILES);
@@ -341,7 +345,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       return;
     }
     menu.ask(say("DEVICE TEST"),
-        say("The device now drives by itself for about a minute. Leave it alone for a moment. The button at the top right stops the test."),
+        say("The device now drives by itself for about a minute. Leave it alone for a moment. You can stop it with the button at the top right, or with Back."),
         new String[] {say("START"), say("BACK")}, this::checkBeforeTest);
   }
 
@@ -369,18 +373,17 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   }
 
   private void askBeforeTest(String title, String why) {
-    menu.ask(title, why, new String[] {say("LATER"), say("START ANYWAY")}, () -> {}, this::startTest);
+    menu.ask(title, why, new String[] {say("START ANYWAY"), say("LATER")}, this::startTest);
   }
 
   private void startTest() {
     isTesting = true;
-    options.testResultFile().delete();
     gameStarter.start(options.testEnvironment() + " " + TEST_RACE + " " + GameActivity.TEST_RESULT
-        + options.testResultFile().getPath());
+        + options.newTestResult().getPath());
   }
 
   private void showTestResult() {
-    DeviceTest test = options.test();
+    DeviceTest test = options.takeTestResult();
     menu.show(MenuView.Page.TEST);
     if (test == null) {
       menu.ask(say("NO RESULT"), say("The test stopped before it was done."), new String[] {say("AGAIN"), say("LATER")},
@@ -392,7 +395,11 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       return;
     }
     String name = Options.levelName(best);
-    menu.ask(say("TEST DONE"), say("%s fits this device best. You can still change every level afterwards.", name),
+    int rate = options.frameRates.at(test, best, true);
+    menu.ask(say("TEST DONE"),
+        rate < SMOOTH
+            ? say("%s fits this device best, but expect only about %s frames a second when it is hot.", name, rate)
+            : say("%s fits this device best. You can still change every level afterwards.", name),
         new String[] {say("CHOOSE %s", name), say("SEE RESULT")}, () -> {
           options.choose(best);
           menu.invalidate();

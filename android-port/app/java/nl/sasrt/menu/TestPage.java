@@ -59,18 +59,28 @@ final class TestPage extends MenuPage {
     for (int level = 0; level < Options.LEVELS.length; level++) {
       float top = FIRST_ROW + level * ROW_STEP;
       drawLevel(canvas, level, left, top, right, coolX, level == best);
-      int cool = options.frameRates.at(test, level, false);
-      int hot = options.frameRates.at(test, level, true);
-      painter.drawBold(canvas, String.valueOf(cool), coolX, top + 51, 24, Letters.ROUND_X);
-      painter.drawBold(canvas, String.valueOf(hot), hotX, top + 51, 24, Letters.ROUND_X);
+      painter.drawBold(canvas, rate(test, level, false), coolX, top + 51, 24, Letters.ROUND_X);
+      painter.drawBold(canvas, rate(test, level, true), hotX, top + 51, 24, Letters.ROUND_X);
       drawChoice(canvas, level, top, right);
     }
-    boolean isProcessorBound = options.frameRates.isProcessorBound(test);
-    String conclusion = isProcessorBound
-        ? say("The processor sets the pace here: a lower level does not make it faster.")
-        : say("Frames a second in the heaviest races, estimated from the test.");
-    painter.drawText(canvas, conclusion, (left + right) / 2, 607, 14.5f, Letters.ROUND_X,
-        isProcessorBound ? MenuPainter.GOLD : MenuPainter.SOFT);
+    drawConclusion(canvas, (left + right) / 2, right - left - 60, test);
+  }
+
+  private String rate(DeviceTest test, int level, boolean isHot) {
+    return test.canHave(level) ? String.valueOf(options.frameRates.at(test, level, isHot)) : "-";
+  }
+
+  private void drawConclusion(Canvas canvas, float middle, float room, DeviceTest test) {
+    String conclusion = say("Frames a second in the heaviest races, estimated from the test.");
+    int colour = MenuPainter.GOLD;
+    if (test.failed() >= 0) {
+      conclusion = say("The game stopped at %s, so that is too heavy for this device.", Options.levelName(test.failed()));
+    } else if (options.frameRates.isProcessorBound(test)) {
+      conclusion = say("The processor sets the pace here: a lower level does not make it faster.");
+    } else {
+      colour = MenuPainter.SOFT;
+    }
+    painter.drawFitted(canvas, painter.din, conclusion, middle, 607, 14.5f, room, Letters.ROUND_X, colour);
   }
 
   private void drawLevel(Canvas canvas, int level, float left, float top, float right, float numbersX, boolean isBest) {

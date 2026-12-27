@@ -15,6 +15,7 @@
 #include <fstream>
 #include <string>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 namespace dxvk::vkcompat
@@ -141,6 +142,11 @@ namespace dxvk::vkcompat
 			std::ofstream(HangPath()) << s_driver << std::endl
 									  << (isPlain ? kCareful : "") << std::endl
 									  << (hasLightAtOnce ? kLightAtOnce : "") << std::endl;
+		}
+		if (std::getenv("SASRT_TEST"))
+		{
+			usleep(300000); // (for the log)
+			_exit(0);       // (the frames that follow draw nothing: the test would take them for very fast ones)
 		}
 	}
 

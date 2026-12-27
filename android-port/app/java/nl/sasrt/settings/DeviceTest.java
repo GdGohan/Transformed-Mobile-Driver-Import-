@@ -7,14 +7,14 @@ import java.util.Arrays;
 
 /**
  * What the device's test measured (host/app/device_test.cpp): how long a frame takes at each level that it came to, in
- * milliseconds. The textures and the cars were those of the Very low level all the time, as they are chosen while a
+ * milliseconds. The textures, their filter and the cars were those of the Very low level all the time, as they are chosen while a
  * race is loaded.
  */
 public final class DeviceTest {
   /** For the video chip, and for the processor; 0: this level was not measured. */
   private final double[] gpu = new double[Options.LEVELS.length];
   private final double[] cpu = new double[Options.LEVELS.length];
-  /** The game ended while this level was drawn for the first time, so it is too much for the device. */
+  /** The game ended while this level was drawn, so it is too much for the device. */
   private int failed = Options.LEVELS.length;
   /** Of an app up to version 1.12, whose test knew only the High level, with all that belongs to it. */
   private boolean isOld;
@@ -82,11 +82,17 @@ public final class DeviceTest {
     return cpu[level];
   }
 
+  /** The level at which the game ended, or -1. */
+  public int failed() {
+    return failed < gpu.length ? failed : -1;
+  }
+
   boolean isOld() {
     return isOld;
   }
 
-  boolean canHave(int level) {
+  /** Not when the game ended at it, or at a lower one. */
+  public boolean canHave(int level) {
     return level < failed;
   }
 }

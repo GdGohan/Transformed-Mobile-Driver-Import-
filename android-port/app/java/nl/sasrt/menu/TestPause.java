@@ -40,9 +40,9 @@ public final class TestPause extends View {
     this.quit = quit;
   }
 
-  public void show(boolean isShown) {
+  public void show(boolean isShown, boolean withKeys) {
     pressed = NONE;
-    chosen = NONE;
+    chosen = withKeys ? RoundButtons.RESUME : NONE;
     animate().cancel();
     setVisibility(isShown ? VISIBLE : GONE);
     if (isShown) {
@@ -135,9 +135,11 @@ public final class TestPause extends View {
       case KeyEvent.KEYCODE_BUTTON_A:
       case KeyEvent.KEYCODE_DPAD_CENTER:
       case KeyEvent.KEYCODE_ENTER:
+      case KeyEvent.KEYCODE_SPACE:
         press(chosen == NONE ? RoundButtons.RESUME : chosen);
         break;
       case KeyEvent.KEYCODE_BACK:
+      case KeyEvent.KEYCODE_ESCAPE:
       case KeyEvent.KEYCODE_BUTTON_B:
       case KeyEvent.KEYCODE_BUTTON_START:
         resume.run();
