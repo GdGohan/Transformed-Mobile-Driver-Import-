@@ -7,10 +7,11 @@ import nl.sasrt.install.Updater;
 import nl.sasrt.menu.MenuView;
 import nl.sasrt.menu.Question;
 
-/** The player asks whether there is a new version of the app, and gets it (Updater). */
+/** Says that there is a new version of the app, by itself or when the player asks, and gets it (Updater). */
 final class UpdateOffer {
   /** The least time that "Looking..." is there, so that it isn't a flash. */
   private static final long LEAST_LOOKING = 700;
+  private static final long BETWEEN_QUESTIONS = 500;
   private static final int LONGEST_NEWS = 260;
   /** After how many bytes it shows again how far it is. */
   private static final long STEP_SHOWN = 1 << 18;
@@ -45,6 +46,18 @@ final class UpdateOffer {
   private void tellNone(String why) {
     String text = why.isEmpty() ? Words.say("You have the newest version: %s.", Updater.version(launcher)) : why;
     launcher.menu().ask(Words.say("UPDATES"), text, new String[] {Words.say("OK")});
+  }
+
+  /** When the app is opened: says it by itself, after what else is asked then. The star on the start screen stays. */
+  void offerOnceFree(Release release) {
+    if (launcher.isDestroyed()) {
+      return;
+    }
+    if (launcher.menu().isAsking()) {
+      launcher.later.postDelayed(() -> offerOnceFree(release), BETWEEN_QUESTIONS);
+    } else if (launcher.isAtRest()) {
+      offer(release);
+    }
   }
 
   /** As many whole lines as there is room for; of a first line that is too long, whole words. */

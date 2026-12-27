@@ -64,6 +64,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private MenuView menu;
   private String menuMadeFor; // its language and screen
   private Release update; // a newer version of the app, or null
+  private boolean isInFront;
   private boolean isTesting;
 
   // ---- for the classes around this one
@@ -138,11 +139,17 @@ public class LauncherActivity extends Activity implements MenuView.Host {
         copyFiles(); // (an update makes some of it anew, out of what is here)
       }
     }
-    lookQuietlyForUpdate();
+    lookQuietlyForUpdate(state == null);
   }
 
-  private void lookQuietlyForUpdate() {
-    Updater.look(getApplicationContext(), found -> later.post(() -> setUpdate(found)), none -> {});
+  /** Tells nothing when there is none. The app is opened, or is it made again behind the game? */
+  private void lookQuietlyForUpdate(boolean isOpened) {
+    Updater.look(getApplicationContext(), found -> later.post(() -> {
+      setUpdate(found);
+      if (isOpened) {
+        updateOffer.offerOnceFree(found);
+      }
+    }), none -> {});
   }
 
   void setUpdate(Release found) {
@@ -215,6 +222,11 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     }
   }
 
+  /** Whether the player is at the start screen itself, with nothing asked and no game on its way. */
+  boolean isAtRest() {
+    return isInFront && menu.page() == MenuView.Page.HOME && !menu.isAsking() && !gameStarter.isStarting();
+  }
+
   private void goBack() {
     if (!menu.goBack()) {
       finish();
@@ -234,12 +246,14 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override
   protected void onPause() {
     super.onPause();
+    isInFront = false;
     music.onPause();
   }
 
   @Override
   protected void onResume() {
     super.onResume();
+    isInFront = true;
     if (isTesting && !gameStarter.isStarting()) {
       isTesting = false;
       showTestResult();
