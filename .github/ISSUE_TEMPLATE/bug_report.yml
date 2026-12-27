@@ -13,9 +13,17 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: "For example: 1.8"
+      description: At the bottom right of the app's start screen. Not the version of the iOS game.
+      placeholder: "For example: 1.10"
     validations:
       required: true
+  - type: checkboxes
+    id: newest
+    attributes:
+      label: Newest version
+      options:
+        - label: I have tried the [newest version](https://github.com/JustMLC4real/Transformed-Mobile/releases/latest)
+          required: true
   - type: textarea
     id: problem
     attributes:
@@ -27,7 +35,9 @@ body:
     id: log
     attributes:
       label: run.log
-      description: "Drag the file in here. You can find it on your phone: `Android/data/nl.sasrt.app/files/run.log`"
+      description: "Drag the file in here. Connect your phone to a PC with a USB cable, choose \"File transfer\", and open `Android/data/nl.sasrt.app/files`. If you can't get it, write down why."
+    validations:
+      required: true
   - type: textarea
     id: pictures
     attributes:
