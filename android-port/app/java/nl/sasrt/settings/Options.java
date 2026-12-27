@@ -9,7 +9,8 @@ import nl.sasrt.files.Art;
 
 /**
  * What the player can set: four levels of the picture, each with changes of the player's own, the languages, the
- * touch controls, the quick start, the frame counter and everything unlocked. Kept in the app's preferences called "menu".
+ * touch controls, the quick start, the frame counter and everything unlocked. Kept in the app's preferences called
+ * "menu".
  */
 public final class Options {
   public static final String[] LEVELS = {"low", "medium", "high", "ultra"};

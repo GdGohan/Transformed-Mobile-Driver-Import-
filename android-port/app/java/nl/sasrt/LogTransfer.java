@@ -6,18 +6,17 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import nl.sasrt.common.SafeFiles;
 import nl.sasrt.common.Words;
+import nl.sasrt.files.RunLogs;
 import nl.sasrt.install.Updater;
 
-/** What the game wrote down of its last start (run.log), put where the player can add it to a report. */
+/** What the game wrote down of its last starts (RunLogs), put where the player can add it to a report. */
 final class LogTransfer {
   private static final String NAME = "run.log";
   private static final int MOST_ENDS = 5;
@@ -28,12 +27,12 @@ final class LogTransfer {
     this.launcher = launcher;
   }
 
-  private File log() {
-    return new File(launcher.getExternalFilesDir(null), NAME);
+  private RunLogs logs() {
+    return new RunLogs(launcher.getExternalFilesDir(null));
   }
 
   void offer() {
-    if (log().length() == 0) {
+    if (!logs().areThere()) {
       launcher.tell(Words.say("SAVE LOG"), Words.say("There is no log yet. Start the game first."));
       return;
     }
@@ -90,7 +89,7 @@ final class LogTransfer {
       String end;
       try {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
-        all.write(Files.readAllBytes(log().toPath()));
+        all.write(logs().together());
         all.write(aboutDevice().getBytes(StandardCharsets.UTF_8));
         SafeFiles.write(launcher, file, all.toByteArray());
         end = Words.say("The log is saved. Add that file to your report on GitHub.");

@@ -32,6 +32,7 @@ import nl.sasrt.LauncherActivity;
 import nl.sasrt.common.Lying;
 import nl.sasrt.common.SystemBars;
 import nl.sasrt.files.GameFiles;
+import nl.sasrt.files.RunLogs;
 import nl.sasrt.files.SaveFile;
 import nl.sasrt.settings.Options;
 
@@ -331,6 +332,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     try {
       File image = GameParts.unpack(this, gameFolder);
       File save = saveFolder();
+      new RunLogs(gameFolder).keepLast(TEST_RESULT);
       start(gameFolder.getPath(), save.getPath(), getCacheDir().getPath(), image.getPath(),
           getApplicationInfo().nativeLibraryDir, allOptions());
       pads.watch(this);
