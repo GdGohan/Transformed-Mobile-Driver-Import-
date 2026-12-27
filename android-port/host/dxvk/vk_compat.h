@@ -55,8 +55,10 @@ namespace dxvk::vkcompat
 	// a player's phone (perhaps https://github.com/doitsujin/dxvk/issues/5899). Not PowerVR, which read the wrong pixels
 	// for others (https://github.com/GameNative/mesa/commit/0205dd116a): the game runs well on a player's BXM-8-256.
 	//
-	// presentTimes, SASRT_PRESENTTIMES: the same chip and drivers, as it isn't known which of the two makes that grow.
-	// A Mali-G720 has it too (VK_EXT_present_timing) and runs well.
+	// presentTimes, SASRT_PRESENTTIMES: Qualcomm. Two Samsungs that have VK_EXT_present_timing (Adreno 830 and 840) took
+	// more and more of the processor's time for each frame, up to 46 ms after five minutes, until the game was started
+	// again; in the device test, which shows few frames, they didn't, and nor does another Adreno 830 without it. So
+	// this is more likely what makes that grow than phoneWay. A Mali-G720 has it too and runs well.
 	//
 	// roughDepth, SASRT_ROUGHDEPTH: Adreno 8xx. Reading one pixel of the depth before the step makes it right, as
 	// others measured (https://github.com/igawa6/peanuts-native/pull/2040).
