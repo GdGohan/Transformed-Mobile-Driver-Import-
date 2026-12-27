@@ -128,7 +128,7 @@ namespace dxvk::vkcompat
 		std::vector<uint32_t> out(code, code + kHeaderWords);
 		const uint32_t size = out[kBound]++;
 		const uint32_t numberType = number ? number : out[kBound]++;
-		bool isSizeThere = false;
+		bool isSizeThere = false, isCapabilityThere = false;
 		const auto add = [&out](spv::Op op, std::initializer_list<uint32_t> values)
 		{
 			out.push_back(uint32_t(values.size() + 1) << 16 | op);
@@ -137,9 +137,15 @@ namespace dxvk::vkcompat
 		forEach(
 			[&](spv::Op op, const uint32_t* is, uint32_t count)
 			{
-				if (op == spv::OpCapability && is[1] == spv::CapabilityRuntimeDescriptorArray)
+				if (op == spv::OpCapability && !isCapabilityThere)
 				{
-					add(op, {spv::CapabilitySampledImageArrayDynamicIndexing}); // (every driver has this one)
+					// needed for a number that the program works out, also in a table of a fixed size; DXVK leaves it out
+					isCapabilityThere = true;
+					add(op, {spv::CapabilitySampledImageArrayDynamicIndexing});
+				}
+				if (op == spv::OpCapability && (is[1] == spv::CapabilityRuntimeDescriptorArray ||
+												   is[1] == spv::CapabilitySampledImageArrayDynamicIndexing))
+				{
 					return;
 				}
 				if (!isSizeThere && op >= spv::OpTypeVoid && op <= spv::OpTypeForwardPointer)
