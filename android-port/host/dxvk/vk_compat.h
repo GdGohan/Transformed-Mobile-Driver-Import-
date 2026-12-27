@@ -16,6 +16,7 @@ namespace dxvk::vkcompat
 		bool depthClamp = false;      // depth past the near and far plane: always cut off, as the game always asks
 		bool samplerTable = false;    // of descriptorIndexing: writing DXVK's table of samplers while it is in use
 		bool strideAtDraw = false;    // the distance between vertices given while drawing: some Mali drivers read it wrong
+		bool overlap = false;         // the vertices of a step while the pixels of the step before are being drawn
 		bool int64 = false;           // whole numbers of 64 bits in shaders: nothing the game uses needs them
 		uint32_t hostMemoryTypes = 0; // a bit for each kind of memory that the processor can write to
 		uint32_t graphicsFamily = 0;  // of the queue that draws
