@@ -997,7 +997,7 @@ index 585d1c1..e7c0dbc 100644
              DxvkCmdBuffer                 cmdBuffer,
        const char*                         text);
 diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
-index 28741ea..d10febe 100644
+index 28741ea..a57d921 100644
 --- a/src/dxvk/dxvk_context.cpp
 +++ b/src/dxvk/dxvk_context.cpp
 @@ -6,7 +6,11 @@
@@ -1140,7 +1140,27 @@ index 28741ea..d10febe 100644
      // Emit render target barriers
      releaseRenderTargets();
    }
-@@ -7016,6 +7063,13 @@ namespace dxvk {
+@@ -6901,6 +6948,19 @@ namespace dxvk {
+                   DxvkContextFlag::GpDirtyViewport);
+     }
+ 
++#ifdef DXVK_WSI_ANDROID
++    if (vkcompat::g_missing.forgetsStates) {
++      m_flags.set(DxvkContextFlag::GpDirtyBlendConstants,
++                  DxvkContextFlag::GpDirtyDepthBias,
++                  DxvkContextFlag::GpDirtyDepthBounds,
++                  DxvkContextFlag::GpDirtyDepthTest,
++                  DxvkContextFlag::GpDirtyRasterizerState,
++                  DxvkContextFlag::GpDirtyStencilTest,
++                  DxvkContextFlag::GpDirtyStencilRef,
++                  DxvkContextFlag::GpDirtyViewport);
++    }
++#endif
++
+     // Update attachment usage info based on the pipeline state
+     m_state.om.attachmentMask.merge(pipelineInfo.attachments);
+ 
+@@ -7016,6 +7076,13 @@ namespace dxvk {
  
    template<VkPipelineBindPoint BindPoint>
    void DxvkContext::updateSamplerSet(const DxvkPipelineLayout* layout) {
@@ -1154,7 +1174,7 @@ index 28741ea..d10febe 100644
      if (m_features.test(DxvkContextFeature::DescriptorBuffer)) {
        const uint32_t     bufferIndex = 0u;
        const VkDeviceSize bufferOffset = 0u;
-@@ -7043,6 +7097,28 @@ namespace dxvk {
+@@ -7043,6 +7110,28 @@ namespace dxvk {
    }
  
  
@@ -1183,7 +1203,7 @@ index 28741ea..d10febe 100644
    template<VkPipelineBindPoint BindPoint, bool AlwaysTrack>
    bool DxvkContext::updateResourceBindings(const DxvkPipelineBindings* layout) {
      if (m_features.test(DxvkContextFeature::DescriptorHeap)) {
-@@ -7137,11 +7213,17 @@ namespace dxvk {
+@@ -7137,11 +7226,17 @@ namespace dxvk {
                      descriptorInfo.image.sampler = VK_NULL_HANDLE;
                      descriptorInfo.image.imageView = VK_NULL_HANDLE;
                      descriptorInfo.image.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1201,7 +1221,7 @@ index 28741ea..d10febe 100644
                  }
                } break;
  
-@@ -7819,7 +7901,11 @@ namespace dxvk {
+@@ -7819,7 +7914,11 @@ namespace dxvk {
      std::array<VkDeviceSize, MaxNumVertexBindings> strides;
      
      bool oldDynamicStrides = m_flags.test(DxvkContextFlag::GpDynamicVertexStrides);
@@ -1213,7 +1233,7 @@ index 28741ea..d10febe 100644
  
      // Set buffer handles and offsets for active bindings
      for (uint32_t i = 0; i < m_state.gp.state.il.bindingCount(); i++) {
-@@ -8179,6 +8265,14 @@ namespace dxvk {
+@@ -8179,6 +8278,14 @@ namespace dxvk {
          m_state.pc.resourceData.data());
      }
  
@@ -1347,7 +1367,7 @@ index a394c83..68b311f 100644
       * \brief Queries sampler descriptor set
       * \returns Global sampler set and layout
 diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
-index 0720e78..4646d8e 100644
+index 0720e78..0b83005 100644
 --- a/src/dxvk/dxvk_device_info.cpp
 +++ b/src/dxvk/dxvk_device_info.cpp
 @@ -1,3 +1,4 @@
@@ -1464,7 +1484,7 @@ index 0720e78..4646d8e 100644
      // Prefer using the graphics queue as a sparse binding queue if possible
      auto& graphicsQueue = m_queuesAvailable[m_queueMapping.graphics.family].core;
  
-@@ -798,6 +873,51 @@ namespace dxvk {
+@@ -798,6 +873,53 @@ namespace dxvk {
      if (m_queueMapping.graphics.family == VK_QUEUE_FAMILY_IGNORED)
        return std::string("Device does not have a graphics queue");
  
@@ -1498,13 +1518,15 @@ index 0720e78..4646d8e 100644
 +    // An Adreno 830 now and then drew a frame with holes of 4x4 pixels in all that is tested against the finished depth
 +    const char* const vertexWait = std::getenv("SASRT_VERTEXWAIT");
 +    vkcompat::g_missing.overlap = vertexWait ? *vertexWait != '0'
-+      : vkcompat::g_missing.tileWays || vkcompat::g_missing.careful
++      : vkcompat::g_missing.careful
 +     || (m_properties.vk12.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY
 +      && std::strstr(m_properties.core.properties.deviceName, "Adreno (TM) 8"));
 +    if (vkcompat::g_missing.overlap)
 +      Logger::info("  A step's vertices wait for the step before");
++    if (vkcompat::g_missing.forgetsStates)
++      Logger::info("  All states are set again for each program");
 +    if (vkcompat::g_missing.careful)
-+      Logger::info("  Careful: the graphics chip hung although it was drawn on the plain way");
++      Logger::info("  Careful with this graphics chip");
 +
 +    // Android port: name every missing feature in the log, not only the first
 +    for (const auto& f : getFeatureList()) {
@@ -1516,7 +1538,7 @@ index 0720e78..4646d8e 100644
      for (const auto& f : getFeatureList()) {
        if (f.featureRequired && !(*f.featureEnabled)) {
          std::string message = str::format("Device does not support required feature '", f.readableName, "'");
-@@ -809,8 +929,14 @@ namespace dxvk {
+@@ -809,8 +931,14 @@ namespace dxvk {
        }
      }
  
@@ -1533,7 +1555,7 @@ index 0720e78..4646d8e 100644
  
      return std::nullopt;
    }
-@@ -870,10 +996,10 @@ namespace dxvk {
+@@ -870,10 +998,10 @@ namespace dxvk {
      return {{
        ENABLE_FEATURE(core.features, depthBiasClamp, true),
        ENABLE_FEATURE(core.features, depthBounds, false),
@@ -1547,7 +1569,7 @@ index 0720e78..4646d8e 100644
        ENABLE_FEATURE(core.features, fragmentStoresAndAtomics, true),
        ENABLE_FEATURE(core.features, fullDrawIndexUint32, true),
        ENABLE_FEATURE(core.features, geometryShader, true),
-@@ -881,19 +1007,19 @@ namespace dxvk {
+@@ -881,19 +1009,19 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, independentBlend, true),
        ENABLE_FEATURE(core.features, largePoints, false),
        ENABLE_FEATURE(core.features, logicOp, false),
@@ -1572,7 +1594,7 @@ index 0720e78..4646d8e 100644
        ENABLE_FEATURE(core.features, shaderUniformBufferArrayDynamicIndexing, false),
        ENABLE_FEATURE(core.features, shaderSampledImageArrayDynamicIndexing, true),
        ENABLE_FEATURE(core.features, shaderStorageBufferArrayDynamicIndexing, false),
-@@ -910,7 +1036,8 @@ namespace dxvk {
+@@ -910,7 +1038,8 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, shaderResourceResidency, false),
        ENABLE_FEATURE(core.features, shaderResourceMinLod, false),
        ENABLE_FEATURE(core.features, tessellationShader, false),
@@ -1582,7 +1604,7 @@ index 0720e78..4646d8e 100644
        ENABLE_FEATURE(core.features, variableMultisampleRate, false),
        ENABLE_FEATURE(core.features, vertexPipelineStoresAndAtomics, false),
        ENABLE_FEATURE(core.features, wideLines, false),
-@@ -920,7 +1047,7 @@ namespace dxvk {
+@@ -920,7 +1049,7 @@ namespace dxvk {
        ENABLE_FEATURE(vk11, storagePushConstant16, false),
  
        ENABLE_FEATURE(vk12, bufferDeviceAddress, true),
@@ -1591,7 +1613,7 @@ index 0720e78..4646d8e 100644
        ENABLE_FEATURE(vk12, storageBuffer8BitAccess, true),
        ENABLE_FEATURE(vk12, storagePushConstant8, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayDynamicIndexing, false),
-@@ -931,12 +1058,12 @@ namespace dxvk {
+@@ -931,12 +1060,12 @@ namespace dxvk {
        ENABLE_FEATURE(vk12, shaderStorageImageArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderStorageTexelBufferArrayNonUniformIndexing, false),
@@ -1608,7 +1630,7 @@ index 0720e78..4646d8e 100644
        ENABLE_FEATURE(vk12, samplerFilterMinmax, false),
        ENABLE_FEATURE(vk12, samplerMirrorClampToEdge, true),
        ENABLE_FEATURE(vk12, scalarBlockLayout, true),
-@@ -974,7 +1101,7 @@ namespace dxvk {
+@@ -974,7 +1103,7 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extCustomBorderColor, customBorderColorWithoutFormat, false),
  
        /* Depth clip matches D3D semantics where depth clamp does not */
@@ -1617,7 +1639,7 @@ index 0720e78..4646d8e 100644
  
        /* Controls depth bias behaviour with emulated depth formats */
        ENABLE_EXT_FEATURE(extDepthBiasControl, depthBiasControl, false),
-@@ -1018,6 +1145,7 @@ namespace dxvk {
+@@ -1018,6 +1147,7 @@ namespace dxvk {
  
        /* Memory budget and priority for improved memory management */
        ENABLE_EXT(extMemoryBudget, false),
@@ -1625,7 +1647,7 @@ index 0720e78..4646d8e 100644
        ENABLE_EXT_FEATURE(extMemoryPriority, memoryPriority, false),
  
        /* Optionally used to batch consecutive draws */
-@@ -1035,9 +1163,9 @@ namespace dxvk {
+@@ -1035,9 +1165,9 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extPresentTiming, presentAtRelativeTime, false),
  
        /* Robustness, all features effectively required for correctness */
@@ -1637,7 +1659,7 @@ index 0720e78..4646d8e 100644
  
        /* Sample locations, used to "disable" MSAA rendering */
        ENABLE_EXT(extSampleLocations, false),
-@@ -1079,11 +1207,11 @@ namespace dxvk {
+@@ -1079,11 +1209,11 @@ namespace dxvk {
  
        /* LOAD_OP_NONE for certain tiler optimizations. Core feature
         * in Vulkan 1.4, so probably supported by everything we need. */
@@ -1722,7 +1744,7 @@ index 544eb14..fb8ebba 100644
    /// Format lookup table
    extern const std::array<DxvkFormatInfo, DxvkFormatCount> g_formatInfos;
 diff --git a/src/dxvk/dxvk_graphics.cpp b/src/dxvk/dxvk_graphics.cpp
-index e3f110d..fc48075 100644
+index e3f110d..504a973 100644
 --- a/src/dxvk/dxvk_graphics.cpp
 +++ b/src/dxvk/dxvk_graphics.cpp
 @@ -6,6 +6,10 @@
@@ -1736,10 +1758,36 @@ index e3f110d..fc48075 100644
  namespace dxvk {
  
    VkPrimitiveTopology determineGsInputTopology(
-@@ -66,6 +70,15 @@ namespace dxvk {
+@@ -66,6 +70,41 @@ namespace dxvk {
    }
  
  
++  /**
++   * \brief Android port: whether a target is written without effect
++   *
++   * Where the chip can't do without colour (vkcompat::g_missing.needsColour),
++   * a draw that writes none adds nothing to its target instead. Not to one of
++   * floats: nothing times infinity is no number.
++   */
++  static bool writesInVain(const DxvkGraphicsPipelineStateInfo& state, uint32_t target) {
++#ifdef DXVK_WSI_ANDROID
++    if (!vkcompat::g_missing.needsColour || state.om.enableLogicOp())
++      return false;
++
++    for (uint32_t i = 0; i < MaxNumRenderTargets; i++) {
++      if (state.writesRenderTarget(i))
++        return false;
++    }
++
++    VkFormat format = state.rt.getColorFormat(target);
++    return format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_R8G8B8A8_UNORM
++        || format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 || format == VK_FORMAT_A2B10G10R10_UNORM_PACK32;
++#else
++    return false;
++#endif
++  }
++
++
 +  static bool useDynamicVertexStrides(const DxvkGraphicsPipelineStateInfo& state) {
 +#ifdef DXVK_WSI_ANDROID
 +    if (vkcompat::g_missing.strideAtDraw) // Android port: see updateVertexBufferBindings
@@ -1752,7 +1800,7 @@ index e3f110d..fc48075 100644
    DxvkGraphicsPipelineVertexInputState::DxvkGraphicsPipelineVertexInputState() {
      
    }
-@@ -145,7 +158,7 @@ namespace dxvk {
+@@ -145,7 +184,7 @@ namespace dxvk {
  
      // We need to be consistent with the pipeline state vector since
      // the normalized state may otherwise change beavhiour here.
@@ -1761,7 +1809,21 @@ index e3f110d..fc48075 100644
    }
  
  
-@@ -613,6 +626,16 @@ namespace dxvk {
+@@ -344,6 +383,13 @@ namespace dxvk {
+                 cbAttachments[i].dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+             }
+           }
++#ifdef DXVK_WSI_ANDROID
++          else if (writesInVain(state, i)) {
++            cbAttachments[i] = { VK_TRUE,
++              VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD,
++              VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, rgbaWriteMask };
++          }
++#endif
+         }
+ 
+         rtSampleCounts[i] = VkSampleCountFlagBits(state.ms.sampleCount());
+@@ -613,6 +659,16 @@ namespace dxvk {
      rsDepthClipInfo.pNext = std::exchange(rsInfo.pNext, &rsDepthClipInfo);
      rsDepthClipInfo.depthClipEnable = state.rs.depthClipEnable();
  
@@ -1778,7 +1840,7 @@ index e3f110d..fc48075 100644
      // Set up conservative rasterization if requested by the application.
      if (state.rs.conservativeMode() != VK_CONSERVATIVE_RASTERIZATION_MODE_DISABLED_EXT) {
        rsConservativeInfo.pNext = std::exchange(rsInfo.pNext, &rsConservativeInfo);
-@@ -792,7 +815,7 @@ namespace dxvk {
+@@ -792,7 +848,7 @@ namespace dxvk {
      const DxvkDevice*                     device,
      const DxvkGraphicsPipelineStateInfo&  state,
      const DxvkGraphicsPipelineShaders&    shaders) {
@@ -1787,7 +1849,7 @@ index e3f110d..fc48075 100644
        dyStates[dyInfo.dynamicStateCount++] = VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE;
  
      if (!shaders.hasRasterizerDiscard()) {
-@@ -1535,7 +1558,18 @@ namespace dxvk {
+@@ -1535,7 +1591,18 @@ namespace dxvk {
        flags.pNext = std::exchange(info.pNext, &flags);
  
      VkPipeline pipeline = VK_NULL_HANDLE;
@@ -1806,6 +1868,15 @@ index e3f110d..fc48075 100644
  
      if (vr != VK_SUCCESS) {
        Logger::err(str::format("DxvkGraphicsPipeline: Failed to compile pipeline: ", vr));
+@@ -1607,7 +1674,7 @@ namespace dxvk {
+ 
+     if (m_shaders.fs) {
+       for (auto i : bit::BitMask(m_fsOut)) {
+-        if (state.writesRenderTarget(i))
++        if (state.writesRenderTarget(i) || writesInVain(state, i))
+           result.trackColorWrite(i);
+       }
+     }
 diff --git a/src/dxvk/dxvk_hang.cpp b/src/dxvk/dxvk_hang.cpp
 index 4b84c26..fce0be8 100644
 --- a/src/dxvk/dxvk_hang.cpp

@@ -113,20 +113,22 @@ namespace dxvk::vkcompat
 	{
 		s_driver = str::format(chip.vendorID, " ", chip.deviceID, " ", chip.driverVersion, refusesTwo() ? " test" : "");
 
-		// One Adreno 740 left tiles of the title screen full of noise, another hung in the first shadow map
-		const char* const plain = std::getenv("SASRT_PLAIN");
-		g_missing.tileWays = plain ? *plain != '0' : isQualcomm && std::strstr(chip.deviceName, "Adreno (TM) 740");
-
+		// Two phones with an Adreno 740 and driver 512.676.1 hung in the first shadow map, however they were drawn on; one
+		// with 512.676.69 didn't
+		const bool isOldest = isQualcomm && std::strstr(chip.deviceName, "Adreno (TM) 740") &&
+							  chip.driverVersion < VK_MAKE_VERSION(512, 676, 69);
 		const char* const careful = std::getenv("SASRT_CAREFUL");
 		const Hang hang = EarlierHang();
-		g_missing.careful = careful ? *careful != '0' : hang.isKnown && (hang.wasPlain || g_missing.tileWays);
+		g_missing.careful = careful ? *careful != '0' : isOldest || (hang.isKnown && hang.wasPlain);
+		g_missing.needsColour = g_missing.careful;
+		g_missing.forgetsStates = g_missing.careful || (isQualcomm && chip.driverVersion < VK_MAKE_VERSION(512, 800, 0));
 	}
 
 	void keepHang()
 	{
 		if (!CacheFolder().empty())
 		{
-			const bool isPlain = g_missing.tileWays || g_missing.careful || EarlierHang().isKnown;
+			const bool isPlain = g_missing.careful || EarlierHang().isKnown;
 			mkdir(CacheFolder().c_str(), 0700);
 			std::ofstream(HangPath()) << s_driver << std::endl << (isPlain ? kCareful : "") << std::endl;
 		}
@@ -149,10 +151,9 @@ namespace dxvk::vkcompat
 		{
 			return true; // (told where the device is made)
 		}
-		if (g_missing.tileWays)
+		if (const char* const plain = std::getenv("SASRT_PLAIN"))
 		{
-			Logger::info("Drawing the plain way on this graphics chip");
-			return true;
+			return *plain != '0';
 		}
 		if (!EarlierHang().isKnown)
 		{

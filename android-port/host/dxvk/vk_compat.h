@@ -17,8 +17,9 @@ namespace dxvk::vkcompat
 		bool samplerTable = false;    // of descriptorIndexing: writing DXVK's table of samplers while it is in use
 		bool strideAtDraw = false;    // the distance between vertices given while drawing: some Mali drivers read it wrong
 		bool overlap = false;         // the vertices of a step while the pixels of the step before are being drawn
-		bool tileWays = false;        // the ways DXVK has for the chips of phones (drawsPlainly)
 		bool careful = false;         // all that a driver may trip over (chooseWays)
+		bool forgetsStates = false;   // what is set while drawing: lost when another program is bound
+		bool needsColour = false;     // a step that writes no colour goes wrong: it writes its colours without effect
 		bool int64 = false;           // whole numbers of 64 bits in shaders: nothing the game uses needs them
 		uint32_t hostMemoryTypes = 0; // a bit for each kind of memory that the processor can write to
 		uint32_t graphicsFamily = 0;  // of the queue that draws
@@ -36,10 +37,15 @@ namespace dxvk::vkcompat
 		unknown
 	};
 
-	// Notes which driver this is and decides on tileWays and careful, before DXVK picks what it uses of the chip.
-	// Careful is for a chip that hung although it was drawn on the plain way: each step waits for all before it, depth is
-	// kept as D32 instead of D24, copying has no queue of its own, and what FEWFEATURES=1 leaves out is not used.
-	// For testing: SASRT_CAREFUL=1 on any chip, 0 on none.
+	// Notes which driver this is and decides on careful and what comes with it, before DXVK picks what it uses of the
+	// chip. Careful is for a chip that hung although it was drawn on the plain way, and from the first start for an
+	// Adreno 740 with a driver before 512.676.69: each step waits for all before it, depth is kept as D32 instead of
+	// D24, copying has no queue of its own, no step goes without writing colour, and what FEWFEATURES=1 leaves out is
+	// not used. For testing: SASRT_CAREFUL=1 on any chip, 0 on none.
+	//
+	// Others measured on an Adreno 740 with 512.676 that a draw which writes no colour reads wrong values
+	// (https://github.com/igawa6/peanuts-native/pull/850), and that the side to leave out is lost when a program is bound
+	// (https://github.com/igawa6/peanuts-native/pull/845).
 	void chooseWays(const VkPhysicalDeviceProperties& chip, bool isQualcomm);
 
 	// What the driver says about it at the start, and what an earlier start found out.
@@ -59,7 +65,7 @@ namespace dxvk::vkcompat
 
 	// From then on, until the driver is another, DXVK draws as it does on a PC. What it does for the chips of phones
 	// (a second list of commands for each step, only the part of the picture that is drawn to) may be what it hung on.
-	// An Adreno 740 is drawn on like that from its first start. For testing: SASRT_PLAIN=1 on any chip, 0 on none.
+	// For testing: SASRT_PLAIN=1 on any chip, 0 on none.
 	// When it hangs even so, the next starts are careful (chooseWays).
 	bool drawsPlainly();
 
