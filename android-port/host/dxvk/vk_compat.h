@@ -51,11 +51,11 @@ namespace dxvk::vkcompat
 	// oneQueue, SASRT_ONEQUEUE: every chip. Others saw what was copied in a second queue arrive as zeros, and a hang
 	// after it (https://github.com/GameNative/mesa/commit/4553885b52). An Adreno 750 hung at the game's first copies.
 	//
-	// phoneWay, SASRT_PLAIN: Qualcomm from 512.842, where the time that the processor needs for a frame kept growing on
+	// phoneWay, SASRT_PLAIN: Adreno 840 from 512.842, where the time that the processor needs for a frame kept growing on
 	// a player's phone (perhaps https://github.com/doitsujin/dxvk/issues/5899). Not PowerVR, which read the wrong pixels
 	// for others (https://github.com/GameNative/mesa/commit/0205dd116a): the game runs well on a player's BXM-8-256.
 	//
-	// presentTimes, SASRT_PRESENTTIMES: the same Qualcomm drivers, as it isn't known which of the two makes that grow.
+	// presentTimes, SASRT_PRESENTTIMES: the same chip and drivers, as it isn't known which of the two makes that grow.
 	// A Mali-G720 has it too (VK_EXT_present_timing) and runs well.
 	//
 	// roughDepth, SASRT_ROUGHDEPTH: Adreno 8xx. Reading one pixel of the depth before the step makes it right, as

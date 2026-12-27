@@ -155,7 +155,8 @@ namespace dxvk::vkcompat
 			g_missing.careful || (isQualcomm && chip.driverVersion < VK_MAKE_VERSION(512, 800, 0)) ||
 				(isArm && chip.driverVersion < VK_MAKE_VERSION(44, 1, 0)));
 		g_missing.oneQueue = Choose("SASRT_ONEQUEUE", true);
-		const bool isNewest = isQualcomm && chip.driverVersion >= VK_MAKE_VERSION(512, 842, 0);
+		const bool isNewest = isQualcomm && std::strstr(chip.deviceName, "Adreno (TM) 840") &&
+							  chip.driverVersion >= VK_MAKE_VERSION(512, 842, 0);
 		g_missing.phoneWay = Choose("SASRT_PLAIN", isNewest);
 		g_missing.presentTimes = Choose("SASRT_PRESENTTIMES", isNewest);
 		g_missing.roughDepth =
