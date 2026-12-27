@@ -125,6 +125,7 @@ Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt
 
 ## Racescherm van iOS
 - `host/art/race_screen.cpp` zet de iOS-onderdelen om naar `hud_ios.bin` en `intro_ios.bin`; `HudOverlay.h` zet ze voor die van Windows.
+- De balk van "FINISHED!" (`RESULT_OVERLAY`) bleef na "Replay race" de hele race staan (melding 11): het spel laat hem aan staan, en zijn eerste stand heeft bij Windows geen breedte, bij iOS wel. `HUDObject_GMEliminated::Reset` zet hem nu uit. Nagespeeld in de emulator: voor de wijziging bleef hij staan, erna niet.
 - Het iOS-scherm is 1024 x 768 en houdt zijn pixelmaat, in het midden (`SiffRendererEm::Initialise`). Op 1136 x 640 is dat schaal 1,2.
 - iOS heeft ankers voor 4:3, 3:2 en 16:9; de dichtstbijzijnde vorm wint (`HUDManager::SetupAspectAnchors`). Hier schuiven ze mee naar de echte schermrand.
 - Naamplaatje 1 tot 9 heet op iOS `_1` tot `_9` en op Windows `_0` tot `_8`. Zonder omzetten hingen gezicht, naam en levensbalk bij de verkeerde racer. Alle 35 racers hebben een eigen gezicht, behalve Charmy Bee en de ongebruikte plek (ook op Windows niet).
