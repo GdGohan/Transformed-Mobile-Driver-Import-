@@ -10,6 +10,7 @@ public:
 	~SlTiltReader();  // 0x0075B850 (an empty body; called by SlGamepadTouchTilt_Platform::SetSensorA/B)
 	void Calibrate();  // 0x0075B850 (an empty body, name guessed; called by SlGamepadTouchTilt_Platform::CalibrateTilt)
 	void Update();  // 0x00619540
+	void FromGravity(float x, float y, float z);  // (part of Update)
 
 	float m_tilt[3]; // +0x0
 	float m_acceleration[3]; // +0xC

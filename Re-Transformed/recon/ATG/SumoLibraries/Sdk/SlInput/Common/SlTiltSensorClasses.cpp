@@ -271,21 +271,32 @@ SlTiltReader::SlTiltReader(GUID orientationId, GUID accelerometerId)
 }
 
 // from the accelerometer: the acceleration as (x, z, -y), the tilt about x from the normalised
-// vector's z and y (in turns), about z from its x; from the orientation: each axis's elevation
-// from the rotation matrix's first and last rows
+// vector's z and y (in turns), about z from its x (guessed name). The limits
+// are not in the original: a rounding past 1 would give no number at all
+void SlTiltReader::FromGravity(float x, float y, float z)
+{
+	m_acceleration[0] = x;
+	m_acceleration[1] = z;
+	m_acceleration[2] = -y;
+	m_tilt[2] = 0.0f;
+	SlSimdMath::SlVector4 down;
+	SlSimdMath::Normalise3(SlSimdMath::SlVec(m_acceleration[0], m_acceleration[1], m_acceleration[2], 0.0f)).Store(down);
+	const float sign = 0.0f < down.Y() ? 1.0f : -1.0f;
+	m_tilt[1] = static_cast<float>(-sign * acosf(fmaxf(-1.0f, fminf(down.Z(), 1.0f))) * 0.15915494f);
+	m_tilt[0] = static_cast<float>(-asinf(fmaxf(-1.0f, fminf(down.X(), 1.0f))) * 0.15915494f);
+}
+
+// from the accelerometer (FromGravity), or from the orientation: each axis's elevation from the
+// rotation matrix's first and last rows
 void SlTiltReader::Update()
 {
 	SlSensorReport report;
 #ifdef __ANDROID__
-	// not in the original: Android's own sensor. The game steers to the right for a value above 0 about z, which is the right
-	// edge down here
-	if (h_Tilt(m_acceleration) != 0)
+	// not in the original: Android's own sensor, which gives the same as an accelerometer on Windows
+	float gravity[3];
+	if (h_Tilt(gravity) != 0)
 	{
-		SlSimdMath::SlVector4 down;
-		SlSimdMath::Normalise3(SlSimdMath::SlVec(m_acceleration[0], m_acceleration[2], -m_acceleration[1], 0.0f)).Store(down);
-		m_tilt[2] = 0.0f;
-		m_tilt[1] = (down.Y() > 0.0f ? -1.0f : 1.0f) * acosf(down.Z() < -1.0f ? -1.0f : (down.Z() > 1.0f ? 1.0f : down.Z())) * 0.15915494f;
-		m_tilt[0] = asinf(down.X() < -1.0f ? -1.0f : (down.X() > 1.0f ? 1.0f : down.X())) * 0.15915494f;
+		FromGravity(gravity[0], gravity[1], gravity[2]);
 		return;
 	}
 #endif
@@ -296,15 +307,7 @@ void SlTiltReader::Update()
 			return;
 		}
 		g_SlInput_Platform_tiltSensor->GetData(m_accelerometerId, &report);
-		m_acceleration[0] = report.m_accelerometer.m_x;
-		m_acceleration[1] = report.m_accelerometer.m_z;
-		m_acceleration[2] = -report.m_accelerometer.m_y;
-		m_tilt[2] = 0.0f;
-		SlSimdMath::SlVector4 down;
-		SlSimdMath::Normalise3(SlSimdMath::SlVec(m_acceleration[0], m_acceleration[1], m_acceleration[2], 0.0f)).Store(down);
-		const float sign = 0.0f < down.Y() ? 1.0f : -1.0f;
-		m_tilt[1] = static_cast<float>(-sign * acosf(down.Z()) * 0.15915494f);
-		m_tilt[0] = static_cast<float>(-asinf(down.X()) * 0.15915494f);
+		FromGravity(report.m_accelerometer.m_x, report.m_accelerometer.m_y, report.m_accelerometer.m_z);
 		return;
 	}
 	if (g_SlInput_Platform_tiltSensor->GetSensorState(m_orientationId) != SlTiltSensorState_Ready)
