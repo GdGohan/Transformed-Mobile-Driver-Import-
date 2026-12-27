@@ -113,6 +113,7 @@ Het knopje gaat bij elk getekend beeld naar de nieuwste plek van de vinger; het 
 Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoogte hoog, midden of laag (`TouchLayout.h`). De sensor loopt alleen zolang ermee gestuurd wordt (`h_WantTilt`, `host/app/tilt.cpp`).
 - De sensor gaat door de formule van het origineel voor een versnellingsmeter (`SlTiltReader::FromGravity`). Tot en met 1.9 stond daar het verkeerde teken in: rechts kantelen stuurde naar links, en het beeld draaide met het toestel mee in plaats van ertegenin (melding #13, Galaxy A57; gold voor elk toestel). Nagedaan met `SASRT_TILT=20,30` en `=-20,30` en `-tilt`.
 - Mobiel heeft de waarden van iOS, Windows die van de pc (`RacerHoverSetup`): vol sturen bij 25 of 22 graden, en het beeld draait voor 60% of helemaal terug. De rest van die lijst is gelijk. Uit de iOS-app 2.0.4: de constructor op `0x2a49f0`, waarvan `0x3be5cc` bij kantelen nummer 7 kiest; iPhone en iPad hebben dezelfde.
+- Bevestigd op de Galaxy A57 met 1.10; het voelt daar iets vertraagd. Het beeld draait in het origineel met een veer (stijfheid 15 op pc en iOS): na 0,4 s halverwege, na 1 s bijna klaar. Het sturen heeft geen veer. Reageert dat ergens te laat: `tilt.cpp` neemt Androids zwaartekrachtsensor, die gefilterd kan zijn; pc en iOS nemen de ruwe versnellingsmeter.
 
 ### Terug-knop van Android
 Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt binnen als eigen toets, niet als Escape van een toetsenbord.
