@@ -12,14 +12,15 @@ index fb69151..59d6af1 100644
  #include "wsi/native_sdl3.h"
  #elif DXVK_WSI_SDL2
 diff --git a/src/d3d9/d3d9.sym b/src/d3d9/d3d9.sym
-index bbfaee0..60a463d 100644
+index bbfaee0..6dfda98 100644
 --- a/src/d3d9/d3d9.sym
 +++ b/src/d3d9/d3d9.sym
-@@ -1,5 +1,8 @@
+@@ -1,5 +1,9 @@
  {
    global:
 +    SasrtGpuIdle;
 +    SasrtMeasurePasses;
++    SasrtShowEvery;
 +    SasrtBlendsTwo;
      Direct3DCreate9;
      Direct3DCreate9Ex;
@@ -482,10 +483,10 @@ index 5ccc30b..d840ac5 100644
              D3D9DeviceEx*             pDevice,
        const D3D9_COMMON_TEXTURE_DESC* pDesc,
 diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
-index eee5a6d..67be2e0 100644
+index eee5a6d..1af5cc5 100644
 --- a/src/d3d9/d3d9_swapchain.cpp
 +++ b/src/d3d9/d3d9_swapchain.cpp
-@@ -1,10 +1,19 @@
+@@ -1,10 +1,27 @@
  #include "d3d9_swapchain.h"
 +#include "../dxvk/dxvk_passtimes.h"
  #include "d3d9_surface.h"
@@ -502,10 +503,18 @@ index eee5a6d..67be2e0 100644
 +  return dxvk::PassTimes::s_frames;
 +}
 +
++// Android port, the start screen's test: a frame is shown only so many milliseconds after the one shown before it, and the
++// others are only drawn, so that nothing waits for the screen. 0: all are shown.
++static std::atomic<uint32_t> s_showEvery = { 0 };
++
++extern "C" __attribute__((visibility("default"))) void SasrtShowEvery(uint32_t milliseconds) {
++  s_showEvery = milliseconds;
++}
++
  namespace dxvk {
  
    static uint16_t MapGammaControlPoint(float x) {
-@@ -766,6 +775,8 @@ namespace dxvk {
+@@ -766,6 +783,8 @@ namespace dxvk {
                   && cp[i].b == identity;
      }
  
@@ -514,7 +523,7 @@ index eee5a6d..67be2e0 100644
      if (!isIdentity && !m_presentParams.Windowed)
        m_blitter->setGammaRamp(NumControlPoints, cp.data());
      else
-@@ -869,6 +880,82 @@ namespace dxvk {
+@@ -869,6 +888,82 @@ namespace dxvk {
    }
  
  
@@ -530,7 +539,7 @@ index eee5a6d..67be2e0 100644
 +
 +    const auto& info = surface->GetCommonTexture()->GetImage()->info();
 +
-+    if (m_directOff || !m_wctx || srgb || (m_hud && !m_hud->empty()) || m_gamma || m_directSpare != nullptr || info.sampleCount != VK_SAMPLE_COUNT_1_BIT) {
++    if (m_directOff || m_isHidden || !m_wctx || srgb || (m_hud && !m_hud->empty()) || m_gamma || m_directSpare != nullptr || info.sampleCount != VK_SAMPLE_COUNT_1_BIT) {
 +      m_ownDrawn = true;
 +      return own;
 +    }
@@ -597,7 +606,7 @@ index eee5a6d..67be2e0 100644
    void D3D9SwapChainEx::PresentImage(UINT SyncInterval) {
      m_parent->Flush();
  
-@@ -882,7 +969,39 @@ namespace dxvk {
+@@ -882,7 +977,51 @@ namespace dxvk {
      PresenterSync sync = { };
      Rc<DxvkImage> backBuffer;
  
@@ -626,6 +635,18 @@ index eee5a6d..67be2e0 100644
 +      m_directView = nullptr;
 +      m_parent->FlushCsChunk();
 +      status = VK_NOT_READY;
++    } else if (m_isHidden) {
++      m_parent->EmitCs([
++        cSignal = m_hiddenSignal,
++        cId     = ++m_hiddenId
++      ] (DxvkContext* ctx) {
++        ctx->endFrame();
++        ctx->signal(cSignal, cId);
++        ctx->flushCommandList(nullptr, 0u);
++      });
++
++      m_parent->FlushCsChunk();
++      status = VK_NOT_READY;
 +    } else if (m_directSpare != nullptr) {
 +      sync = m_directSync;
 +      backBuffer = std::move(m_directSpare);
@@ -638,7 +659,7 @@ index eee5a6d..67be2e0 100644
  
      if (status >= 0 && status != VK_NOT_READY) {
        VkRect2D srcRect = {
-@@ -938,6 +1057,10 @@ namespace dxvk {
+@@ -938,6 +1077,10 @@ namespace dxvk {
          cBlitter->present(contextObjects, cHud, VkClearColorValue(),
            cDstView, cDstRect, cSrcView, cSrcRect);
  
@@ -649,15 +670,26 @@ index eee5a6d..67be2e0 100644
          // Submit command list and present
          ctx->endFrame();
          ctx->synchronizeWsi(cSync);
-@@ -949,6 +1072,7 @@ namespace dxvk {
+@@ -949,7 +1092,17 @@ namespace dxvk {
        m_parent->FlushCsChunk();
      }
  
+-    SyncFrameLatency();
 +    m_ownDrawn = false;
-     SyncFrameLatency();
++
++    if (m_isHidden)
++      m_hiddenSignal->wait(m_hiddenId - std::min<uint64_t>(m_hiddenId, GetActualFrameLatency()));
++    else
++      SyncFrameLatency();
++
++    const auto now = high_resolution_clock::now();
++    if (!m_isHidden)
++      m_lastShown = now;
++    m_isHidden = s_showEvery && now - m_lastShown < std::chrono::milliseconds(s_showEvery);
  
      // Rotate swap chain buffers so that the back
-@@ -998,7 +1122,10 @@ namespace dxvk {
+     // buffer at index 0 becomes the front buffer.
+@@ -998,7 +1151,10 @@ namespace dxvk {
  
    void D3D9SwapChainEx::DestroyBackBuffers() {
      for (auto& backBuffer : m_backBuffers)
@@ -668,7 +700,7 @@ index eee5a6d..67be2e0 100644
  
      m_backBuffers.clear();
    }
-@@ -1061,6 +1188,7 @@ namespace dxvk {
+@@ -1061,6 +1217,7 @@ namespace dxvk {
        D3D9Surface* surface;
        try {
          surface = new D3D9Surface(m_parent, &desc, isExtended, this, nullptr, nullptr);
@@ -676,7 +708,7 @@ index eee5a6d..67be2e0 100644
          m_parent->IncrementLosableCounter();
        } catch (const DxvkError& e) {
          DestroyBackBuffers();
-@@ -1149,6 +1277,9 @@ namespace dxvk {
+@@ -1149,6 +1306,9 @@ namespace dxvk {
      if (m_frameLatencyCap)
        maxFrameLatency = std::min(maxFrameLatency, m_frameLatencyCap);
  
@@ -687,7 +719,7 @@ index eee5a6d..67be2e0 100644
      return maxFrameLatency;
    }
 diff --git a/src/d3d9/d3d9_swapchain.h b/src/d3d9/d3d9_swapchain.h
-index e31e737..f6d52e9 100644
+index e31e737..e3213ba 100644
 --- a/src/d3d9/d3d9_swapchain.h
 +++ b/src/d3d9/d3d9_swapchain.h
 @@ -89,6 +89,21 @@ namespace dxvk {
@@ -712,7 +744,7 @@ index e31e737..f6d52e9 100644
      HRESULT STDMETHODCALLTYPE GetBackBuffer(
              UINT                iBackBuffer,
              D3DBACKBUFFER_TYPE  Type,
-@@ -194,6 +209,15 @@ namespace dxvk {
+@@ -194,6 +209,21 @@ namespace dxvk {
  
      void PresentImage(UINT PresentInterval);
  
@@ -724,6 +756,12 @@ index e31e737..f6d52e9 100644
 +    bool                      m_ownDrawn = false;    // this frame is in the back buffer's own picture
 +    bool                      m_directOff = false;   // something else than drawing is done with the back buffer
 +    bool                      m_directUsed = false;  // the back buffer's own picture is an old one
++
++    // Android port: frames that are drawn, but not shown (SasrtShowEvery)
++    bool                      m_isHidden = false;
++    high_resolution_clock::time_point m_lastShown = { };
++    Rc<sync::Fence>           m_hiddenSignal = new sync::Fence();
++    uint64_t                  m_hiddenId = 0;
 +
      Rc<Presenter> CreatePresenter(
              HWND                Window,

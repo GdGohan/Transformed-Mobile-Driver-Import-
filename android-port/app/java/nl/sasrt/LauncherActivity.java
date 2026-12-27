@@ -56,7 +56,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
 
   /** The test's race: one of the heaviest tracks, always the same. */
   private static final String TEST_RACE = "SART_AUTORACE=2,1 SART_AUTOHUD=1 SART_SEED=5 SART_SKIPINTRO=1 "
-      + "SART_FRAMECAP=0 SART_VSYNC=0 SASRT_FULLHZ=1 SASRT_SOUND=mute"; // (nothing that lets the chips slow down)
+      + "SART_FRAMECAP=0 SASRT_FULLHZ=1 SASRT_SOUND=mute"; // (nothing that lets the chips slow down)
   private static final String IS_TESTING = "testing"; // (in the saved state)
 
   final Handler later = new Handler(Looper.getMainLooper());
@@ -383,23 +383,35 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   }
 
   private void showTestResult() {
+    boolean wasStopped = options.wasTestStopped();
     DeviceTest test = options.takeTestResult();
     menu.show(MenuView.Page.TEST);
-    if (test == null) {
-      menu.ask(say("NO RESULT"), say("The test stopped before it was done."), new String[] {say("AGAIN"), say("LATER")},
-          this::checkBeforeTest);
+    if (wasStopped) {
       return;
     }
+    if (test == null) {
+      menu.ask(say("TEST CRASHED"), say("The test crashed before there was a result."),
+          new String[] {say("AGAIN"), say("LATER")}, this::checkBeforeTest);
+      return;
+    }
+    boolean hasCrashed = test.failed() >= 0;
+    String title = say(hasCrashed ? "TEST CRASHED" : "TEST DONE");
+    String crash = hasCrashed
+        ? say("The test crashed at %s, so that may be too heavy for this device.", Options.levelName(test.failed()))
+        : "";
     int best = options.frameRates.bestLevel(test);
-    if (best == options.chosenLevel()) {
+    if (best == options.chosenLevel() || !test.canHave(best)) {
+      if (hasCrashed) {
+        menu.ask(title, crash, new String[] {say("OK")});
+      }
       return;
     }
     String name = Options.levelName(best);
     int rate = options.frameRates.at(test, best, true);
-    menu.ask(say("TEST DONE"),
-        rate < SMOOTH
-            ? say("%s fits this device best, but expect only about %s frames a second when it is hot.", name, rate)
-            : say("%s fits this device best. You can still change every level afterwards.", name),
+    String advice = rate < SMOOTH
+        ? say("%s fits this device best, but expect only about %s frames a second when it is hot.", name, rate)
+        : say("%s fits this device best. You can still change every level afterwards.", name);
+    menu.ask(title, hasCrashed ? crash + "\n\n" + advice : advice,
         new String[] {say("CHOOSE %s", name), say("SEE RESULT")}, () -> {
           options.choose(best);
           menu.invalidate();

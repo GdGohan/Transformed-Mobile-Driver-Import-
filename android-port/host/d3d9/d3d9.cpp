@@ -14,6 +14,7 @@
 
 u64 (*g_gpuIdleTime)();
 u32 (*g_measurePasses)(u32 frames);
+void (*g_showEvery)(u32 milliseconds);
 static u32 (*g_blendsTwo)();
 
 namespace d3d9
@@ -119,6 +120,7 @@ namespace d3d9
 			}
 			g_gpuIdleTime = (u64 (*)())dlsym(library, "SasrtGpuIdle");
 			g_measurePasses = (u32 (*)(u32))dlsym(library, "SasrtMeasurePasses");
+			g_showEvery = (void (*)(u32))dlsym(library, "SasrtShowEvery");
 			g_blendsTwo = (u32 (*)())dlsym(library, "SasrtBlendsTwo");
 			const auto create = (IDirect3D9 * (*)(UINT)) dlsym(library, "Direct3DCreate9");
 			IDirect3D9* const direct3D = create(D3D_SDK_VERSION);

@@ -35,6 +35,9 @@ namespace
 	const int kSettleFrames = 8;
 	const double kMeasured = 1, kMostMeasured = 3;
 	const int kFewestFrames = 10;
+	// The picture stands still while a level is measured. So few of its frames go to the screen, as waiting for that would
+	// make all levels that are faster than the screen look the same.
+	const u32 kShowEvery = 100; // ms
 	const double kPassesMeasured = 4, kMostPassesMeasured = 8;
 	const double kLastPicture = .6; // with the bar full
 
@@ -319,7 +322,16 @@ namespace
 			m_level = int(level);
 			m_isNew = true;
 			m_first.reset();
+			ShowEvery(step == Step::Held ? kShowEvery : 0);
 			Restart();
+		}
+
+		static void ShowEvery(u32 milliseconds)
+		{
+			if (g_showEvery)
+			{
+				g_showEvery(milliseconds);
+			}
 		}
 
 		// The chips have to get up to speed again, too.
@@ -487,6 +499,7 @@ namespace
 				Log("the test: %s: the video chip %.2f ms, the busiest thread %.2f", level.name.c_str(),
 					level.sum.videoChip / level.times, Processor(level));
 			}
+			ShowEvery(0);
 			m_step = Step::Passes;
 			m_stepStart = ::Seconds();
 			if (g_measurePasses)

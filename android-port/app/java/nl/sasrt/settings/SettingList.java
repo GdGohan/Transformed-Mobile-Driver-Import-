@@ -7,9 +7,10 @@ import nl.sasrt.common.Words;
 
 /** All settings of the picture that a level has, in the order in which they are shown. */
 public final class SettingList {
-  /** The place of these two in the list. */
+  /** The place of these three in the list. */
   public static final int RESOLUTION = 0;
   public static final int FRAME_RATE = 1;
+  static final int MODELS = 9;
 
   private static final int[] USUAL_FAST_RATES = {90, 120, 144};
   private static final int[] RESOLUTIONS = {25, 35, 50, 60, 70, 75, 85, 100};

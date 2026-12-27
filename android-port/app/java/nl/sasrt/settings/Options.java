@@ -293,6 +293,11 @@ public final class Options {
     return newTestResult;
   }
 
+  /** Whether the player ended the test that has just ended: its file is there, but empty (GameActivity). */
+  public boolean wasTestStopped() {
+    return newTestResult.exists() && newTestResult.length() == 0;
+  }
+
   /** What the test found that has just ended, which takes the place of the last result; null when it found nothing. */
   public DeviceTest takeTestResult() {
     DeviceTest found = DeviceTest.read(newTestResult);

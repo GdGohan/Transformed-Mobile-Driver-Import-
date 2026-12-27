@@ -5,6 +5,11 @@ public final class FrameRates {
   /** How much longer a phone that has become hot takes for a frame than one that runs the test cool. */
   private static final double HOT_GPU = 1.4;
   private static final double HOT_CPU = 1.2;
+  /**
+   * What the busiest thread needs with each value of the cars' setting, against None: measured with this test on a
+   * MediaTek MT6899.
+   */
+  private static final double[] MODELS_CPU = {1, 1.2, 1.4, 1.4};
   /** The part of the video chip's work that does not go with the number of pixels. */
   private static final double FIXED = 0.28;
   /** The same on a slow chip, where the pixels are nearly all of it: measured on a Mali-G52, which took 417 ms. */
@@ -48,7 +53,7 @@ public final class FrameRates {
 
   private int rate(DeviceTest test, int level, boolean isHot, int resolution, int[] values) {
     double gpu = videoChip(test, level, resolution, values) * (isHot ? HOT_GPU : 1);
-    double cpu = test.cpu(test.nearest(level)) * (isHot ? HOT_CPU : 1);
+    double cpu = processor(test, level, values) * (isHot ? HOT_CPU : 1);
     return (int) Math.round(Math.min(values[SettingList.FRAME_RATE], 1000 / Math.max(gpu, cpu)));
   }
 
@@ -58,10 +63,24 @@ public final class FrameRates {
    */
   private double videoChip(DeviceTest test, int level, int resolution, int[] values) {
     int measured = test.nearest(level);
-    int[] then = test.isOld() ? options.defaults[measured] : options.valuesInTest(measured);
+    int[] then = valuesThen(test, measured);
     double limit = measured == Options.VERY_LOW ? SLOW_AT_VERY_LOW : SLOW;
     double fixed = test.gpu(measured) > limit ? FIXED_WHEN_SLOW : FIXED;
     return test.gpu(measured) * share(fixed, resolution, values) / share(fixed, then[SettingList.RESOLUTION], then);
+  }
+
+  private int[] valuesThen(DeviceTest test, int measured) {
+    return test.isOld() ? options.defaults[measured] : options.valuesInTest(measured);
+  }
+
+  /** How long the busiest thread needs for a frame: more with the cars and the track of the level itself. */
+  private double processor(DeviceTest test, int level, int[] values) {
+    int measured = test.nearest(level);
+    return test.cpu(measured) * modelsShare(values) / modelsShare(valuesThen(test, measured));
+  }
+
+  private double modelsShare(int[] values) {
+    return MODELS_CPU[options.settings[SettingList.MODELS].indexOf(values[SettingList.MODELS])];
   }
 
   /** Of what it needs at the High level. */
@@ -118,7 +137,7 @@ public final class FrameRates {
   public boolean isProcessorBound(DeviceTest test) {
     int[] values = valuesOf(Options.HIGH);
     double gpu = videoChip(test, Options.HIGH, values[SettingList.RESOLUTION], values) * HOT_GPU;
-    double cpu = test.cpu(test.nearest(Options.HIGH)) * HOT_CPU;
+    double cpu = processor(test, Options.HIGH, values) * HOT_CPU;
     boolean isLowerFaster = at(test, Options.VERY_LOW, true) > at(test, Options.HIGH, true) * NOTICED;
     return cpu > FULL_RATE && cpu >= gpu && !isLowerFaster;
   }

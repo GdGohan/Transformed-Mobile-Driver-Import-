@@ -10,6 +10,7 @@ import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
+import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -25,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -190,20 +192,16 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
   private void stopTest() {
     pauseTest(true); // (so that nothing more is written)
-    deleteTestResult();
-    finish();
-    view.postDelayed(() -> {
-      deleteTestResult();
-      Process.killProcess(Process.myPid());
-    }, 300);
-  }
-
-  /** What there was of it already. */
-  private void deleteTestResult() {
     Matcher result = RESULT_FILE.matcher(allOptions());
     if (result.find()) {
-      new File(result.group(1)).delete();
+      try {
+        Files.write(Paths.get(result.group(1)), new byte[0]); // (Options.wasTestStopped)
+      } catch (IOException e) {
+        Log.w("sasrt", "the test's result: " + e);
+      }
     }
+    finish();
+    view.postDelayed(() -> Process.killProcess(Process.myPid()), 300);
   }
 
   // ---- which way the picture lies

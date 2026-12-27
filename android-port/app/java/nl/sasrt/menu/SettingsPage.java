@@ -149,7 +149,7 @@ final class SettingsPage extends MenuPage {
       FrameRates rates = options.frameRates;
       String expected = test.canHave(level)
           ? say("cool %s · hot %s", rates.at(test, level, false), rates.at(test, level, true))
-          : say("too heavy in the test");
+          : say("TOO HEAVY?");
       drawLine(canvas, expected, nameY + 32, 13);
     }
   }
