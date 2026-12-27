@@ -77,7 +77,7 @@ def own_commits():
 
 
 def write_tree(trees, cleaned):
-    """Both folders side by side, with the port's README and the licence on top."""
+    """Both folders side by side, with the port's README, the licence and the forms for issues on top."""
     git('read-tree', '--empty')
     for folder, commit in trees.items():
         git('read-tree', f'--prefix={folder}/', f'{commit}^{{tree}}')
@@ -102,6 +102,10 @@ def write_tree(trees, cleaned):
     if 'android-port/BUILDING.md' in entries:  # from then on the README is about the whole
         changes['README.md'] = tuple(entries['android-port/README.md'])
         changes['android-port/README.md'] = REMOVED
+    for path, entry in entries.items():
+        if path.startswith('android-port/.github/'):
+            changes[path.removeprefix('android-port/')] = tuple(entry)
+            changes[path] = REMOVED
     lines = ''.join(f'{mode} {blob}\t{path}\n' for path, (mode, blob) in changes.items())
     git('update-index', '--index-info', data=lines.encode())
     return text('write-tree')

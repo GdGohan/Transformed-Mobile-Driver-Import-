@@ -1,0 +1,34 @@
+name: Bug report
+description: Something doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      placeholder: "For example: Samsung Galaxy S23"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: "For example: 1.8"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: What do you see, and when does it happen?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: run.log
+      description: "Drag the file in here. You can find it on your phone: `Android/data/nl.sasrt.app/files/run.log`"
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshot or video
