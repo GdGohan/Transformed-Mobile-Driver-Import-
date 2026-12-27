@@ -1,10 +1,11 @@
 // Stand-ins for VK_KHR_maintenance5, VK_KHR_maintenance6 and VK_KHR_load_store_op_none on drivers without them;
-// vk_empty_slots.cpp has those for nullDescriptor.
+// vk_empty_slots.cpp has those for nullDescriptor, vk_sampler_table.cpp that for descriptorIndexing.
 //
 // The driver's functions are kept for one device at a time, which is how the game uses Direct3D.
 #include "vk_compat.h"
 #include "vk_empty_slots.h"
 #include "vk_pipeline_cache.h"
+#include "vk_sampler_table.h"
 #include "util/log/log.h"
 #include "util/util_string.h"
 #include <atomic>
@@ -170,6 +171,16 @@ namespace dxvk::vkcompat
 				if (g_missing.int64)
 				{
 					CheckNumbers(info);
+				}
+				std::vector<uint32_t> own;
+				if (g_missing.samplerTable)
+				{
+					own = withTableSize(info.pCode, info.codeSize / sizeof(uint32_t));
+				}
+				if (!own.empty())
+				{
+					info.pCode = own.data();
+					info.codeSize = own.size() * sizeof(uint32_t);
 				}
 				if (s_createShaderModule(m_device, &info, nullptr, &stage.module) == VK_SUCCESS)
 				{
@@ -378,7 +389,7 @@ namespace dxvk::vkcompat
 		const Driver driver = {device, get};
 		const PFN_vkVoidFunction real = get(device, name);
 		PFN_vkVoidFunction own = nullptr;
-		if (g_missing.maintenance5)
+		if (g_missing.maintenance5 || g_missing.samplerTable) // (the latter for the programs, which it changes)
 		{
 			own = Maintenance5Proc(driver, name);
 		}
