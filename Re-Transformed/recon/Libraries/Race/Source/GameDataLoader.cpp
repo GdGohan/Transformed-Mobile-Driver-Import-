@@ -73,6 +73,7 @@ ResourceName GameDataLoader::m_carPath[100][4];  // 0x00BD6E88
 int GameDataLoader::m_bLoadingDynamicResources;  // 0x00BD6DB0
 int GameDataLoader::m_bUsingFinalLevels;  // 0x00BD6DB4
 bool GameDataLoader::ms_bestModels = false;
+bool GameDataLoader::ms_simplestModels = false;
 
 ResourceName GameDataLoader::m_animPath[100][4];  // 0x00BDA088
 
@@ -361,7 +362,7 @@ void GameDataLoader::LoadCharacterFromOneFile(int index, RacerInfo* racer, bool 
 {
 	bool tryLocal = g_GameConfig.m_replayMode == EReplayMode_Playing || g_GameConfig.IsAllAI() != 0;
 	SlStringT<char> folder("Racers\\");
-	if (g_GameConfig.m_numLocal == 1 || ms_bestModels)
+	if ((g_GameConfig.m_numLocal == 1 || ms_bestModels) && !ms_simplestModels)
 	{
 		const int kind = g_GameConfig.m_driverTypes[index];
 		if ((kind != EControlType_AI && kind != EControlType_RemoteAI && kind != EControlType_Remote) || ms_bestModels)

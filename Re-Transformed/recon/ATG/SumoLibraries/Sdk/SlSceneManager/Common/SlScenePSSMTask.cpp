@@ -57,6 +57,7 @@ unsigned int g_SlScenePSSMTask_statRows = 0;
 unsigned int g_SlScenePSSMTask_statSplits = 0;
 float g_SlScenePSSMTask_statFarthest = 0.0f;
 unsigned int SlScenePSSMTask::s_quality = 0;
+bool SlScenePSSMTask::s_isOff = false;
 unsigned int g_SlSceneShaders_statMade = 0;
 unsigned int g_SlSceneShaders_statBroken = 0;
 
@@ -388,15 +389,19 @@ void SlScenePSSMTask::RenderScene(SlRenderContext& context, SlSceneManager* mana
 	else
 #endif
 	SlRenderer_Platform::ClearRenderTarget(context, m_clear);
-	SlModelLibrary::SetViewMatrix(context, m_splitViews[split]);
-	SlModelLibrary::SetProjectionMatrix(context, m_splitProjections[split]);
-	m_pSceneManager = manager;
-	manager->SetCullMatrix(0);
-	manager->m_pSphereTreeFactory->FrustumTest(context, context.m_vpFrustum, this);
-	manager->GatherRenderables(context, m_sceneCamera->m_gatherMask, m_modelMask, m_gatherFlags, 0);
-	// the task's ThreadProcess
-	m_smallestCaster = minimumSize;
-	static_cast<SlSceneTask*>(this)->ThreadProcess(context, manager->m_pSortList, static_cast<unsigned int>(minimumSize));
+	// not in the original: with the shadows off the texture stays cleared, so whatever reads it finds only light
+	if (!s_isOff)
+	{
+		SlModelLibrary::SetViewMatrix(context, m_splitViews[split]);
+		SlModelLibrary::SetProjectionMatrix(context, m_splitProjections[split]);
+		m_pSceneManager = manager;
+		manager->SetCullMatrix(0);
+		manager->m_pSphereTreeFactory->FrustumTest(context, context.m_vpFrustum, this);
+		manager->GatherRenderables(context, m_sceneCamera->m_gatherMask, m_modelMask, m_gatherFlags, 0);
+		// the task's ThreadProcess
+		m_smallestCaster = minimumSize;
+		static_cast<SlSceneTask*>(this)->ThreadProcess(context, manager->m_pSortList, static_cast<unsigned int>(minimumSize));
+	}
 	SlRenderStateManager::PopState(context, 1);
 	SlRenderer::PopViewport(context);
 }

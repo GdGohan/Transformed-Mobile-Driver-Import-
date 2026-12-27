@@ -65,6 +65,8 @@ public:
 	//   default, one level finer, 1 and 0 one and two levels coarser: Water13Renderable_Platform::s_maxLodDrop)
 	unsigned int m_textureLevel; // +0x28 unused in the original; here the mip levels textures load (2 all, the original's,
 	//   1 and 0 half and quarter size: g_SlTexture_Platform_skipMips)
+	// not in the original, for the two below: under level 0, from the environment as -1. No shadows; no car's detailed model
+	static const unsigned int kNone = ~0u;
 	unsigned int m_modelLevel; // +0x2C 0 the split screen track files, else the full ones (in the original 1 and 2 were
 	//   the same); not in the original: 2 (the default) also the full track in split screen and every car's detailed
 	//   model (GameDataLoader::ms_bestModels), 1 the original's choice

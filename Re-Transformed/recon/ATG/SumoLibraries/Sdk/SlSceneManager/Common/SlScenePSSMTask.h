@@ -70,6 +70,7 @@ public:
 	// under 3 and 7 units in the second and third splits); 3 four splits instead of three, reaching twice as far (from
 	// <shadowlevel> 2: SeWindow_Tasks_Create, SeShadow)
 	static unsigned int s_quality;
+	static bool s_isOff;  // not in the original: nothing casts a shadow
 	static const unsigned int kMostQuality = 3;
 	// the split's cell: its column and row in the grid
 	void GetCell(unsigned int split, unsigned int& column, unsigned int& row) const { column = split % m_columns; row = split / m_columns; }

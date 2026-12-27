@@ -409,8 +409,10 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	SlAntiAliasing::s_mode = Settings().m_antialias < kSlAntiAliasing_Count ? Settings().m_antialias : kSlAntiAliasing_SMAA;
 	SlUpscaling::s_upscaler = Settings().m_upscaler;
 	SlUpscaling::s_scale = Settings().m_renderScale;
-	SeApp::ms_pSingleton->m_settings.m_splitScreen = Settings().m_modelLevel == 0;
-	GameDataLoader::ms_bestModels = Settings().m_modelLevel >= 2;
+	const unsigned int modelLevel = Settings().m_modelLevel;
+	SeApp::ms_pSingleton->m_settings.m_splitScreen = modelLevel == 0 || modelLevel == PcGameSettings::kNone;
+	GameDataLoader::ms_bestModels = modelLevel >= 2 && modelLevel != PcGameSettings::kNone;
+	GameDataLoader::ms_simplestModels = modelLevel == PcGameSettings::kNone;
 	SeApp::ms_pSingleton->m_settings.m_motionBlurEnabled = Settings().m_motionBlur;
 	SeApp::ms_pSingleton->m_settings.m_motionBlur = Settings().m_motionBlur;
 	SeApp::ms_pSingleton->m_settings.m_screenSplashes = Settings().m_screenSplash;
@@ -423,8 +425,10 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	cStartup::ms_skipIntro = Settings().m_skipIntro != 0;
 	g_SlMaterialRegistration_Platform_anisotropySetting = Settings().m_anisotropy == 0 ? 0u : 1u << (Settings().m_anisotropy < 4 ? Settings().m_anisotropy : 4u);
 	SlScenePSSMTask::s_quality = Settings().m_shadowQuality < SlScenePSSMTask::kMostQuality ? Settings().m_shadowQuality : SlScenePSSMTask::kMostQuality;
+	SlScenePSSMTask::s_isOff = Settings().m_shadowLevel == PcGameSettings::kNone;
 	switch (Settings().m_shadowLevel)
 	{
+	case PcGameSettings::kNone:
 	case 0:
 		SeApp::ms_pSingleton->m_settings.m_shadowLevel = 0;
 		break;

@@ -30,6 +30,7 @@ public:
 	static int m_bUsingFinalLevels;  // 0x00BD6DB4
 	// not in the original: settings.xml's modellevel 2, every car from LocalRacers\ (the lone player's detailed models)
 	// and the full track, split screen too
+	static bool ms_simplestModels;  // not in the original: none, as with more players
 	static bool ms_bestModels;
 	static ResourceName m_carPath[100][4];  // 0x00BD6E88
 	static ResourceName m_transformEffectPath[100];  // 0x00BDDF08
