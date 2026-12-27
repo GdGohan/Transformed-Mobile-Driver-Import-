@@ -51,6 +51,7 @@
 #include "SlFile/Common/SlFile.h"
 #include "SlFile/Common/SlFileDevice.h"
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include "SlCore/Common/SlDebug.h"
 #include "WeaponFxDatabase.h"
 #include "Libraries/SumoPlatform/Common/SumoPlatform.h"
@@ -1906,6 +1907,12 @@ RacerHoverSetup::RacerHoverSetup()
 	m_controlSchemes[5].m_planeTiltRudderPower = 1.15f;
 	m_controlSchemes[5].m_boatTiltControlPower = 1.15f;
 	m_controlSchemes[5].m_carTiltControlPower = 1.15f;
+	if (TouchMode::IsMobile())
+	{
+		// Not in the original: the iOS version's tilt controls. The picture stays less level there, and full steering is further.
+		m_controlSchemes[5].m_tiltSteerRange = 25.0f;
+		m_controlSchemes[5].m_tiltCameraRoll = -0.6f;
+	}
 	m_controlSchemes[6].m_tiltCameraRoll = 0;
 	m_controlSchemes[6].m_planeTiltRudderPower = 1.6f;
 	m_controlSchemes[6].m_planeTiltElevatorPower = 1.6f;
