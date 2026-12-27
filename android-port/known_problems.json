@@ -12,18 +12,6 @@
     }
   },
   {
-    "issue": 11,
-    "device": ["Adreno (TM) 830"],
-    "what": {
-      "en": "There are blocks in the picture during a race.",
-      "nl": "Er zijn blokken in beeld tijdens een race.",
-      "fr": "Il y a des blocs dans l'image pendant une course.",
-      "de": "Während eines Rennens sind Blöcke im Bild.",
-      "it": "Ci sono dei blocchi nell'immagine durante una gara.",
-      "es": "Aparecen bloques en la imagen durante una carrera."
-    }
-  },
-  {
     "issue": 7,
     "device": ["Adreno (TM) 750"],
     "what": {
