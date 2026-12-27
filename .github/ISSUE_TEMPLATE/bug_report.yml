@@ -24,6 +24,14 @@ body:
       options:
         - label: I have tried the [newest version](https://github.com/JustMLC4real/Transformed-Mobile/releases/latest)
           required: true
+  - type: checkboxes
+    id: vulkan
+    attributes:
+      label: Vulkan 1.3
+      description: "The game needs Vulkan 1.3. The app checks this when you open it. If it says **DEVICE NOT SUPPORTED**, the game can't run on your phone, so please don't open a bug report for that."
+      options:
+        - label: The app does not say that my device is not supported
+          required: true
   - type: textarea
     id: problem
     attributes:

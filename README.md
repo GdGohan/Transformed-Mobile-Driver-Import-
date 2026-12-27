@@ -33,7 +33,7 @@ To play you need your own copy of both versions:
 
 ## Installing
 
-You need a 64-bit device with Android 11 or newer, Vulkan 1.3, and about 8 GB free besides your two copies.
+You need a 64-bit device with Android 11 or newer, Vulkan 1.3, and about 8 GB free besides your two copies. The app tells you when your device has no Vulkan 1.3: the game can't run on it then.
 
 1. Put both copies on the device, for instance in Downloads: the PC version as a folder, `.zip`, `.7z`, `.rar` or `.tar`, and the iOS version as its `.ipa` (also fine in a `.zip`, or unpacked). iOS versions 1.1 and 2.0 were tried.
 2. Install and open the app, choose both, and press **Start copying**. The app checks whether they are complete. Android first asks you to let the app install something: that is for step 4.
