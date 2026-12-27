@@ -215,6 +215,7 @@ void SeWindowNode::UpdateDeferredRenderTasks(SlRenderContext& context)
 	const SlResPtr<SlTexture> target = GetTargetTexture(context);
 #ifdef __ANDROID__
 	PhoneSceneScale(target);
+	PhoneSettingsAgain(context);
 #endif
 	float scaleX = static_cast<float>(target->m_width) / g_MouseRangeX;
 	float scaleY = static_cast<float>(target->m_height) / g_MouseRangeY;

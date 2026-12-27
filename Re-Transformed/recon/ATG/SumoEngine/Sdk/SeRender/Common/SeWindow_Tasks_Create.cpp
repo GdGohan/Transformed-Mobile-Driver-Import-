@@ -323,7 +323,55 @@ void SeWindowNode::PhoneSceneScale(const SlResPtr<SlTexture>& target)
 	m_settings.m_targetScaleX = percent == 100 || width < 8.0f ? 1.0f : (floorf(width * percent / 400.0f + 0.5f) * 4.0f + 0.25f) / width;
 	m_settings.m_targetScaleY = percent == 100 || height < 8.0f ? 1.0f : (floorf(height * percent / 400.0f + 0.5f) * 4.0f + 0.25f) / height;
 }
+
+// The settings that the steps of a frame are given when they are made, for when they change afterwards (PcGameSettings_ApplyPictureAgain).
+void SeWindowNode::PhoneSettingsAgain(SlRenderContext& context)
+{
+	unsigned int shadowSize;
+	unsigned int cascades;
+	ChooseShadowSize(shadowSize, cascades);
+	if (shadowSize != m_shadowSizeAsked || cascades != m_cascadesAsked)
+	{
+		m_shadowSizeAsked = shadowSize;
+		m_cascadesAsked = cascades;
+		m_pssmTask->Init(context, shadowSize, cascades);
+	}
+	const int occlusion = SeApp::ms_pSingleton->m_settings.m_ambientOcclusion;
+	if (occlusion != m_occlusionAsked)
+	{
+		m_occlusionAsked = occlusion;
+		m_ssaoTask->m_available[0] = occlusion;
+		m_ssaoTask->m_available[1] = occlusion;
+	}
+}
 #endif
+
+// (in the original a part of the function below)
+void SeWindowNode::ChooseShadowSize(unsigned int& shadowSize, unsigned int& cascades) const
+{
+	int quality = SeApp::ms_pSingleton->m_settings.m_shadowLevel;
+	if (m_settings.m_hasShadowQuality != 0)
+	{
+		quality = m_settings.m_shadowQuality;
+	}
+	if (quality != 0)
+	{
+		// not in the original: past 2, the size doubled each step (halved again by the shadow task while the device or its
+		// memory can't hold it)
+		shadowSize = quality > 2 ? 1024u << (quality - 2 > 4 ? 4 : quality - 2) : 1024u;
+		// not in the original: a fourth split (a cell the grid of three leaves empty)
+		cascades = quality >= 2 && SlScenePSSMTask::s_quality >= 3 ? 4 : 3;
+	}
+	else
+	{
+		shadowSize = 512;
+		cascades = 2;
+	}
+	if (m_settings.m_hasShadowQuality != 0)
+	{
+		shadowSize = m_settings.m_shadowSize;
+	}
+}
 
 void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 {
@@ -400,32 +448,16 @@ void SeWindowNode::CreateDeferredRenderTasks(SlRenderContext& context)
 	const SlResPtr<SlTexture> copy = m_targets[4];
 	const unsigned int clearFlags = (m_bClearColourRGBA ? 0xF : 0) | (m_flags & 6) * 8;
 
-	int quality = SeApp::ms_pSingleton->m_settings.m_shadowLevel;
-	if (m_settings.m_hasShadowQuality != 0)
-	{
-		quality = m_settings.m_shadowQuality;
-	}
 	unsigned int shadowSize;
 	unsigned int cascades;
-	if (quality != 0)
-	{
-		// not in the original: past 2, the size doubled each step (halved again by the shadow task while the device or its
-		// memory can't hold it)
-		shadowSize = quality > 2 ? 1024u << (quality - 2 > 4 ? 4 : quality - 2) : 1024u;
-		// not in the original: a fourth split (a cell the grid of three leaves empty)
-		cascades = quality >= 2 && SlScenePSSMTask::s_quality >= 3 ? 4 : 3;
-	}
-	else
-	{
-		shadowSize = 512;
-		cascades = 2;
-	}
-	if (m_settings.m_hasShadowQuality != 0)
-	{
-		shadowSize = m_settings.m_shadowSize;
-	}
+	ChooseShadowSize(shadowSize, cascades);
 	m_pssmTask = SeWindow_CreatePSSMTask();
 	m_pssmTask->Init(context, shadowSize, cascades);
+#ifdef __ANDROID__
+	m_shadowSizeAsked = shadowSize;
+	m_cascadesAsked = cascades;
+	m_occlusionAsked = SeApp::ms_pSingleton->m_settings.m_ambientOcclusion;
+#endif
 	m_pssmTask->SetSceneCamera(m_shadowCamera);
 	m_pTaskList->Add(SlSceneRef<SlSceneTask>(m_pssmTask));
 

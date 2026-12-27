@@ -2449,7 +2449,6 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 
 #ifdef __ANDROID__
 namespace HUD { void TabletObject_LeaveTouchLayout(unsigned int view); }
-extern "C" void h_Racing();  // (the app's phone test measures from here on)
 
 // not in the original: from touch to a game pad and back, as the player takes them
 static void RaceHandler_FollowControl()
@@ -2486,7 +2485,6 @@ void RaceHandler::Update(float fastDt)
 #ifdef __ANDROID__
 	if (m_eRaceSituation == eRaceSituation_Racing)
 	{
-		h_Racing();
 		RaceHandler_FollowControl();
 	}
 #endif

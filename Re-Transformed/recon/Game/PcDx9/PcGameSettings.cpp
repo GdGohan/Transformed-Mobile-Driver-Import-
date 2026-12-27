@@ -28,6 +28,9 @@
 #include "Libraries/Race/Source/Frontend/cStartup.h"
 #include "Libraries/Race/Source/GameDataLoader.h"
 #include "SeCore/Common/SeTickRate.h"
+#ifdef __ANDROID__
+#include "SlSceneOnePass.h"
+#endif
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <stdio.h>
@@ -320,6 +323,65 @@ namespace
 		static PcGameSettings s_settings;
 		return s_settings;
 	}
+
+	// What the picture is made with (in the original a part of the function below).
+	void PcGameSettings_ApplyPicture()
+	{
+		SeApp::ms_pSingleton->m_settings.m_ambientOcclusion = Settings().m_ambientOcclusion != 0 ? 1 : 0;
+		SeApp::ms_pSingleton->m_settings.m_antiAliasing = Settings().m_antialias != 0 ? 1 : 0;
+		SlAntiAliasing::s_mode = Settings().m_antialias < kSlAntiAliasing_Count ? Settings().m_antialias : kSlAntiAliasing_SMAA;
+		SlUpscaling::s_upscaler = Settings().m_upscaler;
+		SlUpscaling::s_scale = Settings().m_renderScale;
+		const unsigned int modelLevel = Settings().m_modelLevel;
+		SeApp::ms_pSingleton->m_settings.m_splitScreen = modelLevel == 0 || modelLevel == PcGameSettings::kNone;
+		GameDataLoader::ms_bestModels = modelLevel >= 2 && modelLevel != PcGameSettings::kNone;
+		GameDataLoader::ms_simplestModels = modelLevel == PcGameSettings::kNone;
+		SeApp::ms_pSingleton->m_settings.m_motionBlurEnabled = Settings().m_motionBlur;
+		SeApp::ms_pSingleton->m_settings.m_motionBlur = Settings().m_motionBlur;
+		SeApp::ms_pSingleton->m_settings.m_screenSplashes = Settings().m_screenSplash;
+		SlSceneSSAOTask::s_quality = Settings().m_ambientOcclusion >= 2 ? static_cast<int>(Settings().m_ambientOcclusion) - 1 : 0;
+		WaterReflections::s_level = Settings().m_reflections;
+		// not in the original (which reads but does not use them): water and texture detail, and anisotropic filtering
+		Water13Renderable_Platform::s_maxLodDrop = Settings().m_waterLevel >= 3 ? -1 : 2 - static_cast<int>(Settings().m_waterLevel);
+		g_SlTexture_Platform_skipMips = Settings().m_textureLevel >= 2 ? 0u : 2u - Settings().m_textureLevel;
+		// steps 0 to 4: off (as each material asks), then 2x, 4x, 8x and 16x
+		cStartup::ms_skipIntro = Settings().m_skipIntro != 0;
+		g_SlMaterialRegistration_Platform_anisotropySetting = Settings().m_anisotropy == 0 ? 0u : 1u << (Settings().m_anisotropy < 4 ? Settings().m_anisotropy : 4u);
+		SlScenePSSMTask::s_quality = Settings().m_shadowQuality < SlScenePSSMTask::kMostQuality ? Settings().m_shadowQuality : SlScenePSSMTask::kMostQuality;
+		SlScenePSSMTask::s_isOff = Settings().m_shadowLevel == PcGameSettings::kNone;
+#ifdef __ANDROID__
+		unsigned int lightLevel = 1;
+		PcGameSettings_EnvUInt("SART_LIGHTLEVEL", lightLevel);
+		SlSceneOnePass_SetShine(lightLevel != 0);
+#endif
+		switch (Settings().m_shadowLevel)
+		{
+		case PcGameSettings::kNone:
+		case 0:
+			SeApp::ms_pSingleton->m_settings.m_shadowLevel = 0;
+			break;
+		case 1:
+			SeApp::ms_pSingleton->m_settings.m_shadowLevel = 1;
+			break;
+		case 2:
+			SeApp::ms_pSingleton->m_settings.m_shadowLevel = 2;
+			break;
+		default:
+			// not in the original: 3 and up, level 2 with each step doubling the shadow texture (as far as the device and
+			// its memory allow, SlScenePSSMTask_Platform::Init)
+			SeApp::ms_pSingleton->m_settings.m_shadowLevel = Settings().m_shadowLevel > PcGameSettings::kMostShadowLevel ? static_cast<int>(PcGameSettings::kMostShadowLevel) : static_cast<int>(Settings().m_shadowLevel);
+			break;
+		}
+	}
+}
+
+// Not in the original: the environment's settings of the picture once more, while the game runs (the port's device test).
+// What is chosen while loading, the textures and the models, stays as it was loaded.
+void PcGameSettings_ApplyPictureAgain()
+{
+	Settings().ApplyEnvironment();
+	PcGameSettings_ApplyPicture();
+	g_SlDisplay_MinPresentTime = Settings().m_frameCap != 0 ? 1.0 / static_cast<double>(Settings().m_frameCap) : 0.0;
 }
 
 void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitParams& display,
@@ -404,46 +466,7 @@ void PcGameSettings_ApplyToEngine(SlRendererInitParams& renderer, SlDisplayInitP
 	SeApp::ms_pSingleton->m_deviceGuidWord1 = device.m_deviceGuidWords[1];
 	SeApp::ms_pSingleton->m_deviceGuidWord2 = device.m_deviceGuidWords[2];
 	SeApp::ms_pSingleton->m_deviceGuidWord3 = device.m_deviceGuidWords[3];
-	SeApp::ms_pSingleton->m_settings.m_ambientOcclusion = Settings().m_ambientOcclusion != 0 ? 1 : 0;
-	SeApp::ms_pSingleton->m_settings.m_antiAliasing = Settings().m_antialias != 0 ? 1 : 0;
-	SlAntiAliasing::s_mode = Settings().m_antialias < kSlAntiAliasing_Count ? Settings().m_antialias : kSlAntiAliasing_SMAA;
-	SlUpscaling::s_upscaler = Settings().m_upscaler;
-	SlUpscaling::s_scale = Settings().m_renderScale;
-	const unsigned int modelLevel = Settings().m_modelLevel;
-	SeApp::ms_pSingleton->m_settings.m_splitScreen = modelLevel == 0 || modelLevel == PcGameSettings::kNone;
-	GameDataLoader::ms_bestModels = modelLevel >= 2 && modelLevel != PcGameSettings::kNone;
-	GameDataLoader::ms_simplestModels = modelLevel == PcGameSettings::kNone;
-	SeApp::ms_pSingleton->m_settings.m_motionBlurEnabled = Settings().m_motionBlur;
-	SeApp::ms_pSingleton->m_settings.m_motionBlur = Settings().m_motionBlur;
-	SeApp::ms_pSingleton->m_settings.m_screenSplashes = Settings().m_screenSplash;
-	SlSceneSSAOTask::s_quality = Settings().m_ambientOcclusion >= 2 ? static_cast<int>(Settings().m_ambientOcclusion) - 1 : 0;
-	WaterReflections::s_level = Settings().m_reflections;
-	// not in the original (which reads but does not use them): water and texture detail, and anisotropic filtering
-	Water13Renderable_Platform::s_maxLodDrop = Settings().m_waterLevel >= 3 ? -1 : 2 - static_cast<int>(Settings().m_waterLevel);
-	g_SlTexture_Platform_skipMips = Settings().m_textureLevel >= 2 ? 0u : 2u - Settings().m_textureLevel;
-	// steps 0 to 4: off (as each material asks), then 2x, 4x, 8x and 16x
-	cStartup::ms_skipIntro = Settings().m_skipIntro != 0;
-	g_SlMaterialRegistration_Platform_anisotropySetting = Settings().m_anisotropy == 0 ? 0u : 1u << (Settings().m_anisotropy < 4 ? Settings().m_anisotropy : 4u);
-	SlScenePSSMTask::s_quality = Settings().m_shadowQuality < SlScenePSSMTask::kMostQuality ? Settings().m_shadowQuality : SlScenePSSMTask::kMostQuality;
-	SlScenePSSMTask::s_isOff = Settings().m_shadowLevel == PcGameSettings::kNone;
-	switch (Settings().m_shadowLevel)
-	{
-	case PcGameSettings::kNone:
-	case 0:
-		SeApp::ms_pSingleton->m_settings.m_shadowLevel = 0;
-		break;
-	case 1:
-		SeApp::ms_pSingleton->m_settings.m_shadowLevel = 1;
-		break;
-	case 2:
-		SeApp::ms_pSingleton->m_settings.m_shadowLevel = 2;
-		break;
-	default:
-		// not in the original: 3 and up, level 2 with each step doubling the shadow texture (as far as the device and
-		// its memory allow, SlScenePSSMTask_Platform::Init)
-		SeApp::ms_pSingleton->m_settings.m_shadowLevel = Settings().m_shadowLevel > PcGameSettings::kMostShadowLevel ? static_cast<int>(PcGameSettings::kMostShadowLevel) : static_cast<int>(Settings().m_shadowLevel);
-		break;
-	}
+	PcGameSettings_ApplyPicture();
 
 	renderer.m_listenerCount = 0x20000;
 	renderer.m_pRenderAllocator = &g_SeSceneGraphCacheHeapAllocator;

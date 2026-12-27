@@ -164,7 +164,9 @@ public:
 	SlSceneSize GetSceneSize(SlRenderContext&, const SlResPtr<SlTexture>&, unsigned int&, unsigned int&) const;  // not in the original
 #ifdef __ANDROID__
 	void PhoneSceneScale(const SlResPtr<SlTexture>& target);  // not in the original
+	void PhoneSettingsAgain(SlRenderContext&);  // not in the original
 #endif
+	void ChooseShadowSize(unsigned int& shadowSize, unsigned int& cascades) const;
 	SlSceneRef<SlSceneTask> GetLastTask() const;  // 0x004616B0
 	int AddBaseRenderTaskAfter(SlRenderContext&, const SlSceneRef<SlSceneTask>&, const SlSceneRef<SlSceneTask>&);  // 0x0053F090
 	void RemoveBaseRenderTask(SlRenderContext&, const SlSceneRef<SlSceneTask>&);  // 0x0053F0C0
@@ -296,4 +298,10 @@ public:
 	SlResPtr<SlTexture> m_texture290; // +0x290
 	SeWindowRenderSettings m_settings; // +0x294
 	SeWindowLetterboxWindowTask* m_pLetterbox; // +0x2B8
+#ifdef __ANDROID__
+	// not in the original: what PhoneSettingsAgain gave the steps last
+	unsigned int m_shadowSizeAsked;
+	unsigned int m_cascadesAsked;
+	int m_occlusionAsked;
+#endif
 };

@@ -389,13 +389,15 @@ void SlScenePSSMTask::RenderScene(SlRenderContext& context, SlSceneManager* mana
 	else
 #endif
 	SlRenderer_Platform::ClearRenderTarget(context, m_clear);
+	// (also with the shadows off: it empties the list of what is seen, which the next step only adds to when the camera
+	// stands still)
+	manager->SetCullMatrix(0);
 	// not in the original: with the shadows off the texture stays cleared, so whatever reads it finds only light
 	if (!s_isOff)
 	{
 		SlModelLibrary::SetViewMatrix(context, m_splitViews[split]);
 		SlModelLibrary::SetProjectionMatrix(context, m_splitProjections[split]);
 		m_pSceneManager = manager;
-		manager->SetCullMatrix(0);
 		manager->m_pSphereTreeFactory->FrustumTest(context, context.m_vpFrustum, this);
 		manager->GatherRenderables(context, m_sceneCamera->m_gatherMask, m_modelMask, m_gatherFlags, 0);
 		// the task's ThreadProcess

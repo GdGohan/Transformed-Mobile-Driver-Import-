@@ -59,11 +59,11 @@ extern unsigned int g_SlModel_skinMismatched;
 #include "SlCore/Common/SlPreciseWait.h"
 #include "SlSceneManager/Common/SlAntiAliasing.h"
 #ifdef __ANDROID__
-#include "ParityTest.h"  // not in the original: a picture test of the port, which holds the world still
+#include "HeldWorld.h"  // not in the original: tests of the port, which hold the world still
 #else
-inline void ParityTest_AfterUpdate() {}
-inline bool ParityTest_HoldsWorld() { return false; }
-inline void ParityTest_BeforeFrame() {}
+inline void HeldWorld_AfterUpdate() {}
+inline bool HeldWorld_IsHeld() { return false; }
+inline void HeldWorld_BeforeFrame() {}
 #endif
 #include "SlSceneManager/Common/SlUpscaling.h"
 #include "SlSceneManager/Common/SlScenePSSMTask.h"
@@ -2558,8 +2558,8 @@ void SeApp::RunTickGroupFrame()
 	__int64 profileApp = 0;
 	// (then again for the ticks that fell due meanwhile: SeApp_TakeLate)
 	unsigned int ticked = 0;
-	// (no ticks while a picture test holds the world still: those due are dropped)
-	while (!ParityTest_HoldsWorld() && (pending != 0 || (pending = SeApp_TakeLate(late, restarted)) != 0))
+	// (no ticks while a test holds the world still: those due are dropped)
+	while (!HeldWorld_IsHeld() && (pending != 0 || (pending = SeApp_TakeLate(late, restarted)) != 0))
 	{
 		// the ring half full: a frame first (ringFilling below), the ticks left dropped as a stall's are. The ticks of
 		// one slow frame, ten racers' trails in each, filled the ring with the render thread waiting for that frame
@@ -2643,7 +2643,7 @@ void SeApp::RunTickGroupFrame()
 		PostUpdateManagers();
 		SeLoadSweep_Spin(g_SeApp_LoadSweep.m_update);
 		SeSelfTest_AfterUpdate();
-		ParityTest_AfterUpdate();
+		HeldWorld_AfterUpdate();
 		SeTickRate::g_slowTickSim = SeTickRate::g_simTick;
 		SeTickRate::g_inSlowUpdate = 0;
 		++SeTickRate::g_slowUpdates;
@@ -2653,7 +2653,7 @@ void SeApp::RunTickGroupFrame()
 	}
 	const __int64 updateEnd = SlFrameProfile_Now();
 	SeTickRate::g_renderDt = static_cast<float>(static_cast<double>(now - g_SeApp_LastFrameCounter) / static_cast<double>(g_SeApp_CounterFrequency));
-	if (ParityTest_HoldsWorld())
+	if (HeldWorld_IsHeld())
 	{
 		SeTickRate::g_renderDt = 0.0f;  // no time passes for what is drawn
 	}
@@ -2692,9 +2692,9 @@ void SeApp::RunTickGroupFrame()
 	g_SeApp_unshownUpdate = 0;
 	SlFrameProfile_AddSyncWait(waited);
 	const __int64 buildStart = updateEnd;
-	ParityTest_BeforeFrame();
+	HeldWorld_BeforeFrame();
 	// (a world held still is shown at its last tick)
-	SeTickRate::g_alpha = ParityTest_HoldsWorld() ? 1.0f : g_SeApp_Scheduler.Alpha(buildStart);
+	SeTickRate::g_alpha = HeldWorld_IsHeld() ? 1.0f : g_SeApp_Scheduler.Alpha(buildStart);
 	SlFrameLatency_BeginFrame(buildStart);
 	SeTickRate::g_renderOnlyFrame = updated == 0 ? 1u : 0u;
 	SeSelfTest_BeforeRender(updated, buildStart);
