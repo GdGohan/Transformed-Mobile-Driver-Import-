@@ -14,7 +14,7 @@ body:
     attributes:
       label: App version
       description: At the bottom right of the app's start screen. Not the version of the iOS game.
-      placeholder: "For example: 1.10"
+      placeholder: "For example: 1.11"
     validations:
       required: true
   - type: checkboxes
@@ -35,7 +35,7 @@ body:
     id: log
     attributes:
       label: run.log
-      description: "Drag the file in here. Connect your phone to a PC with a USB cable, choose \"File transfer\", and open `Android/data/nl.sasrt.app/files`. If you can't get it, write down why."
+      description: "Right after the problem, press **SAVE LOG** at the top left of the app's start screen, before you start the game again. Save the file and add it here. If you can't get it, write down why."
     validations:
       required: true
   - type: textarea
