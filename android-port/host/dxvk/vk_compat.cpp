@@ -203,7 +203,7 @@ namespace dxvk::vkcompat
 				}
 			}
 
-			void Give(VkPipelineShaderStageCreateInfo& stage)
+			void Give(VkPipelineShaderStageCreateInfo& stage, VkPipelineLayout layout)
 			{
 				if (stage.module)
 				{
@@ -225,15 +225,16 @@ namespace dxvk::vkcompat
 				{
 					CheckNumbers(info);
 				}
-				std::vector<uint32_t> own;
+				ProgramWithSlots own;
 				if (g_missing.samplerTable)
 				{
-					own = withTableSize(info.pCode, info.codeSize / sizeof(uint32_t));
+					own = withSamplerSlots(info.pCode, info.codeSize / sizeof(uint32_t));
 				}
-				if (!own.empty())
+				if (!own.code.empty())
 				{
-					info.pCode = own.data();
-					info.codeSize = own.size() * sizeof(uint32_t);
+					noteSamplerSlots(layout, own.slots);
+					info.pCode = own.code.data();
+					info.codeSize = own.code.size() * sizeof(uint32_t);
 				}
 				if (s_createShaderModule(m_device, &info, nullptr, &stage.module) == VK_SUCCESS)
 				{
@@ -284,7 +285,7 @@ namespace dxvk::vkcompat
 				stages[i].assign(own[i].pStages, own[i].pStages + own[i].stageCount);
 				for (VkPipelineShaderStageCreateInfo& stage : stages[i])
 				{
-					modules.Give(stage);
+					modules.Give(stage, own[i].layout);
 				}
 				own[i].pStages = stages[i].data();
 			}
@@ -299,7 +300,7 @@ namespace dxvk::vkcompat
 			for (VkComputePipelineCreateInfo& info : own)
 			{
 				UseOldFlags(info);
-				modules.Give(info.stage);
+				modules.Give(info.stage, info.layout);
 			}
 			return s_createComputePipelines(device, cache, count, own.data(), callbacks, out);
 		}

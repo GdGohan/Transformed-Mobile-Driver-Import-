@@ -749,10 +749,33 @@ index 7d5b073..4c5d54d 100644
        m_hostSrcStages |= barrier.srcStageMask & vk::StageDeviceMask;
        m_hostDstAccess |= barrier.dstAccessMask & vk::AccessHostMask;
 diff --git a/src/dxvk/dxvk_cmdlist.cpp b/src/dxvk/dxvk_cmdlist.cpp
-index 1a5b3ad..0f933f0 100644
+index 1a5b3ad..24b7880 100644
 --- a/src/dxvk/dxvk_cmdlist.cpp
 +++ b/src/dxvk/dxvk_cmdlist.cpp
-@@ -1069,6 +1069,14 @@ namespace dxvk {
+@@ -3,6 +3,10 @@
+ #include "dxvk_cmdlist.h"
+ #include "dxvk_device.h"
+ 
++#ifdef DXVK_WSI_ANDROID
++#include "vk_compat.h"
++#endif
++
+ namespace dxvk {
+ 
+   DxvkDeviceQueue getQueueForCommandBuffer(DxvkDevice* device, DxvkCmdBuffer cmdBuffer) {
+@@ -575,6 +579,11 @@ namespace dxvk {
+       if (layout->usesSamplerHeap())
+         sets.push_back(m_device->getSamplerDescriptorSet().set);
+ 
++#ifdef DXVK_WSI_ANDROID
++      if (vkcompat::g_missing.samplerTable && layout->usesSamplerHeap())
++        sets.back() = m_device->getSamplerDescriptorSet(layout->getPipelineLayout(), pushData, pushDataSize);
++#endif
++
+       sets.push_back(set);
+ 
+       VkBindDescriptorSetsInfo bindInfo = { VK_STRUCTURE_TYPE_BIND_DESCRIPTOR_SETS_INFO };
+@@ -1069,6 +1078,14 @@ namespace dxvk {
    }
  
  
@@ -875,7 +898,7 @@ index 585d1c1..85fdc39 100644
              DxvkCmdBuffer                 cmdBuffer,
        const char*                         text);
 diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
-index 28741ea..3dda494 100644
+index 28741ea..ef6efb3 100644
 --- a/src/dxvk/dxvk_context.cpp
 +++ b/src/dxvk/dxvk_context.cpp
 @@ -6,7 +6,11 @@
@@ -1008,18 +1031,50 @@ index 28741ea..3dda494 100644
      // Emit render target barriers
      releaseRenderTargets();
    }
-@@ -7039,6 +7090,10 @@ namespace dxvk {
-       bindInfo.pDescriptorSets = &set;
+@@ -7016,6 +7067,13 @@ namespace dxvk {
  
-       m_cmd->cmdBindDescriptorSets(DxvkCmdBuffer::ExecBuffer, &bindInfo);
-+
+   template<VkPipelineBindPoint BindPoint>
+   void DxvkContext::updateSamplerSet(const DxvkPipelineLayout* layout) {
 +#ifdef DXVK_WSI_ANDROID
-+      m_samplerSets[BindPoint] = set;
++    if (vkcompat::g_missing.samplerTable) {
++      m_samplerSets[BindPoint] = VK_NULL_HANDLE; // (updateSamplerSlots binds it, along with the push data)
++      return;
++    }
 +#endif
-     }
++
+     if (m_features.test(DxvkContextFeature::DescriptorBuffer)) {
+       const uint32_t     bufferIndex = 0u;
+       const VkDeviceSize bufferOffset = 0u;
+@@ -7043,6 +7101,28 @@ namespace dxvk {
    }
  
-@@ -7137,11 +7192,17 @@ namespace dxvk {
+ 
++#ifdef DXVK_WSI_ANDROID
++  template<VkPipelineBindPoint BindPoint>
++  void DxvkContext::updateSamplerSlots(const DxvkPipelineLayout* layout, const void* pushData) {
++    auto block = layout->getPushData();
++    VkDescriptorSet set = m_device->getSamplerDescriptorSet(
++      layout->getPipelineLayout(), pushData, block.getOffset() + block.getSize());
++
++    if (!set || set == m_samplerSets[BindPoint])
++      return;
++
++    VkBindDescriptorSetsInfo bindInfo = { VK_STRUCTURE_TYPE_BIND_DESCRIPTOR_SETS_INFO };
++    bindInfo.stageFlags = layout->getShaderStageMask();
++    bindInfo.layout = layout->getPipelineLayout();
++    bindInfo.descriptorSetCount = 1u;
++    bindInfo.pDescriptorSets = &set;
++
++    m_cmd->cmdBindDescriptorSets(DxvkCmdBuffer::ExecBuffer, &bindInfo);
++    m_samplerSets[BindPoint] = set;
++  }
++#endif
++
++
+   template<VkPipelineBindPoint BindPoint, bool AlwaysTrack>
+   bool DxvkContext::updateResourceBindings(const DxvkPipelineBindings* layout) {
+     if (m_features.test(DxvkContextFeature::DescriptorHeap)) {
+@@ -7137,11 +7217,17 @@ namespace dxvk {
                      descriptorInfo.image.sampler = VK_NULL_HANDLE;
                      descriptorInfo.image.imageView = VK_NULL_HANDLE;
                      descriptorInfo.image.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1037,20 +1092,7 @@ index 28741ea..3dda494 100644
                  }
                } break;
  
-@@ -7560,6 +7621,12 @@ namespace dxvk {
-       if (range.bindingCount)
-         m_flags.set(DxvkContextFlag::DirtyPushData);
- 
-+#ifdef DXVK_WSI_ANDROID
-+      if (vkcompat::g_missing.samplerTable && range.bindingCount
-+       && m_samplerSets[BindPoint] != m_device->getSamplerDescriptorSet().set)
-+        updateSamplerSet<BindPoint>(layout->getLayout(pipelineLayoutType));
-+#endif
-+
-       for (uint32_t i = 0u; i < range.bindingCount; i++) {
-         const auto& binding = range.bindings[i];
-         const auto& sampler = m_samplers[binding.getResourceIndex()];
-@@ -7819,7 +7886,11 @@ namespace dxvk {
+@@ -7819,7 +7905,11 @@ namespace dxvk {
      std::array<VkDeviceSize, MaxNumVertexBindings> strides;
      
      bool oldDynamicStrides = m_flags.test(DxvkContextFlag::GpDynamicVertexStrides);
@@ -1062,8 +1104,23 @@ index 28741ea..3dda494 100644
  
      // Set buffer handles and offsets for active bindings
      for (uint32_t i = 0; i < m_state.gp.state.il.bindingCount(); i++) {
+@@ -8179,6 +8269,14 @@ namespace dxvk {
+         m_state.pc.resourceData.data());
+     }
+ 
++#ifdef DXVK_WSI_ANDROID
++    if (vkcompat::g_missing.samplerTable && layout->usesSamplerHeap()) {
++      updateSamplerSlots<BindPoint>(layout, layout->needsPushDataGather()
++        ? localData.data()
++        : m_state.pc.resourceData.data());
++    }
++#endif
++
+     if (m_features.test(DxvkContextFeature::DescriptorHeap)) {
+       m_cmd->cmdPushData(DxvkCmdBuffer::ExecBuffer, &pushInfo);
+     } else {
 diff --git a/src/dxvk/dxvk_context.h b/src/dxvk/dxvk_context.h
-index df247b9..2e06f8d 100644
+index df247b9..c010bb5 100644
 --- a/src/dxvk/dxvk_context.h
 +++ b/src/dxvk/dxvk_context.h
 @@ -1341,6 +1341,11 @@ namespace dxvk {
@@ -1071,15 +1128,27 @@ index df247b9..2e06f8d 100644
      Rc<DxvkResourceDescriptorHeap> m_descriptorHeap;
  
 +#ifdef DXVK_WSI_ANDROID
-+    // Android port: the sampler set in use, as there is a new one for each new sampler (vk_sampler_table.h)
++    // Android port: the sampler set in use: one for each combination of samplers (vk_sampler_table.h)
 +    std::array<VkDescriptorSet, 2u> m_samplerSets = { };
 +#endif
 +
      DxvkBarrierBatch        m_sdmaAcquires;
      DxvkBarrierBatch        m_sdmaBarriers;
      DxvkBarrierBatch        m_initAcquires;
+@@ -1706,6 +1711,11 @@ namespace dxvk {
+     template<VkPipelineBindPoint BindPoint>
+     void updateSamplerSet(const DxvkPipelineLayout* layout);
+ 
++#ifdef DXVK_WSI_ANDROID
++    template<VkPipelineBindPoint BindPoint>
++    void updateSamplerSlots(const DxvkPipelineLayout* layout, const void* pushData);
++#endif
++
+     template<VkPipelineBindPoint BindPoint, bool AlwaysTrack>
+     bool updateResourceBindings(const DxvkPipelineBindings* layout);
+ 
 diff --git a/src/dxvk/dxvk_device.cpp b/src/dxvk/dxvk_device.cpp
-index 0ac710c..1a996ed 100644
+index 0ac710c..d9d431b 100644
 --- a/src/dxvk/dxvk_device.cpp
 +++ b/src/dxvk/dxvk_device.cpp
 @@ -1,7 +1,11 @@
@@ -1132,8 +1201,44 @@ index 0ac710c..1a996ed 100644
      hints.preferCachedMemory = tilerMode;
  
      // Compute-based mip generation has some potential for performance
+@@ -744,6 +764,12 @@ namespace dxvk {
+     if (m_features.vk11.storagePushConstant16 && m_features.vk12.storagePushConstant8)
+       m_shaderOptions.flags.set(DxvkShaderCompileFlag::SupportsSubDwordPushData);
+ 
++#ifdef DXVK_WSI_ANDROID
++    // Android port: no numbers of 8 and 16 bits in there either, as a Mali-G52 may be what refuses them
++    if (vkcompat::g_missing.samplerTable)
++      m_shaderOptions.flags.clr(DxvkShaderCompileFlag::SupportsSubDwordPushData);
++#endif
++
+     // Need to tag typed storage image loads with the format on some devices
+     auto r32Features = getFormatFeatures(VK_FORMAT_R32_SFLOAT).optimal
+                      & getFormatFeatures(VK_FORMAT_R32_UINT).optimal
+diff --git a/src/dxvk/dxvk_device.h b/src/dxvk/dxvk_device.h
+index a394c83..68b311f 100644
+--- a/src/dxvk/dxvk_device.h
++++ b/src/dxvk/dxvk_device.h
+@@ -596,6 +596,18 @@ namespace dxvk {
+       return m_objects.samplerPool().getDescriptorSetInfo();
+     }
+ 
++#ifdef DXVK_WSI_ANDROID
++    /**
++     * \brief Android port: the set for the samplers that this push data names (vk_sampler_table.h)
++     */
++    VkDescriptorSet getSamplerDescriptorSet(
++            VkPipelineLayout          layout,
++      const void*                     pushData,
++            size_t                    pushDataSize) {
++      return m_objects.samplerPool().getDescriptorSet(layout, pushData, pushDataSize);
++    }
++#endif
++
+     /**
+      * \brief Queries sampler descriptor set
+      * \returns Global sampler set and layout
 diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
-index 0720e78..3c21c00 100644
+index 0720e78..7fbb817 100644
 --- a/src/dxvk/dxvk_device_info.cpp
 +++ b/src/dxvk/dxvk_device_info.cpp
 @@ -1,3 +1,4 @@
@@ -1163,7 +1268,7 @@ index 0720e78..3c21c00 100644
      HANDLE_EXT(extMemoryPriority);                 \
      HANDLE_EXT(extMultiDraw);                      \
      HANDLE_EXT(extNonSeamlessCubeMap);             \
-@@ -660,6 +669,49 @@ namespace dxvk {
+@@ -660,6 +669,50 @@ namespace dxvk {
      if (!m_featuresSupported.khrPresentId.presentId)
        m_featuresSupported.khrPresentWait.presentWait = VK_FALSE;
  
@@ -1197,6 +1302,7 @@ index 0720e78..3c21c00 100644
 +      m_featuresSupported.vk12.runtimeDescriptorArray = VK_FALSE;
 +      m_featuresSupported.extDepthClipEnable.depthClipEnable = VK_FALSE;
 +      m_featuresSupported.extExtendedDynamicState3.extendedDynamicState3DepthClipEnable = VK_FALSE;
++      m_featuresSupported.extGraphicsPipelineLibrary.graphicsPipelineLibrary = VK_FALSE;
 +      m_featuresSupported.extRobustness2.nullDescriptor = VK_FALSE;
 +      m_featuresSupported.extRobustness2.robustBufferAccess2 = VK_FALSE;
 +    }
@@ -1213,7 +1319,7 @@ index 0720e78..3c21c00 100644
      if (!m_featuresSupported.khrPresentId.presentId
       && !m_featuresSupported.khrPresentId2.presentId2)
        m_featuresSupported.nvLowLatency2 = VK_FALSE;
-@@ -798,6 +850,39 @@ namespace dxvk {
+@@ -798,6 +851,39 @@ namespace dxvk {
      if (m_queueMapping.graphics.family == VK_QUEUE_FAMILY_IGNORED)
        return std::string("Device does not have a graphics queue");
  
@@ -1253,7 +1359,7 @@ index 0720e78..3c21c00 100644
      for (const auto& f : getFeatureList()) {
        if (f.featureRequired && !(*f.featureEnabled)) {
          std::string message = str::format("Device does not support required feature '", f.readableName, "'");
-@@ -809,8 +894,14 @@ namespace dxvk {
+@@ -809,8 +895,14 @@ namespace dxvk {
        }
      }
  
@@ -1270,7 +1376,7 @@ index 0720e78..3c21c00 100644
  
      return std::nullopt;
    }
-@@ -870,10 +961,10 @@ namespace dxvk {
+@@ -870,10 +962,10 @@ namespace dxvk {
      return {{
        ENABLE_FEATURE(core.features, depthBiasClamp, true),
        ENABLE_FEATURE(core.features, depthBounds, false),
@@ -1284,7 +1390,7 @@ index 0720e78..3c21c00 100644
        ENABLE_FEATURE(core.features, fragmentStoresAndAtomics, true),
        ENABLE_FEATURE(core.features, fullDrawIndexUint32, true),
        ENABLE_FEATURE(core.features, geometryShader, true),
-@@ -881,19 +972,19 @@ namespace dxvk {
+@@ -881,19 +973,19 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, independentBlend, true),
        ENABLE_FEATURE(core.features, largePoints, false),
        ENABLE_FEATURE(core.features, logicOp, false),
@@ -1309,7 +1415,7 @@ index 0720e78..3c21c00 100644
        ENABLE_FEATURE(core.features, shaderUniformBufferArrayDynamicIndexing, false),
        ENABLE_FEATURE(core.features, shaderSampledImageArrayDynamicIndexing, true),
        ENABLE_FEATURE(core.features, shaderStorageBufferArrayDynamicIndexing, false),
-@@ -910,7 +1001,8 @@ namespace dxvk {
+@@ -910,7 +1002,8 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, shaderResourceResidency, false),
        ENABLE_FEATURE(core.features, shaderResourceMinLod, false),
        ENABLE_FEATURE(core.features, tessellationShader, false),
@@ -1319,7 +1425,7 @@ index 0720e78..3c21c00 100644
        ENABLE_FEATURE(core.features, variableMultisampleRate, false),
        ENABLE_FEATURE(core.features, vertexPipelineStoresAndAtomics, false),
        ENABLE_FEATURE(core.features, wideLines, false),
-@@ -920,7 +1012,7 @@ namespace dxvk {
+@@ -920,7 +1013,7 @@ namespace dxvk {
        ENABLE_FEATURE(vk11, storagePushConstant16, false),
  
        ENABLE_FEATURE(vk12, bufferDeviceAddress, true),
@@ -1328,7 +1434,7 @@ index 0720e78..3c21c00 100644
        ENABLE_FEATURE(vk12, storageBuffer8BitAccess, true),
        ENABLE_FEATURE(vk12, storagePushConstant8, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayDynamicIndexing, false),
-@@ -931,12 +1023,12 @@ namespace dxvk {
+@@ -931,12 +1024,12 @@ namespace dxvk {
        ENABLE_FEATURE(vk12, shaderStorageImageArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderStorageTexelBufferArrayNonUniformIndexing, false),
@@ -1345,7 +1451,7 @@ index 0720e78..3c21c00 100644
        ENABLE_FEATURE(vk12, samplerFilterMinmax, false),
        ENABLE_FEATURE(vk12, samplerMirrorClampToEdge, true),
        ENABLE_FEATURE(vk12, scalarBlockLayout, true),
-@@ -974,7 +1066,7 @@ namespace dxvk {
+@@ -974,7 +1067,7 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extCustomBorderColor, customBorderColorWithoutFormat, false),
  
        /* Depth clip matches D3D semantics where depth clamp does not */
@@ -1354,7 +1460,7 @@ index 0720e78..3c21c00 100644
  
        /* Controls depth bias behaviour with emulated depth formats */
        ENABLE_EXT_FEATURE(extDepthBiasControl, depthBiasControl, false),
-@@ -1018,6 +1110,7 @@ namespace dxvk {
+@@ -1018,6 +1111,7 @@ namespace dxvk {
  
        /* Memory budget and priority for improved memory management */
        ENABLE_EXT(extMemoryBudget, false),
@@ -1362,7 +1468,7 @@ index 0720e78..3c21c00 100644
        ENABLE_EXT_FEATURE(extMemoryPriority, memoryPriority, false),
  
        /* Optionally used to batch consecutive draws */
-@@ -1035,9 +1128,9 @@ namespace dxvk {
+@@ -1035,9 +1129,9 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extPresentTiming, presentAtRelativeTime, false),
  
        /* Robustness, all features effectively required for correctness */
@@ -1374,7 +1480,7 @@ index 0720e78..3c21c00 100644
  
        /* Sample locations, used to "disable" MSAA rendering */
        ENABLE_EXT(extSampleLocations, false),
-@@ -1079,11 +1172,11 @@ namespace dxvk {
+@@ -1079,11 +1173,11 @@ namespace dxvk {
  
        /* LOAD_OP_NONE for certain tiler optimizations. Core feature
         * in Vulkan 1.4, so probably supported by everything we need. */
@@ -1956,7 +2062,7 @@ index dbbdbec..b30f24e 100644
            m_checkpoints->printHangInfo();
  
 diff --git a/src/dxvk/dxvk_sampler.cpp b/src/dxvk/dxvk_sampler.cpp
-index 8f2ecde..9fbdd52 100644
+index 8f2ecde..fdd4779 100644
 --- a/src/dxvk/dxvk_sampler.cpp
 +++ b/src/dxvk/dxvk_sampler.cpp
 @@ -5,6 +5,10 @@
@@ -1970,13 +2076,12 @@ index 8f2ecde..9fbdd52 100644
  namespace dxvk {
      
    DxvkSampler::DxvkSampler(
-@@ -173,6 +177,17 @@ namespace dxvk {
+@@ -173,6 +177,16 @@ namespace dxvk {
            DxvkDevice*               device,
            uint32_t                  size)
    : m_device(device), m_descriptorCount(size) {
 +#ifdef DXVK_WSI_ANDROID
 +    if (vkcompat::g_missing.samplerTable) {
-+      m_descriptorCount = std::min(size, vkcompat::kSamplersInTable);
 +      initDescriptorLayout();
 +
 +      auto vk = device->vkd();
@@ -1988,7 +2093,7 @@ index 8f2ecde..9fbdd52 100644
      if (!device->canUseDescriptorHeap())
        initDescriptorLayout();
  
-@@ -186,6 +201,9 @@ namespace dxvk {
+@@ -186,6 +200,9 @@ namespace dxvk {
    DxvkSamplerDescriptorHeap::~DxvkSamplerDescriptorHeap() {
      auto vk = m_device->vkd();
  
@@ -1998,26 +2103,30 @@ index 8f2ecde..9fbdd52 100644
      vk->vkDestroyDescriptorPool(vk->device(), m_legacy.pool, nullptr);
      vk->vkDestroyDescriptorSetLayout(vk->device(), m_legacy.setLayout, nullptr);
    }
-@@ -195,6 +213,10 @@ namespace dxvk {
-     DxvkSamplerDescriptorSet result = { };
-     result.set = m_legacy.set;
-     result.layout = m_legacy.setLayout;
-+#ifdef DXVK_WSI_ANDROID
-+    if (vkcompat::g_missing.samplerTable)
-+      result.set = m_table.Set();
-+#endif
-     return result;
+@@ -199,6 +216,16 @@ namespace dxvk {
    }
  
-@@ -233,6 +255,15 @@ namespace dxvk {
+ 
++#ifdef DXVK_WSI_ANDROID
++  VkDescriptorSet DxvkSamplerDescriptorHeap::getDescriptorSet(
++          VkPipelineLayout          layout,
++    const void*                     pushData,
++          size_t                    pushDataSize) {
++    return m_table.SetOf(layout, pushData, pushDataSize);
++  }
++#endif
++
++
+   DxvkDescriptorHeapBindingInfo DxvkSamplerDescriptorHeap::getDescriptorHeapInfo() const {
+     auto bufferInfo = m_heap.buffer->getSliceInfo();
+ 
+@@ -233,6 +260,13 @@ namespace dxvk {
          Logger::warn(str::format("Failed to create legacy sampler object: ", vr));
      }
  
 +#ifdef DXVK_WSI_ANDROID
 +    if (vkcompat::g_missing.samplerTable) {
-+      if (!m_table.Add(index, descriptor.samplerObject))
-+        throw DxvkError("Failed to make a sampler table");
-+
++      m_table.Add(index, descriptor.samplerObject);
 +      return descriptor;
 +    }
 +#endif
@@ -2025,7 +2134,7 @@ index 8f2ecde..9fbdd52 100644
      if (m_device->canUseDescriptorHeap()) {
        auto borderColorInfo = findBorderColorInfo(createInfo->pNext);
  
-@@ -291,6 +322,11 @@ namespace dxvk {
+@@ -291,6 +325,11 @@ namespace dxvk {
  
    void DxvkSamplerDescriptorHeap::freeSampler(
            DxvkSamplerDescriptor sampler) {
@@ -2037,41 +2146,40 @@ index 8f2ecde..9fbdd52 100644
      auto vk = m_device->vkd();
  
      if (m_device->canUseDescriptorHeap())
-@@ -327,6 +363,13 @@ namespace dxvk {
+@@ -327,6 +366,23 @@ namespace dxvk {
      layoutInfo.bindingCount = 1u;
      layoutInfo.pBindings = &binding;
  
 +#ifdef DXVK_WSI_ANDROID
++    std::array<VkDescriptorSetLayoutBinding, vkcompat::kSamplerSlots> slots;
++
 +    if (vkcompat::g_missing.samplerTable) {
++      binding.descriptorCount = 1u;
++      slots.fill(binding);
++
++      for (uint32_t i = 0u; i < slots.size(); i++)
++        slots[i].binding = i;
++
 +      layoutInfo.pNext = nullptr;
 +      layoutInfo.flags = 0u;
++      layoutInfo.bindingCount = slots.size();
++      layoutInfo.pBindings = slots.data();
 +    }
 +#endif
 +
      VkResult vr = vk->vkCreateDescriptorSetLayout(vk->device(), &layoutInfo, nullptr, &m_legacy.setLayout);
  
      if (vr)
-@@ -501,13 +544,15 @@ namespace dxvk {
+@@ -501,6 +557,7 @@ namespace dxvk {
    DxvkSamplerPool::DxvkSamplerPool(DxvkDevice* device)
    : m_device(device), m_descriptorHeap(device, MaxSamplerCount) {
      // Set up LRU list as a sort-of free list to allocate fresh samplers
-+    const uint32_t samplerCount = m_descriptorHeap.getDescriptorCount();
 +
      m_lruHead = 0u;
--    m_lruTail = MaxSamplerCount - 1u;
-+    m_lruTail = samplerCount - 1u;
- 
--    for (uint32_t i = 0u; i < MaxSamplerCount; i++) {
-+    for (uint32_t i = 0u; i < samplerCount; i++) {
-       if (i)
-         m_samplers[i].lruPrev = i - 1u;
--      if (i + 1u < MaxSamplerCount)
-+      if (i + 1u < samplerCount)
-         m_samplers[i].lruNext = i + 1u;
-     }
+     m_lruTail = MaxSamplerCount - 1u;
  
 diff --git a/src/dxvk/dxvk_sampler.h b/src/dxvk/dxvk_sampler.h
-index 239237d..62023be 100644
+index 239237d..3f6eb69 100644
 --- a/src/dxvk/dxvk_sampler.h
 +++ b/src/dxvk/dxvk_sampler.h
 @@ -12,6 +12,10 @@
@@ -2085,21 +2193,24 @@ index 239237d..62023be 100644
  namespace dxvk {
  
    class DxvkBuffer;
-@@ -288,6 +292,13 @@ namespace dxvk {
+@@ -282,6 +286,16 @@ namespace dxvk {
       */
-     DxvkDescriptorHeapBindingInfo getDescriptorHeapInfo() const;
+     DxvkSamplerDescriptorSet getDescriptorSetInfo() const;
  
++#ifdef DXVK_WSI_ANDROID
 +    /**
-+     * \brief Number of samplers it has room for
++     * \brief Android port: the set for the samplers that this push data names (vk_sampler_table.h)
 +     */
-+    uint32_t getDescriptorCount() const {
-+      return m_descriptorCount;
-+    }
++    VkDescriptorSet getDescriptorSet(
++            VkPipelineLayout          layout,
++      const void*                     pushData,
++            size_t                    pushDataSize);
++#endif
 +
      /**
-      * \brief Writes sampler descriptor to pool
-      *
-@@ -318,6 +329,10 @@ namespace dxvk {
+      * \brief Retrieves descriptor heap info
+      * \returns Sampler heap address and size
+@@ -318,6 +332,10 @@ namespace dxvk {
  
      } m_legacy;
  
@@ -2110,6 +2221,25 @@ index 239237d..62023be 100644
      struct {
        Rc<DxvkBuffer>        buffer    = nullptr;
  
+@@ -396,6 +414,18 @@ namespace dxvk {
+       return m_descriptorHeap.getDescriptorSetInfo();
+     }
+ 
++#ifdef DXVK_WSI_ANDROID
++    /**
++     * \brief Android port: the set for the samplers that this push data names (vk_sampler_table.h)
++     */
++    VkDescriptorSet getDescriptorSet(
++            VkPipelineLayout          layout,
++      const void*                     pushData,
++            size_t                    pushDataSize) {
++      return m_descriptorHeap.getDescriptorSet(layout, pushData, pushDataSize);
++    }
++#endif
++
+     /**
+      * \brief Retrieves descriptor heap info
+      * \returns Sampler heap address and size
 diff --git a/src/dxvk/dxvk_shader.cpp b/src/dxvk/dxvk_shader.cpp
 index a375b65..bb8fe6d 100644
 --- a/src/dxvk/dxvk_shader.cpp

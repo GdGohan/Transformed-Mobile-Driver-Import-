@@ -1,18 +1,23 @@
-// DXVK's table of all samplers, for chips on which it can't be written while the chip uses it, such as a Mali-G52.
+// DXVK has one table of all samplers, which it writes to while the chip uses it, and programs look up a number in it.
+// Chips without descriptorIndexing, such as a Mali-G52, get each sampler in a slot of its own instead.
 #pragma once
 #include "vulkan/vulkan.h"
-#include <atomic>
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <vector>
 
 namespace dxvk::vkcompat
 {
-	// How many samplers such a table holds: what every driver takes. The game has a few dozen.
-	constexpr uint32_t kSamplersInTable = 128;
+	// A slot goes with a place in the push data, where the number of the sampler is: one for each two bytes.
+	constexpr uint32_t kSamplerSlots = 32;
+	constexpr uint32_t kBytesInSlot = sizeof(uint16_t);
 
-	// Each new sampler makes a new set, with all that there are; draws that are under way keep the set they have.
-	// Nothing is taken away before the end, as an older set may still hold it. One thread at a time adds.
+	// The sets with samplers. A set is never written to again and nothing is taken away before the end, as draws that
+	// are under way may still use it. The game has a few dozen samplers, in a few hundred combinations at most.
 	class SamplerTable
 	{
 	public:
@@ -20,14 +25,17 @@ namespace dxvk::vkcompat
 			VkDescriptorSetLayout layout);
 		void Stop();
 
-		// False when the driver has no room for another set.
-		bool Add(uint32_t index, VkSampler sampler);
+		// A new sampler and its number.
+		void Add(uint32_t index, VkSampler sampler);
 
-		// The newest set.
-		VkDescriptorSet Set() const { return m_set.load(std::memory_order_acquire); }
+		// The set for a pipeline of this layout and the numbers in its push data. None when there is no sampler yet, or
+		// no room for another set.
+		VkDescriptorSet SetOf(VkPipelineLayout layout, const void* pushData, size_t size);
 
 	private:
-		VkDescriptorSet MakeSet();
+		using SamplersInSlots = std::array<VkSampler, kSamplerSlots>;
+
+		VkDescriptorSet MakeSet(const SamplersInSlots& samplers);
 
 		VkDevice m_device = VK_NULL_HANDLE;
 		VkDescriptorSetLayout m_layout = VK_NULL_HANDLE;
@@ -37,14 +45,23 @@ namespace dxvk::vkcompat
 		PFN_vkUpdateDescriptorSets m_updateSets = nullptr;
 		PFN_vkDestroySampler m_destroySampler = nullptr;
 
+		std::mutex m_mutex;
 		std::vector<VkDescriptorPool> m_pools;
 		uint32_t m_setsLeft = 0; // in the last pool
-		std::vector<VkDescriptorImageInfo> m_samplers;
+		std::vector<VkSampler> m_byNumber;
 		std::vector<VkSampler> m_all;
-		std::atomic<VkDescriptorSet> m_set = VK_NULL_HANDLE;
+		std::map<SamplersInSlots, VkDescriptorSet> m_sets;
 	};
 
-	// The same program with a table of that size in place of one without a size, which such chips don't take. Empty when
-	// there is no such table in it.
-	std::vector<uint32_t> withTableSize(const uint32_t* code, size_t words);
+	// The same program with the samplers it uses in slots, and which slots those are (a bit for each). Empty when it
+	// has no table of samplers.
+	struct ProgramWithSlots
+	{
+		std::vector<uint32_t> code;
+		uint32_t slots = 0;
+	};
+	ProgramWithSlots withSamplerSlots(const uint32_t* code, size_t words);
+
+	// A pipeline of this layout has a program that uses these slots.
+	void noteSamplerSlots(VkPipelineLayout layout, uint32_t slots);
 } // namespace dxvk::vkcompat
