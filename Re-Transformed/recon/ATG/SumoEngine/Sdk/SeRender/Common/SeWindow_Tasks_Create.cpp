@@ -334,6 +334,11 @@ void SeWindowNode::PhoneSettingsAgain(SlRenderContext& context)
 	{
 		m_shadowSizeAsked = shadowSize;
 		m_cascadesAsked = cascades;
+		for (unsigned int i = 0; i < 4; ++i)
+		{
+			m_pssmTask->m_useWorldSphere[i] = 0; // (which split it is depends on the level: SeInstanceShadowNode)
+			m_pssmTask->m_splitDirty[i] = 1;
+		}
 		m_pssmTask->Init(context, shadowSize, cascades);
 	}
 	const int occlusion = SeApp::ms_pSingleton->m_settings.m_ambientOcclusion;
