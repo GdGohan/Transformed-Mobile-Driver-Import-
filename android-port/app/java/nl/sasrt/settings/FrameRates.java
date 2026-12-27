@@ -1,6 +1,6 @@
 package nl.sasrt.settings;
 
-/** Estimates out of the phone's test how many frames a second each level gives, and which level suits the phone. */
+/** Works out of the device's test how many frames a second each level gives, and which level suits the device. */
 public final class FrameRates {
   /** How much longer a phone that has become hot takes for a frame than one that runs the test cool. */
   private static final double HOT_GPU = 1.4;
@@ -9,9 +9,17 @@ public final class FrameRates {
   private static final double FIXED = 0.28;
   /** The same on a slow chip, where the pixels are nearly all of it: measured on a Mali-G52, which took 417 ms. */
   private static final double FIXED_WHEN_SLOW = 0.03;
-  private static final double SLOW = 100; // ms
+  private static final double SLOW = 100, SLOW_AT_VERY_LOW = 30; // ms
   /** Up to the Very low level, no level gets a resolution under this one by itself. */
   private static final int LEAST_RESOLUTION = 50;
+
+  /** What a frame may take when 60 a second are wanted: a little more than a 60th of a second, for the rounding. */
+  private static final double FULL_RATE = 1000 / 59.0; // ms
+  /** How far over that a level has to be before the test leaves out those above it. */
+  private static final double TOO_SLOW = 1.25;
+
+  /** A difference that a player notices. */
+  private static final double NOTICED = 1.1;
 
   private final Options options;
 
@@ -22,7 +30,12 @@ public final class FrameRates {
   /** At a level as it is set. */
   public int at(DeviceTest test, int level, boolean isHot) {
     int[] values = valuesOf(level);
-    return rate(test, isHot, values[SettingList.RESOLUTION], values);
+    return rate(test, level, isHot, values[SettingList.RESOLUTION], values);
+  }
+
+  /** The test tries no level above one with which the video chip of a cool device takes so many milliseconds. */
+  double slowestInTest() {
+    return FULL_RATE / HOT_GPU * TOO_SLOW;
   }
 
   private int[] valuesOf(int level) {
@@ -33,15 +46,26 @@ public final class FrameRates {
     return values;
   }
 
-  private int rate(DeviceTest test, boolean isHot, int resolution, int[] values) {
-    double gpu = test.gpu * share(test, resolution, values) * (isHot ? HOT_GPU : 1);
-    double cpu = test.cpu * (isHot ? HOT_CPU : 1);
+  private int rate(DeviceTest test, int level, boolean isHot, int resolution, int[] values) {
+    double gpu = videoChip(test, level, resolution, values) * (isHot ? HOT_GPU : 1);
+    double cpu = test.cpu(test.nearest(level)) * (isHot ? HOT_CPU : 1);
     return (int) Math.round(Math.min(values[SettingList.FRAME_RATE], 1000 / Math.max(gpu, cpu)));
   }
 
-  /** How long the video chip needs for a frame, as a share of what it needs at the High level. */
-  private double share(DeviceTest test, int resolution, int[] values) {
-    double fixed = test.gpu > SLOW ? FIXED_WHEN_SLOW : FIXED;
+  /**
+   * How long the video chip needs for a frame. What was not measured is worked out from the nearest level that was, by
+   * what the settings that are different cost.
+   */
+  private double videoChip(DeviceTest test, int level, int resolution, int[] values) {
+    int measured = test.nearest(level);
+    int[] then = test.isOld() ? options.defaults[measured] : options.valuesInTest(measured);
+    double limit = measured == Options.VERY_LOW ? SLOW_AT_VERY_LOW : SLOW;
+    double fixed = test.gpu(measured) > limit ? FIXED_WHEN_SLOW : FIXED;
+    return test.gpu(measured) * share(fixed, resolution, values) / share(fixed, then[SettingList.RESOLUTION], then);
+  }
+
+  /** Of what it needs at the High level. */
+  private double share(double fixed, int resolution, int[] values) {
     double scale = resolution / 100.0;
     double whole = 1;
     for (int i = 0; i < values.length; i++) {
@@ -61,10 +85,10 @@ public final class FrameRates {
     int[] values = options.defaults[level];
     int[] resolutions = options.settings[SettingList.RESOLUTION].values;
     int least = level == Options.VERY_LOW ? 0 : options.settings[SettingList.RESOLUTION].indexOf(LEAST_RESOLUTION);
-    int most = rate(test, true, resolutions[least], values);
+    int most = rate(test, level, true, resolutions[least], values);
     int wanted = Math.min(values[SettingList.FRAME_RATE] - 1, most - 1);
     for (int i = resolutions.length - 1; i > least; i--) {
-      if (resolutions[i] <= values[SettingList.RESOLUTION] && rate(test, true, resolutions[i], values) >= wanted) {
+      if (resolutions[i] <= values[SettingList.RESOLUTION] && rate(test, level, true, resolutions[i], values) >= wanted) {
         return resolutions[i];
       }
     }
@@ -78,9 +102,12 @@ public final class FrameRates {
   public int bestLevel(DeviceTest test) {
     int lowest = at(test, Options.VERY_LOW, true);
     for (int level = Options.LEVELS.length - 1; level > Options.VERY_LOW; level--) {
+      if (!test.canHave(level)) {
+        continue;
+      }
       int rate = at(test, level, true);
       boolean isFull = rate >= Math.min(options.get(level, SettingList.FRAME_RATE), 59);
-      if (isFull || level <= Options.HIGH && rate >= lowest - 1) {
+      if (isFull || level <= Options.HIGH && rate >= Math.min(lowest - 1, lowest / NOTICED)) {
         return level;
       }
     }
@@ -90,8 +117,9 @@ public final class FrameRates {
   /** Whether the processor holds the phone back at every level, so that a lower one would not be faster. */
   public boolean isProcessorBound(DeviceTest test) {
     int[] values = valuesOf(Options.HIGH);
-    double gpu = test.gpu * share(test, values[SettingList.RESOLUTION], values) * HOT_GPU;
-    double cpu = test.cpu * HOT_CPU;
-    return cpu > 1000 / 59.0 && cpu >= gpu;
+    double gpu = videoChip(test, Options.HIGH, values[SettingList.RESOLUTION], values) * HOT_GPU;
+    double cpu = test.cpu(test.nearest(Options.HIGH)) * HOT_CPU;
+    boolean isLowerFaster = at(test, Options.VERY_LOW, true) > at(test, Options.HIGH, true) * NOTICED;
+    return cpu > FULL_RATE && cpu >= gpu && !isLowerFaster;
   }
 }

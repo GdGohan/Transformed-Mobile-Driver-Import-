@@ -10,4 +10,4 @@ int64_t ThreadTime(int32_t thread); // the nanoseconds of processor time it has 
 
 // Both on the drawing thread, after every frame.
 void HintFrame(); // performance_hints.cpp
-void TestFrame(); // speed_test.cpp
+void TestFrame(); // device_test.cpp

@@ -3,35 +3,90 @@ package nl.sasrt.settings;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.Arrays;
 
-/** What the phone's test measured: how long a frame takes, in milliseconds, at the High level. */
+/**
+ * What the device's test measured (host/app/device_test.cpp): how long a frame takes at each level that it came to, in
+ * milliseconds. The textures and the cars were those of the Very low level all the time, as they are chosen while a
+ * race is loaded.
+ */
 public final class DeviceTest {
-  /** For the video chip, and for the processor. */
-  final double gpu;
-  final double cpu;
+  /** For the video chip, and for the processor; 0: this level was not measured. */
+  private final double[] gpu = new double[Options.LEVELS.length];
+  private final double[] cpu = new double[Options.LEVELS.length];
+  /** The game ended while this level was drawn for the first time, so it is too much for the device. */
+  private int failed = Options.LEVELS.length;
+  /** Of an app up to version 1.12, whose test knew only the High level, with all that belongs to it. */
+  private boolean isOld;
 
-  private DeviceTest(double gpu, double cpu) {
-    this.gpu = gpu;
-    this.cpu = cpu;
-  }
+  private DeviceTest() {}
 
-  /** Reads what the game wrote, "gpu=..." and "cpu=..."; null when there is no good result (yet). */
+  /** Reads what the game wrote; null when there is no result (yet). */
   static DeviceTest read(File file) {
-    double gpu = 0;
-    double cpu = 0;
+    DeviceTest test = new DeviceTest();
     try {
       for (String line : Files.readAllLines(file.toPath())) {
-        String[] parts = line.split("=");
-        if (parts[0].equals("gpu")) {
-          gpu = Double.parseDouble(parts[1]);
-        }
-        if (parts[0].equals("cpu")) {
-          cpu = Double.parseDouble(parts[1]);
-        }
+        test.take(line.split("="));
       }
     } catch (IOException | RuntimeException e) {
       return null;
     }
-    return gpu > 0 && cpu > 0 ? new DeviceTest(gpu, cpu) : null;
+    for (int level = 0; level < test.gpu.length; level++) {
+      if (test.isMeasured(level)) {
+        return test;
+      }
+    }
+    return null;
+  }
+
+  private void take(String[] line) {
+    int level = levelOf(line[0]);
+    if (level >= 0) {
+      String[] times = line[1].split(",");
+      gpu[level] = Double.parseDouble(times[0]);
+      cpu[level] = Double.parseDouble(times[1]);
+    } else if (line[0].equals("trying")) {
+      failed = levelOf(line[1]);
+    } else if (line[0].equals("gpu")) {
+      isOld = true;
+      gpu[Options.HIGH] = Double.parseDouble(line[1]);
+    } else if (line[0].equals("cpu")) {
+      cpu[Options.HIGH] = Double.parseDouble(line[1]);
+    }
+  }
+
+  private static int levelOf(String name) {
+    return Arrays.asList(Options.LEVELS).indexOf(name);
+  }
+
+  private boolean isMeasured(int level) {
+    return gpu[level] > 0 && cpu[level] > 0;
+  }
+
+  /** The measured level that tells most about this one: itself, or else the nearest. */
+  int nearest(int level) {
+    int nearest = -1;
+    for (int i = 0; i < gpu.length; i++) {
+      if (isMeasured(i) && (nearest < 0 || Math.abs(i - level) < Math.abs(nearest - level))) {
+        nearest = i;
+      }
+    }
+    return nearest;
+  }
+
+  double gpu(int level) {
+    return gpu[level];
+  }
+
+  double cpu(int level) {
+    return cpu[level];
+  }
+
+  boolean isOld() {
+    return isOld;
+  }
+
+  boolean canHave(int level) {
+    return level < failed;
   }
 }

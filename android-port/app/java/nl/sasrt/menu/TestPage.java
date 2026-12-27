@@ -43,15 +43,16 @@ final class TestPage extends MenuPage {
     painter.drawPanel(canvas, left, TOP, right, BOTTOM, say("HOW IT WORKS"));
     painter.setTextColour(Color.WHITE);
     painter.wrap(canvas,
-        say("The device drives part of a race by itself on one of the heaviest tracks and measures how long each frame takes.\n\nTakes about a minute. Your progress in the game stays as it is.\n\nLet it cool down first when it is hot."),
+        say("The device drives part of a race by itself on one of the heaviest tracks. Now and then the picture stands still: it then tries every level.\n\nTakes about a minute. Your progress in the game stays as it is.\n\nLet it cool down first when it is hot."),
         left + 28, 208, 390, 17, 28, Letters.FROM_X);
     button(canvas, left + 24, 548, right - 24, 606, isFirstTime ? say("START TEST") : say("TEST AGAIN"), isFirstTime,
         say("Start the test"), menu.host::offerTest);
   }
 
   private void drawResult(Canvas canvas, float left, float right, DeviceTest test) {
-    float coolX = left + (right - left) * .52f;
-    float hotX = left + (right - left) * .70f;
+    // (on a screen that is not that wide, away from the buttons)
+    float hotX = Math.min(left + (right - left) * .70f, right - 218);
+    float coolX = Math.min(left + (right - left) * .52f, hotX - 96);
     painter.drawText(canvas, say("cool"), coolX, 202, 16, Letters.ROUND_X, MenuPainter.SOFT);
     painter.drawText(canvas, say("hot"), hotX, 202, 16, Letters.ROUND_X, MenuPainter.SOFT);
     int best = options.frameRates.bestLevel(test);

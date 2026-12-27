@@ -9,6 +9,7 @@
 #include "guest.h"
 #include "run.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 
 namespace
@@ -28,10 +29,16 @@ namespace
 	}
 
 	// What SASRT_SCENE sets; 0: it is to be worked out.
-	int FixedPercent()
+	std::atomic<int>& AskedPercent()
 	{
 		static const char* const asked = getenv("SASRT_SCENE");
-		static const int percent = asked ? atoi(asked) : 100;
+		static std::atomic<int> percent = asked ? atoi(asked) : 100;
+		return percent;
+	}
+
+	int FixedPercent()
+	{
+		const int percent = AskedPercent();
 		return percent ? std::clamp(percent, 25, 100) : 0;
 	}
 
@@ -113,6 +120,11 @@ namespace
 	const Export sceneScale[] = {{"_h_SceneScale", (void*)&h_SceneScale}};
 	EXPORTS(sceneScale);
 } // namespace
+
+void SetSceneScale(int percent)
+{
+	AskedPercent() = percent;
+}
 
 void StepSceneScale()
 {

@@ -2,12 +2,15 @@ package nl.sasrt;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.view.WindowManager;
 import android.widget.Toast;
@@ -45,9 +48,12 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private static final Uri DOWNLOADS =
       DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download");
 
-  /** The test's race: one of the heaviest tracks, always the same, at the High level and as fast as the phone can. */
+  /** From here on phones begin to slow down: 42 degrees, in tenths. */
+  private static final int HOT_BATTERY = 420;
+
+  /** The test's race: one of the heaviest tracks, always the same. */
   private static final String TEST_RACE = "SART_AUTORACE=2,1 SART_AUTOHUD=1 SART_SEED=5 SART_SKIPINTRO=1 "
-      + "SART_FRAMECAP=0 SASRT_FULLHZ=1 SASRT_SCENE=100 SASRT_SOUND=mute";
+      + "SASRT_FULLHZ=1 SASRT_SOUND=mute";
   private static final String IS_TESTING = "testing"; // (in the saved state)
 
   final Handler later = new Handler(Looper.getMainLooper());
@@ -131,6 +137,9 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     if (state != null) {
       isTesting = state.getBoolean(IS_TESTING);
     }
+    if (isDriverTooOld()) {
+      return;
+    }
     if (files.isReady()) {
       takeIconOr(this::offerFirstTest);
     } else {
@@ -140,6 +149,20 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       }
     }
     lookQuietlyForUpdate(state == null);
+  }
+
+  /** The game cannot run then, so nothing is copied or offered either: all there is to do is to close the app. */
+  private boolean isDriverTooOld() {
+    String version = VideoDriver.tooOld(this);
+    if (version == null) {
+      return false;
+    }
+    String text = version.isEmpty()
+        ? say("The game needs Vulkan 1.3, and the graphics driver of this device does not have Vulkan. So it cannot run here.")
+        : say("The game needs Vulkan 1.3. The graphics driver of this device only has Vulkan %s, so it cannot run here.",
+            version);
+    menu.ask(say("DEVICE NOT SUPPORTED"), text, new String[] {say("OK")}, this::finish);
+    return true;
   }
 
   /** Tells nothing when there is none. The app is opened, or is it made again behind the game? */
@@ -308,7 +331,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     options.setTestOffered();
     menu.ask(say("WHICH LEVEL FITS?"),
         say("Let your device drive a race for about a minute. After that you see which level fits it. You can also do this later, at Settings."),
-        new String[] {say("START TEST"), say("LATER")}, this::startTest);
+        new String[] {say("START TEST"), say("LATER")}, this::checkBeforeTest);
   }
 
   @Override
@@ -319,13 +342,40 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     }
     menu.ask(say("DEVICE TEST"),
         say("The device now drives by itself for about a minute. Leave it alone for a moment. The back button stops the test."),
-        new String[] {say("START"), say("BACK")}, this::startTest);
+        new String[] {say("START"), say("BACK")}, this::checkBeforeTest);
+  }
+
+  /**
+   * A device that holds itself back would get a level that is too low; the player may go on all the same. Not every
+   * device tells Android when it is hot, but all of them tell how warm the battery is.
+   */
+  private void checkBeforeTest() {
+    PowerManager power = getSystemService(PowerManager.class);
+    if (power.isPowerSaveMode()) {
+      askBeforeTest(say("BATTERY SAVER IS ON"),
+          say("It makes your device slower, so the test would find a level that is too low. Turn it off first."));
+    } else if (power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE || batteryWarmth() >= HOT_BATTERY) {
+      askBeforeTest(say("YOUR DEVICE IS HOT"),
+          say("That makes it slower, so the test would find a level that is too low. Let it cool down first."));
+    } else {
+      startTest();
+    }
+  }
+
+  /** In tenths of a degree Celsius. */
+  private int batteryWarmth() {
+    Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    return battery == null ? 0 : battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+  }
+
+  private void askBeforeTest(String title, String why) {
+    menu.ask(title, why, new String[] {say("LATER"), say("START ANYWAY")}, () -> {}, this::startTest);
   }
 
   private void startTest() {
     isTesting = true;
     options.testResultFile().delete();
-    gameStarter.start(options.environmentAsItComes(Options.HIGH) + " " + TEST_RACE + " " + GameActivity.TEST_RESULT
+    gameStarter.start(options.testEnvironment() + " " + TEST_RACE + " " + GameActivity.TEST_RESULT
         + options.testResultFile().getPath());
   }
 
@@ -334,7 +384,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     menu.show(MenuView.Page.TEST);
     if (test == null) {
       menu.ask(say("NO RESULT"), say("The test stopped before it was done."), new String[] {say("AGAIN"), say("LATER")},
-          this::startTest);
+          this::checkBeforeTest);
       return;
     }
     int best = options.frameRates.bestLevel(test);

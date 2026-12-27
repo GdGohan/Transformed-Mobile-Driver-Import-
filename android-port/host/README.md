@@ -44,7 +44,7 @@ as Windows would have given them.
 | `sound/` | plays the game's own sound banks and mixes them for Android's audio output. The start screen uses it too. `sound.h` explains the words and the files |
 | `movie/` | plays the game's movie files (.usm): the picture (MPEG-1, `video`) and the sound (`adx`), decoded a few pictures ahead on a thread of their own |
 | `art/` | makes the app's look, from pictures and letters to touch buttons, out of the player's own copies of the game. `art.h` explains it |
-| `app/` | only in the app: its game screen, steering by `tilt`, the player's packed files (`archive`), and what a frame costs, told to Android (`performance_hints`) and to the start screen's test (`speed_test`) |
+| `app/` | only in the app: its game screen, steering by `tilt`, the player's packed files (`archive`), and what a frame costs, told to Android (`performance_hints`) and to the start screen's test (`device_test`) |
 | `shell/` | only in the program for test runs without the app: pictures to files, pretended fingers |
 | `libraries/` | code of others, left as it is: `libarchive` and `liblzma` (packed files), `jxr` (JPEG XR pictures) |
 

@@ -27,6 +27,9 @@ void SlSceneOnePass_BeginCopy(SlSceneCopyRenderTargetTask*, SlSceneTask* water, 
 // (SlSceneTaskList.cpp)
 bool SlSceneOnePass_Handle(SlRenderContext&, SlSceneManager*, SlSceneTask*);
 
+// Whether the light gives things a shine (the setting for the light, SART_LIGHTLEVEL; PcGameSettings.cpp).
+void SlSceneOnePass_SetShine(bool hasShine);
+
 // What the light step asks of the game: the radius about a shadow split's centre within which the split is drawn
 // unblended, as Re-Transformed's shadow mask works it out (SlScenePSSMMaskTask.cpp).
 float SlSceneOnePass_UnblendedRadius(const SlScenePSSMTask&, unsigned int split, float fade);

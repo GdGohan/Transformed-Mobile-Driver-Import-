@@ -34,6 +34,7 @@ import nl.sasrt.common.SystemBars;
 import nl.sasrt.files.GameFiles;
 import nl.sasrt.files.RunLogs;
 import nl.sasrt.files.SaveFile;
+import nl.sasrt.menu.TestBar;
 import nl.sasrt.settings.Options;
 
 /**
@@ -48,6 +49,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   public static final String TEST_RESULT = "SASRT_TEST=";
   /** Another one, for measuring: the screen at its own rate. */
   private static final String FULL_RATE = "SASRT_FULLHZ=1";
+  private static final Pattern RESULT_FILE = Pattern.compile(TEST_RESULT + "(\\S+)");
   private static final Pattern FRAME_CAP = Pattern.compile("SART_FRAMECAP=(\\d+)");
   private static final int USUAL_FRAME_RATE = 60;
 
@@ -92,6 +94,11 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
   /** How many the game has drawn since its start. */
   private static native int frames();
+
+  /** Of the device's test: which level is drawn (-1: the race has not begun), and how far it is, from 0 to 1. */
+  private static native int testLevel();
+
+  private static native float testProgress();
 
   /** Buttons are -1 for a pad that went away. */
   static native void pad(int slot, int buttons, float leftTrigger, float rightTrigger, float leftX, float leftY,
@@ -157,13 +164,17 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
   }
 
-  /** The phone's test (LauncherActivity): the game drives by itself, and going back stops it. */
+  /** The device's test (LauncherActivity): the game drives by itself, and going back stops it. */
   private boolean isTest() {
     String options = getIntent().getStringExtra(OPTIONS);
     return options != null && options.contains(TEST_RESULT);
   }
 
   private void stopTest() {
+    Matcher result = RESULT_FILE.matcher(allOptions());
+    if (result.find()) {
+      new File(result.group(1)).delete(); // (what there was of it already)
+    }
     finish();
     view.postDelayed(() -> Process.killProcess(Process.myPid()), 300);
   }
@@ -246,23 +257,44 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     view.setFocusableInTouchMode(true);
     FrameLayout picture = new FrameLayout(this);
     picture.addView(view);
-    if (!isTest() && allOptions().contains(Options.SHOWS_RATE)) {
-      addFrameCounter(picture);
+    try {
+      if (isTest()) {
+        addTestBar(picture);
+      } else if (allOptions().contains(Options.SHOWS_RATE)) {
+        addFrameCounter(picture);
+      }
+    } catch (IOException e) {
+      throw new RuntimeException(e);
     }
     setContentView(picture);
     view.requestFocus();
     tellTurned();
   }
 
-  private void addFrameCounter(FrameLayout picture) {
+  private void addFrameCounter(FrameLayout picture) throws IOException {
+    FrameCounter counter = new FrameCounter(this, GameActivity::frames, pictureHeight(), isTurned);
+    picture.addView(counter, counter.place());
+  }
+
+  private void addTestBar(FrameLayout picture) throws IOException {
+    Options.chooseWords(this);
+    TestBar bar = new TestBar(this, new TestBar.Source() {
+      @Override
+      public int level() {
+        return testLevel();
+      }
+
+      @Override
+      public float progress() {
+        return testProgress();
+      }
+    }, pictureHeight(), isTurned);
+    picture.addView(bar, bar.place());
+  }
+
+  private int pictureHeight() {
     Rect window = getWindowManager().getCurrentWindowMetrics().getBounds();
-    try {
-      int height = Math.min(window.width(), window.height());
-      FrameCounter counter = new FrameCounter(this, GameActivity::frames, height, isTurned);
-      picture.addView(counter, counter.place());
-    } catch (IOException e) {
-      throw new RuntimeException(e);
-    }
+    return Math.min(window.width(), window.height());
   }
 
   @Override

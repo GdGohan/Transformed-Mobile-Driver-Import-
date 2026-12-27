@@ -113,12 +113,17 @@ namespace
 		return 0;
 	}
 
-	void h_Racing() {}
+	int h_NoTest()
+	{
+		return 0;
+	}
 
 	const Export withoutApp[] = {
 		{"_h_CameBack", (void*)&h_CameBack},
 		{"_h_BackKey", (void*)&h_BackKey},
-		{"_h_Racing", (void*)&h_Racing},
+		{"_h_TestAfterUpdate", (void*)&h_NoTest},
+		{"_h_TestHolds", (void*)&h_NoTest},
+		{"_h_TestNewLevel", (void*)&h_NoTest},
 	};
 	EXPORTS(withoutApp);
 } // namespace

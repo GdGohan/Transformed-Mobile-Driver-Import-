@@ -1,6 +1,7 @@
 // The native side of the app's game screen (app/java/nl/sasrt/game/GameActivity.java): the window, the app coming and
 // going, fingers, keys and pads. The Java_ functions at the end are called on the app's main thread; the game runs on
 // its own.
+#include "device_test.h"
 #include "frame_cost.h"
 #include "run.h"
 #include "tilt.h"
@@ -197,6 +198,16 @@ JAVA(jboolean, tilting)(JNIEnv*, jclass)
 JAVA(jint, frames)(JNIEnv*, jclass)
 {
 	return g_frames;
+}
+
+JAVA(jint, testLevel)(JNIEnv*, jclass)
+{
+	return TestLevel();
+}
+
+JAVA(jfloat, testProgress)(JNIEnv*, jclass)
+{
+	return jfloat(TestProgress());
 }
 
 JAVA(void, touch)(JNIEnv* env, jclass, jintArray idXYFlags, jint count)

@@ -40,6 +40,8 @@ namespace
 {
 	using namespace OnePass;
 
+	bool s_hasShine = true;
+
 	// ---- values of D3DSAMP_MIPMAPLODBIAS that are orders to the port's Direct3D 9 (third_party/dxvk, d3d9_device.cpp)
 
 	const DWORD kReadFour = MAKEFOURCC('G', 'E', 'T', '4'); // one read of this stage gives four texels
@@ -468,12 +470,6 @@ namespace
 			return true;
 		}
 
-		static bool IsMatte()
-		{
-			static const char* const s_env = getenv("SART_LIGHTLEVEL");
-			return s_env != 0 && s_env[0] == '0';
-		}
-
 		bool IsWideUpClose() const { return m_reach[0] > 4.0f; }
 		bool HasGroundFog() const { return (m_kind & kGroundFog) != 0; }
 
@@ -487,7 +483,7 @@ namespace
 			const bool hasGroundFog = m_context.m_fogParams.Z() != 0.0f && m_context.m_groundFog.Z() > 1e-06f;
 			unsigned int kind = (m_hasVolumes ? kVolumes : 0) | (hasGroundFog ? kGroundFog : 0) |
 								(SlScenePSSMTask::s_isOff ? kUnshadowed : isBroad ? kBroad : 0) |
-								(IsMatte() ? kMatte : 0);
+								(s_hasShine ? 0 : kMatte);
 			if (m_way == kNarrowShadow)
 			{
 				kind &= ~kBroad;
@@ -956,3 +952,8 @@ namespace OnePass
 		return true;
 	}
 } // namespace OnePass
+
+void SlSceneOnePass_SetShine(bool hasShine)
+{
+	s_hasShine = hasShine;
+}

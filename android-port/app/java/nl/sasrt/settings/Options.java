@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.view.Display;
 import java.io.File;
 import java.util.Arrays;
+import java.util.List;
 import nl.sasrt.common.Words;
 import nl.sasrt.files.Art;
 
@@ -238,7 +239,39 @@ public final class Options {
     return text.toString();
   }
 
-  // ---- the phone's test
+  // ---- the device's test
+
+  /** What is chosen while a race is loaded; the test has these of the Very low level all the time. */
+  private static final List<String> LOADED = Arrays.asList("SART_TEXTURELEVEL", "SART_MODELLEVEL");
+
+  /** A level as it comes, but as the test draws it. */
+  int[] valuesInTest(int level) {
+    int[] values = defaults[level].clone();
+    for (int i = 0; i < values.length; i++) {
+      if (LOADED.contains(settings[i].variable)) {
+        values[i] = defaults[VERY_LOW][i];
+      }
+    }
+    return values;
+  }
+
+  /** For the game, to do the test: it starts at the lowest level, and has all of them to go through. */
+  public String testEnvironment() {
+    StringBuilder text = new StringBuilder(environmentAsItComes(VERY_LOW));
+    text.append(" SART_WATERLEVEL=3"); // (room for the finest waves, which is made once)
+    text.append(" SASRT_TESTSTOP=").append(frameRates.slowestInTest()).append(" SASRT_TESTLEVELS=");
+    for (int level = 0; level < LEVELS.length; level++) {
+      text.append(level == 0 ? "" : ";").append(LEVELS[level]).append(':');
+      String separator = "";
+      for (int i = 0; i < settings.length; i++) {
+        if (i != SettingList.FRAME_RATE && !LOADED.contains(settings[i].variable)) {
+          text.append(separator).append(settings[i].variable).append('=').append(defaults[level][i]);
+          separator = ",";
+        }
+      }
+    }
+    return text.toString();
+  }
 
   /** Whether the player was asked at the first start to do the test. */
   public boolean wasTestOffered() {

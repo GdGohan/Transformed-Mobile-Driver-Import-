@@ -90,7 +90,7 @@ public final class MenuView extends View {
     this.options = options;
     this.files = files;
     scroll = new MenuScroll(context);
-    painter = new MenuPainter(layout, files.art);
+    painter = new MenuPainter(layout, files.art, true);
     slotMachine = painter.isPlain ? null : new SlotMachine(files.art.menu(), painter.bold);
     homePage = new HomePage(this);
     settingsPage = new SettingsPage(this);

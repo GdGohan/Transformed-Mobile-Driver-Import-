@@ -39,7 +39,8 @@ final class MenuPainter {
   private final Path path = new Path();
   private final RectF box = new RectF();
 
-  MenuPainter(MenuLayout layout, Art art) throws IOException {
+  /** hasPictures: false for what is drawn over the game, which needs the memory itself. */
+  MenuPainter(MenuLayout layout, Art art, boolean hasPictures) throws IOException {
     this.layout = layout;
     isPlain = !art.hasMenu();
     line.setStyle(Paint.Style.STROKE);
@@ -50,7 +51,7 @@ final class MenuPainter {
       din = new Letters(false);
     } else {
       File folder = art.menu();
-      pictures = new Pictures(folder);
+      pictures = hasPictures ? new Pictures(folder) : null;
       parts = new Parts(folder);
       bold = new Letters(folder, "bold");
       din = new Letters(folder, "din");

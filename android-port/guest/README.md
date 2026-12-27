@@ -44,6 +44,7 @@ game's code and data depend on them. Many headers are only there because the gam
 | `steam_api.h` | Steam, which isn't there: no friends, no online play. Only the saved files do something |
 | `SlSceneOnePass.h`, `SlSceneShortcuts.h` | nothing: what `src/` adds to the game's drawing |
 | `ParityTest.h` | nothing: the picture test in `src/test/` |
+| `HeldWorld.h` | nothing: how the tests in `src/test/` hold the world still |
 | `UnlockEverything.h` | nothing: the start screen's setting that opens everything (`src/UnlockEverything.cpp`) |
 
 Direct3D 9's headers come from DXVK (`third_party/dxvk`).
@@ -64,6 +65,7 @@ Direct3D 9's headers come from DXVK (`third_party/dxvk`).
 | `SlSceneLazyCopy.cpp` | the copy of the scene for the water, made only in frames that need it |
 | `SlSceneShortcuts.cpp` | a switch for each of these shortcuts, here and in the game's own files, that leaves it out: a frame is then drawn as the original draws it |
 | **`test/`** | **tests that run inside the game** |
+| `DeviceTest.cpp` | the app's device test: holds the world still while the picture levels take turns; `host/app/device_test.cpp` measures them |
 | `ParityTest.cpp` | holds the world still at chosen moments of a race and saves the same frame drawn in several ways; `dev/parity.py` compares them |
 | **`replaced/`** | **what stands in for files of the game that cannot work here; see the table below** |
 
