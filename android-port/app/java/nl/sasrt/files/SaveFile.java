@@ -5,7 +5,6 @@ import android.net.Uri;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -84,14 +83,7 @@ public final class SaveFile {
   /** Writes it there, and looks whether all of it came there. */
   public void export(Context context, Uri to) throws IOException {
     byte[] data = Files.readAllBytes(current.toPath());
-    try (OutputStream out = context.getContentResolver().openOutputStream(to, "wt")) {
-      if (out == null) {
-        throw new IOException(String.valueOf(to.getLastPathSegment()));
-      }
-      out.write(data);
-    } catch (SecurityException e) {
-      throw new IOException(e);
-    }
+    SafeFiles.write(context, to, data);
     if (!Arrays.equals(data, read(context, to))) {
       throw new IOException(NAME);
     }

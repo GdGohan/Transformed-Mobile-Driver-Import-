@@ -29,7 +29,8 @@ import nl.sasrt.settings.Options;
 /**
  * The app's start, with the start screen (MenuView). It brings together what that screen can do: choosing and copying
  * the player's files (FileIntake), the icon of the player's iOS version (IconTaker), the start of the game
- * (GameStarter) and the phone's test, the progress as a file (SaveTransfer), and new versions (UpdateOffer).
+ * (GameStarter) and the phone's test, the progress and the log as a file (SaveTransfer, LogTransfer), and new versions
+ * (UpdateOffer).
  */
 public class LauncherActivity extends Activity implements MenuView.Host {
   // What another app or Android's settings were opened for.
@@ -38,6 +39,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   static final int ALLOW_INSTALLING = 3;
   static final int EXPORT_SAVE = 4;
   static final int IMPORT_SAVE = 5;
+  static final int SAVE_LOG = 6;
 
   /** Where Android's own screen for choosing files opens. */
   private static final Uri DOWNLOADS =
@@ -54,6 +56,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private final InstallPermission installPermission = new InstallPermission(this);
   private final FileIntake fileIntake = new FileIntake(this);
   private final SaveTransfer saveTransfer = new SaveTransfer(this, gameStarter);
+  private final LogTransfer logTransfer = new LogTransfer(this);
   private final UpdateOffer updateOffer = new UpdateOffer(this, installPermission);
 
   private Options options;
@@ -265,6 +268,8 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       saveTransfer.exportTo(chosen);
     } else if (request == IMPORT_SAVE) {
       saveTransfer.importFrom(chosen);
+    } else if (request == SAVE_LOG) {
+      logTransfer.saveTo(chosen);
     } else {
       fileIntake.look(chosen, request == CHOOSE_FOLDER);
     }
@@ -362,6 +367,11 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   @Override
   public void importSave() {
     saveTransfer.offerImport();
+  }
+
+  @Override
+  public void saveLog() {
+    logTransfer.offer();
   }
 
   @Override

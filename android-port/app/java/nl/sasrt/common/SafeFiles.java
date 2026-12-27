@@ -1,5 +1,7 @@
 package nl.sasrt.common;
 
+import android.content.Context;
+import android.net.Uri;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -36,6 +38,18 @@ public final class SafeFiles {
     }
     settle(unfinished);
     rename(unfinished, to);
+  }
+
+  /** Writes it in a file that the player chose the place of. */
+  public static void write(Context context, Uri to, byte[] data) throws IOException {
+    try (OutputStream out = context.getContentResolver().openOutputStream(to, "wt")) {
+      if (out == null) {
+        throw new IOException(String.valueOf(to.getLastPathSegment()));
+      }
+      out.write(data);
+    } catch (SecurityException e) {
+      throw new IOException(e);
+    }
   }
 
   static void rename(File from, File to) throws IOException {

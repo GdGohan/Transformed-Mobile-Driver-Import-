@@ -57,6 +57,8 @@ public final class HomePage extends MenuPage {
     }
     button(canvas, layout.right - 220, 46, layout.right, 98, say("CREDITS"), false,
         say("Who made this app and the game"), () -> menu.show(MenuView.Page.CREDITS));
+    button(canvas, layout.left, 46, layout.left + 220, 98, say("SAVE LOG"), false,
+        say("Puts what happened at the last start in a file, for when something goes wrong"), menu.host::saveLog);
     painter.drawText(canvas, say("Version %s", Updater.version(menu.getContext())), layout.right, 700, 13,
         Letters.UP_TO_X, MenuPainter.SOFT);
   }

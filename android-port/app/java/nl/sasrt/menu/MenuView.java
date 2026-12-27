@@ -44,6 +44,8 @@ public final class MenuView extends View {
     void exportSave();
 
     void importSave();
+
+    void saveLog();
   }
 
   public enum Page { HOME, SETTINGS, TEST, FILES, CREDITS }
