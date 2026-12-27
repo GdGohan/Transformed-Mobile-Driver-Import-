@@ -1,17 +1,5 @@
 [
   {
-    "issue": 19,
-    "device": ["Adreno (TM) 840"],
-    "what": {
-      "en": "The game gets slower and slower while you play.",
-      "nl": "Het spel wordt steeds trager terwijl je speelt.",
-      "fr": "Le jeu devient de plus en plus lent pendant que tu joues.",
-      "de": "Das Spiel wird immer langsamer, während du spielst.",
-      "it": "Il gioco diventa sempre più lento mentre giochi.",
-      "es": "El juego va cada vez más lento mientras juegas."
-    }
-  },
-  {
     "issue": 7,
     "device": ["Adreno (TM) 750"],
     "what": {
