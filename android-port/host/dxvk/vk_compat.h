@@ -20,6 +20,12 @@ namespace dxvk::vkcompat
 		bool careful = false;         // all that a driver may trip over (chooseWays)
 		bool forgetsStates = false;   // what is set while drawing: lost when another program is bound
 		bool needsColour = false;     // a step that writes no colour goes wrong: it writes its colours without effect
+		bool oneQueue = false;        // copying goes wrong in a queue of its own: it goes where the drawing goes
+		bool phoneWay = false;        // what DXVK does for the chips of phones goes wrong: drawsPlainly
+		bool presentTimes = false;    // asking when a frame was shown goes wrong: it isn't asked
+		bool roughDepth = false;      // the chip's rough copy of the depth is out of date when a step goes on with it
+		bool stencilMask = false;     // which bits of the stencil are written: a 0 in the program counts for good
+		bool lateFormats = false;     // a picture is packed only when it has one format: it gets its second when used
 		bool int64 = false;           // whole numbers of 64 bits in shaders: nothing the game uses needs them
 		uint32_t hostMemoryTypes = 0; // a bit for each kind of memory that the processor can write to
 		uint32_t graphicsFamily = 0;  // of the queue that draws
@@ -39,8 +45,29 @@ namespace dxvk::vkcompat
 		noAndHung
 	};
 
-	// Notes which driver this is and decides on careful and what comes with it, before DXVK picks what it uses of the
-	// chip. Careful is for a chip that hung although it was drawn on the plain way, and from the first start for an
+	// Notes which driver this is and decides how it is drawn on, before DXVK picks what it uses of the chip. Each way
+	// has a variable for testing: 1 takes it on any chip, 0 on none. None of them was tried on such a phone itself.
+	//
+	// oneQueue, SASRT_ONEQUEUE: every chip. Others saw what was copied in a second queue arrive as zeros, and a hang
+	// after it (https://github.com/GameNative/mesa/commit/4553885b52). An Adreno 750 hung at the game's first copies.
+	//
+	// phoneWay, SASRT_PLAIN: Qualcomm from 512.842, where the time that the processor needs for a frame kept growing on
+	// a player's phone (perhaps https://github.com/doitsujin/dxvk/issues/5899). Not PowerVR, which read the wrong pixels
+	// for others (https://github.com/GameNative/mesa/commit/0205dd116a): the game runs well on a player's BXM-8-256.
+	//
+	// presentTimes, SASRT_PRESENTTIMES: the same Qualcomm drivers, as it isn't known which of the two makes that grow.
+	// A Mali-G720 has it too (VK_EXT_present_timing) and runs well.
+	//
+	// roughDepth, SASRT_ROUGHDEPTH: Adreno 8xx. Reading one pixel of the depth before the step makes it right, as
+	// others measured (https://github.com/igawa6/peanuts-native/pull/2040).
+	//
+	// forgetsStates, SASRT_FORGETSTATES: Qualcomm before 512.800 and Arm before 44.1 (its erratum 3809538).
+	//
+	// stencilMask, SASRT_STENCILMASK: Arm before 43, as in ANGLE's useNonZeroStencilWriteMaskStaticState.
+	//
+	// lateFormats, SASRT_LATEFORMATS: Mali before Valhall, such as the G52, by Arm's guide to its compression (AFBC).
+	//
+	// Careful is for a chip that hung although it was drawn on the plain way, and from the first start for an
 	// Adreno 740 with a driver before 512.676.69: each step waits for all before it, depth is kept as D32 instead of
 	// D24, copying has no queue of its own, no step goes without writing colour, and what FEWFEATURES=1 leaves out is
 	// not used. For testing: SASRT_CAREFUL=1 on any chip, 0 on none.
@@ -48,7 +75,7 @@ namespace dxvk::vkcompat
 	// Others measured on an Adreno 740 with 512.676 that a draw which writes no colour reads wrong values
 	// (https://github.com/igawa6/peanuts-native/pull/850), and that the side to leave out is lost when a program is bound
 	// (https://github.com/igawa6/peanuts-native/pull/845).
-	void chooseWays(const VkPhysicalDeviceProperties& chip, bool isQualcomm);
+	void chooseWays(const VkPhysicalDeviceProperties& chip, VkDriverId driver);
 
 	// What the driver says about it at the start, and what an earlier start found out.
 	void startBlendsTwo(bool isSupported);
@@ -67,7 +94,7 @@ namespace dxvk::vkcompat
 
 	// From then on, until the driver is another, DXVK draws as it does on a PC. What it does for the chips of phones
 	// (a second list of commands for each step, only the part of the picture that is drawn to) may be what it hung on.
-	// For testing: SASRT_PLAIN=1 on any chip, 0 on none.
+	// A driver of phoneWay is drawn on like that from the first start.
 	// When it hangs even so, the next starts are careful (chooseWays).
 	bool drawsPlainly();
 

@@ -116,26 +116,60 @@ namespace dxvk::vkcompat
 		}
 	}
 
-	void chooseWays(const VkPhysicalDeviceProperties& chip, bool isQualcomm)
+	// A way of drawing: as the variable for testing says, else as the driver needs.
+	static bool Choose(const char* variable, bool isNeeded)
 	{
+		const char* const asked = std::getenv(variable);
+		return asked ? *asked != '0' : isNeeded;
+	}
+
+	// The Malis that don't pack a picture that can be read in another format
+	static bool IsBeforeValhall(const char* name)
+	{
+		for (const char* const chip : {"Mali-G31", "Mali-G51", "Mali-G52", "Mali-G71", "Mali-G72", "Mali-G76"})
+		{
+			const char* const found = std::strstr(name, chip);
+			const char next = found ? found[std::strlen(chip)] : '0';
+			if (next < '0' || next > '9') // (a G720 is no G72)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void chooseWays(const VkPhysicalDeviceProperties& chip, VkDriverId driver)
+	{
+		const bool isQualcomm = driver == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
+		const bool isArm = driver == VK_DRIVER_ID_ARM_PROPRIETARY;
 		s_driver = str::format(chip.vendorID, " ", chip.deviceID, " ", chip.driverVersion, refusesTwo() ? " test" : "");
 
 		// Two phones with an Adreno 740 and driver 512.676.1 hung in the first shadow map, however they were drawn on; one
 		// with 512.676.69 didn't
 		const bool isOldest = isQualcomm && std::strstr(chip.deviceName, "Adreno (TM) 740") &&
 							  chip.driverVersion < VK_MAKE_VERSION(512, 676, 69);
-		const char* const careful = std::getenv("SASRT_CAREFUL");
 		const Hang hang = EarlierHang();
-		g_missing.careful = careful ? *careful != '0' : isOldest || (hang.isKnown && hang.wasPlain);
+		g_missing.careful = Choose("SASRT_CAREFUL", isOldest || (hang.isKnown && hang.wasPlain));
 		g_missing.needsColour = g_missing.careful;
-		g_missing.forgetsStates = g_missing.careful || (isQualcomm && chip.driverVersion < VK_MAKE_VERSION(512, 800, 0));
+		g_missing.forgetsStates = Choose("SASRT_FORGETSTATES",
+			g_missing.careful || (isQualcomm && chip.driverVersion < VK_MAKE_VERSION(512, 800, 0)) ||
+				(isArm && chip.driverVersion < VK_MAKE_VERSION(44, 1, 0)));
+		g_missing.oneQueue = Choose("SASRT_ONEQUEUE", true);
+		const bool isNewest = isQualcomm && chip.driverVersion >= VK_MAKE_VERSION(512, 842, 0);
+		g_missing.phoneWay = Choose("SASRT_PLAIN", isNewest);
+		g_missing.presentTimes = Choose("SASRT_PRESENTTIMES", isNewest);
+		g_missing.roughDepth =
+			Choose("SASRT_ROUGHDEPTH", isQualcomm && std::strstr(chip.deviceName, "Adreno (TM) 8"));
+		g_missing.stencilMask =
+			Choose("SASRT_STENCILMASK", isArm && chip.driverVersion < VK_MAKE_VERSION(43, 0, 0));
+		g_missing.lateFormats = Choose("SASRT_LATEFORMATS", isArm && IsBeforeValhall(chip.deviceName));
 	}
 
 	void keepHang()
 	{
 		if (!CacheFolder().empty())
 		{
-			const bool isPlain = g_missing.careful || EarlierHang().isKnown;
+			const bool isPlain = g_missing.careful || g_missing.phoneWay || EarlierHang().isKnown;
 			mkdir(CacheFolder().c_str(), 0700);
 			const BlendsTwo blendsTwo = s_blendsTwo;
 			const bool hasLightAtOnce = blendsTwo == BlendsTwo::no || blendsTwo == BlendsTwo::noAndHung;
@@ -167,11 +201,12 @@ namespace dxvk::vkcompat
 		{
 			return true; // (told where the device is made)
 		}
-		if (const char* const plain = std::getenv("SASRT_PLAIN"))
+		if (g_missing.phoneWay)
 		{
-			return *plain != '0';
+			Logger::info("Drawing the plain way on this graphics chip");
+			return true;
 		}
-		if (!EarlierHang().isKnown)
+		if (std::getenv("SASRT_PLAIN") || !EarlierHang().isKnown)
 		{
 			return false;
 		}
