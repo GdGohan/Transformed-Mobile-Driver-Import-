@@ -2,6 +2,10 @@ package nl.sasrt.menu;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import java.io.File;
 import java.io.IOException;
 import nl.sasrt.settings.Options;
@@ -16,7 +20,7 @@ final class Pictures {
   final Bitmap star;
   final Bitmap globe;
   final Bitmap ribbon;
-  /** One for each level. */
+  /** One for each level. The game has four: the lowest level has the one of Low, in dark grey. */
   final Bitmap[] medals = new Bitmap[Options.LEVELS.length];
   final Bitmap saveBack;
   final Bitmap saveRing;
@@ -32,13 +36,28 @@ final class Pictures {
     star = load(folder, "star");
     globe = load(folder, "globe");
     ribbon = load(folder, "ribbon");
-    for (int i = 0; i < medals.length; i++) {
-      medals[i] = load(folder, "medal" + i);
+    for (int i = Options.LOW; i < medals.length; i++) {
+      medals[i] = load(folder, "medal" + (i - Options.LOW));
     }
+    medals[Options.VERY_LOW] = inGrey(medals[Options.LOW]);
     saveBack = load(folder, "save_back");
     saveRing = load(folder, "save_ring");
     saveStar = load(folder, "save_star");
     saveDisk = load(folder, "save_disk");
+  }
+
+  private static Bitmap inGrey(Bitmap picture) {
+    ColorMatrix grey = new ColorMatrix();
+    grey.setSaturation(0);
+    ColorMatrix darker = new ColorMatrix();
+    darker.setScale(.7f, .7f, .7f, 1);
+    grey.postConcat(darker);
+    Paint paint = new Paint();
+    paint.setColorFilter(new ColorMatrixColorFilter(grey));
+    Bitmap result = Bitmap.createBitmap(picture.getWidth(), picture.getHeight(), Bitmap.Config.ARGB_8888);
+    new Canvas(result).drawBitmap(picture, 0, 0, paint);
+    result.setHasMipMap(true);
+    return result;
   }
 
   /** Reads a picture as it is, and ready to be drawn much smaller. */

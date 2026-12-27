@@ -34,8 +34,8 @@ final class SettingsPage extends MenuPage {
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
   private static final float LEVEL_WIDTH = 342;
-  private static final float LEVEL_HEIGHT = 96;
-  private static final float LEVEL_STEP = 101.5f;
+  private static final float LEVEL_HEIGHT = 80;
+  private static final float LEVEL_STEP = 84.4f;
   private static final float ROW_HEIGHT = 48;
   private static final float ROW_STEP = 56;
 
@@ -127,12 +127,12 @@ final class SettingsPage extends MenuPage {
     drawChoice(canvas, level, aboutLevel(level));
     float left = layout.left;
     float top = TOP + level * LEVEL_STEP;
-    painter.drawPicture(canvas, painter.pictures.medals[level], left + 58, top + LEVEL_HEIGHT / 2, 82, 255);
+    painter.drawPicture(canvas, painter.pictures.medals[level], left + 58, top + LEVEL_HEIGHT / 2, 68, 255);
     if (level == options.chosenLevel()) {
-      painter.drawTick(canvas, left + 88, top + LEVEL_HEIGHT - 22, 13);
+      painter.drawTick(canvas, left + 84, top + LEVEL_HEIGHT - 19, 12);
     }
     String name = Options.levelName(level);
-    float nameY = top + (test == null ? 54 : 46); // (below the gloss)
+    float nameY = top + (test == null ? 45 : 38); // (below the gloss)
     float nameRoom = LEVEL_WIDTH - 186;
     painter.drawFitted(canvas, painter.bold, name, left + 116, nameY, 19, nameRoom, Letters.FROM_X, Color.WHITE);
     float x = left + 116 + Math.min(nameRoom, painter.bold.width(name, 19)) + 18;
@@ -143,12 +143,12 @@ final class SettingsPage extends MenuPage {
     if (isBest) {
       painter.drawPicture(canvas, painter.pictures.ribbon, x + 2, nameY - 7, 26, 255);
     }
-    drawLine(canvas, options.label(level, SettingList.RESOLUTION), nameY + (test == null ? 23 : 20),
-        test == null ? 14 : 13.5f);
+    drawLine(canvas, options.label(level, SettingList.RESOLUTION), nameY + (test == null ? 21 : 17),
+        test == null ? 14 : 13);
     if (test != null) {
       FrameRates rates = options.frameRates;
-      drawLine(canvas, say("cool %s · hot %s", rates.at(test, level, false), rates.at(test, level, true)), nameY + 37,
-          13.5f);
+      drawLine(canvas, say("cool %s · hot %s", rates.at(test, level, false), rates.at(test, level, true)), nameY + 32,
+          13);
     }
   }
 
@@ -157,13 +157,13 @@ final class SettingsPage extends MenuPage {
     float x = layout.left + 58;
     float top = TOP + GENERAL * LEVEL_STEP;
     float middle = top + LEVEL_HEIGHT / 2;
-    painter.parts.ball(canvas, x, middle, 33, mainItem() == GENERAL);
-    painter.drawPicture(canvas, painter.pictures.gear, x, middle, 46, 255);
-    painter.parts.ballShine(canvas, x, middle, 33);
-    painter.drawFitted(canvas, painter.bold, say("GENERAL"), layout.left + 116, top + 46, 19, LEVEL_WIDTH - 130,
+    painter.parts.ball(canvas, x, middle, 29, mainItem() == GENERAL);
+    painter.drawPicture(canvas, painter.pictures.gear, x, middle, 40, 255);
+    painter.parts.ballShine(canvas, x, middle, 29);
+    painter.drawFitted(canvas, painter.bold, say("GENERAL"), layout.left + 116, top + 38, 19, LEVEL_WIDTH - 130,
         Letters.FROM_X, Color.WHITE);
-    drawLine(canvas, say("Language") + ": " + options.launcherLanguage.label(), top + 66, 13.5f);
-    drawLine(canvas, say("Touch controls") + ": " + options.controlsLabel(), top + 83, 13.5f);
+    drawLine(canvas, say("Language") + ": " + options.launcherLanguage.label(), top + 55, 13);
+    drawLine(canvas, say("Touch controls") + ": " + options.controlsLabel(), top + 70, 13);
   }
 
   /** One of the smaller lines on such a button. */

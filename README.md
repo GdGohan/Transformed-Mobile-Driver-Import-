@@ -22,7 +22,7 @@ To play you need your own copy of both versions:
 - **Or those of the Windows version.** One setting switches the buttons, the race screen, the pause menu and the options together.
 - **Controllers.** Connect one at any moment and the game switches to it.
 - **Any screen shape.** The race screen hangs from the screen's real edges, from 4:3 tablets to ultrawide phones, and on a wide screen so do the menus.
-- **Four picture levels.** Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
+- **Five picture levels.** Very low, Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
 - **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.
 - **Quick start.** A setting that skips the logos and the movie, straight to the title screen.
 - **DLC.** The DLC that comes with the PC version works: Outrun Bay, Metal Sonic and Ryo Hazuki.
@@ -62,6 +62,7 @@ The pause menu and the main menu have the option pages of the mobile version: so
 
 | Level | 3D resolution | Meant for |
 |---|--:|---|
+| Very low | 35% | devices on which Low is too slow: a coarse picture, without shadows |
 | Low | 60% | lighter devices, or long play on one charge |
 | Medium | 75% | smooth, even when the device gets hot |
 | **High** (default) | 100% | native resolution, with the PC version's graphics |

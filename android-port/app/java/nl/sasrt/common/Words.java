@@ -26,6 +26,7 @@ public final class Words {
   /** Every text in the languages of CODES. A %s is filled in by say(). */
   private static final String[][] ALL = {
     // the main menu
+    {"VERY LOW", "ZEER LAAG", "TRÈS BAS", "SEHR NIEDRIG", "MOLTO BASSO", "MUY BAJO"},
     {"LOW", "LAAG", "BAS", "NIEDRIG", "BASSO", "BAJO"},
     {"MEDIUM", "GEMIDDELD", "MOYEN", "MITTEL", "MEDIO", "MEDIO"},
     {"HIGH", "HOOG", "ÉLEVÉ", "HOCH", "ALTO", "ALTO"},
@@ -84,6 +85,11 @@ public final class Words {
     {"Fine", "Fijn", "Fin", "Fein", "Fine", "Fina"},
     {"Finest", "Fijnst", "Très fin", "Sehr fein", "Finissima", "Muy fina"},
     {"Full", "Volledig", "Complet", "Voll", "Completo", "Completo"},
+    {"None", "Geen", "Aucune", "Keine", "Nessuna", "Ninguno"},
+    {"Lighting", "Licht", "Éclairage", "Licht", "Illuminazione", "Iluminación"},
+    {"Simple leaves out the shine that the light gives the road and the cars.", "Eenvoudig laat de glans weg die het licht op de weg en de auto's geeft.", "Simple enlève l'éclat de la lumière sur la route et les voitures.", "Einfach lässt den Glanz weg, den das Licht auf Straße und Autos gibt.", "Semplice toglie il riflesso della luce sulla strada e sulle auto.", "Simple quita el brillo de la luz en la carretera y los coches."},
+    {"Simple", "Eenvoudig", "Simple", "Einfach", "Semplice", "Simple"},
+    {"The fastest one: a coarse picture, without shadows. For devices on which Low is too slow", "De snelste: een grof beeld, zonder schaduwen. Voor apparaten waarop Laag te traag is", "Le plus rapide : une image grossière, sans ombres. Pour les appareils où Bas est trop lent", "Die schnellste: ein grobes Bild ohne Schatten. Für Geräte, auf denen Niedrig zu langsam ist", "Il più veloce: immagine grezza, senza ombre. Per i dispositivi su cui Basso è troppo lento", "El más rápido: imagen tosca, sin sombras. Para dispositivos en los que Bajo va muy lento"},
     {"Few", "Weinig", "Peu", "Wenige", "Poche", "Pocos"},
     {"All", "Alle", "Toutes", "Alle", "Tutte", "Todos"},
     {"Resolution", "Resolutie", "Résolution", "Auflösung", "Risoluzione", "Resolución"},

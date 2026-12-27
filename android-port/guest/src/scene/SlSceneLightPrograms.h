@@ -64,7 +64,9 @@ namespace OnePass
 		kVolumes = 1, // with the ambient light volumes
 		kBroad = 2,   // with a wide shadow filter
 		kGroundFog = 4,
-		kKinds = 8
+		kUnshadowed = 8,
+		kMatte = 16, // without the shine of the sun and of the ambient light
+		kKinds = 32
 	};
 
 	// Each is made at its first use; 0 when that can't be done.

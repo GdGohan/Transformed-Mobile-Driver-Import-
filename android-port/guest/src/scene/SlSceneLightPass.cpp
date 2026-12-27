@@ -468,6 +468,12 @@ namespace
 			return true;
 		}
 
+		static bool IsMatte()
+		{
+			static const char* const s_env = getenv("SART_LIGHTLEVEL");
+			return s_env != 0 && s_env[0] == '0';
+		}
+
 		bool IsWideUpClose() const { return m_reach[0] > 4.0f; }
 		bool HasGroundFog() const { return (m_kind & kGroundFog) != 0; }
 
@@ -479,8 +485,9 @@ namespace
 								 m_reach[2] > 2.0f;
 			// (as the original: no fog near the ground while the fog itself is off, SlSceneSSAOFogTask::Process)
 			const bool hasGroundFog = m_context.m_fogParams.Z() != 0.0f && m_context.m_groundFog.Z() > 1e-06f;
-			unsigned int kind =
-				(m_hasVolumes ? kVolumes : 0) | (isBroad ? kBroad : 0) | (hasGroundFog ? kGroundFog : 0);
+			unsigned int kind = (m_hasVolumes ? kVolumes : 0) | (hasGroundFog ? kGroundFog : 0) |
+								(SlScenePSSMTask::s_isOff ? kUnshadowed : isBroad ? kBroad : 0) |
+								(IsMatte() ? kMatte : 0);
 			if (m_way == kNarrowShadow)
 			{
 				kind &= ~kBroad;
@@ -526,7 +533,7 @@ namespace
 			{
 				return Refuse(kNoDampProgram);
 			}
-			if (ChosenFilter() == ShadowFilter::HalfSize && m_way != kFourTogether)
+			if (ChosenFilter() == ShadowFilter::HalfSize && m_way != kFourTogether && !SlScenePSSMTask::s_isOff)
 			{
 				const bool isEven = (m_output->m_width & 1) == 0 && (m_output->m_height & 1) == 0;
 				m_hasHalfShadow = isEven && HalfShadowProgram(m_device) != 0 &&

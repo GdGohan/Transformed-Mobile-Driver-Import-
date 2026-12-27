@@ -92,9 +92,12 @@ namespace OnePass
 		return s_programs[kind].Get(
 			[=]
 			{
-				const D3D_SHADER_MACRO macros[] = {{"VOLUMES", (kind & kVolumes) != 0 ? "1" : "0"},
-					{"BROAD", (kind & kBroad) != 0 ? NumberOf(ChosenFilter()) : "0"},
-					{"HEIGHT", (kind & kGroundFog) != 0 ? "1" : "0"}, {0, 0}};
+				const char* const filter = (kind & kUnshadowed) != 0 ? "4"
+										   : (kind & kBroad) != 0    ? NumberOf(ChosenFilter())
+																	 : "0";
+				const D3D_SHADER_MACRO macros[] = {{"VOLUMES", (kind & kVolumes) != 0 ? "1" : "0"}, {"BROAD", filter},
+					{"HEIGHT", (kind & kGroundFog) != 0 ? "1" : "0"}, {"MATTE", (kind & kMatte) != 0 ? "1" : "0"},
+					{0, 0}};
 				return MakePixelProgram(device, macros);
 			});
 	}

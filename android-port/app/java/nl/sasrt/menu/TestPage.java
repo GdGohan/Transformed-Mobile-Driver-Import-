@@ -10,9 +10,9 @@ import nl.sasrt.settings.Options;
 final class TestPage extends MenuPage {
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
-  private static final float FIRST_ROW = 214;
-  private static final float ROW_STEP = 88;
-  private static final float ROW_HEIGHT = 80;
+  private static final float FIRST_ROW = 206;
+  private static final float ROW_STEP = 76;
+  private static final float ROW_HEIGHT = 74;
 
   private final RectF bestArea = new RectF();
 
@@ -68,7 +68,7 @@ final class TestPage extends MenuPage {
     String conclusion = isProcessorBound
         ? say("The processor sets the pace here: a lower level does not make it faster.")
         : say("Frames a second in the heaviest races, estimated from the test.");
-    painter.drawText(canvas, conclusion, (left + right) / 2, 600, 14.5f, Letters.ROUND_X,
+    painter.drawText(canvas, conclusion, (left + right) / 2, 607, 14.5f, Letters.ROUND_X,
         isProcessorBound ? MenuPainter.GOLD : MenuPainter.SOFT);
   }
 

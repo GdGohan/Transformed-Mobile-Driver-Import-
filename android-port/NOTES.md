@@ -203,6 +203,12 @@ ms per beeld op Billy Hatcher, 858 MHz; twee gelijke races verschillen tot 0,3.
 Hele standen: Low 9,31, Medium rond 13,1, High 19,16, Ultra 28,33. Op Ocean View: High 20,57, spiegelend water 21,34, water 0 / 3: 20,87 / 20,76.
 In Low staat dus alleen lager wat echt helpt: resolutie, omgevingsschaduw en auto's. `PhoneSceneScale` rondt af op vier pixels, anders kan de lichtstap niet in een keer.
 
+### Very low
+35%, geen schaduwen (`SART_SHADOWLEVEL=-1`), licht zonder glans (`SART_LIGHTLEVEL=0`) en het eenvoudige automodel voor iedereen, ook de speler (`SART_MODELLEVEL=-1`). Wordt nooit aangeraden of vanzelf gekozen.
+Waarom deze vier: Redmi 12 (Mali-G52, 2460x1080, High) doet 417 ms over een beeld: licht 120, wereld 64, occlusie en schaduwmasker 39, kleurstap 30, lucht en water 22, schaduwkaart 19, FXAA en HUD 11, gloed 7.
+Videogeheugen in dezelfde race (emulator, `DXVK_HUD=memory`): High 1372 MB gepakt en 971 gebruikt, Very low 866 en 586. Texturen op half of kwart maakt daarna 29 MB uit.
+Moto G05 (Mali-G52, 3,7 GB): Android stopt de apparaattest door geheugentekort, ook op een scherm van 642x288 en dus niet door de resolutie. Op het laagste daar 2,3 tot 2,5 GB voor het hele spel; races 45 tot 58 beelden per seconde, het drukst bezette deel van de processor 19,6 ms en de videochip 21,0.
+
 ## DXVK
 - `host/dxvk/vk_compat.cpp` vervangt `VK_KHR_maintenance5/6`, `load_store_op_none` en `nullDescriptor` als de driver ze niet heeft. Een leeg textuurslot krijgt een zwart plaatje; leeg laten gaf GPU-fouten die de emulator lieten crashen.
 - Een venster op Android krijgt RGBA8 (BGRA bestaat er niet).

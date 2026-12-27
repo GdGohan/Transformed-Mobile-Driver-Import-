@@ -12,7 +12,7 @@ public final class SettingList {
   public static final int FRAME_RATE = 1;
 
   private static final int[] USUAL_FAST_RATES = {90, 120, 144};
-  private static final int[] RESOLUTIONS = {50, 60, 70, 75, 85, 100};
+  private static final int[] RESOLUTIONS = {25, 35, 50, 60, 70, 75, 85, 100};
   /** Milliseconds for a frame of the races that the costs were measured in, at the High level. */
   private static final double FRAME_TIME = 19.16;
 
@@ -28,10 +28,14 @@ public final class SettingList {
             say("More than 60 is smoother, but takes far more battery and heats the device up sooner."), rates,
             texts(rates), null),
         new Setting("shadow", "SART_SHADOWLEVEL", say("Shadows"), say("How sharp the shadows are drawn."),
-            new int[] {0, 1, 2, 3}, new String[] {say("Low"), say("Medium"), say("High"), say("Very high")},
-            milliseconds(-.2, -.15, 0, .7)),
+            new int[] {-1, 0, 1, 2, 3},
+            new String[] {say("Off"), say("Low"), say("Medium"), say("High"), say("Very high")},
+            milliseconds(-1.7, -.2, -.15, 0, .7)),
         new Setting("edges", "SART_SHADOWQUALITY", say("Shadow edges"), say("How smooth the edges of shadows are."),
             new int[] {1, 2}, new String[] {say("Normal"), say("Extra soft")}, milliseconds(0, .2)),
+        new Setting("light", "SART_LIGHTLEVEL", say("Lighting"),
+            say("Simple leaves out the shine that the light gives the road and the cars."), offOn,
+            new String[] {say("Simple"), say("Full")}, milliseconds(0, 0)),
         new Setting("occlusion", "SART_AMBIENTOCCLUSION", say("Ambient occlusion"),
             say("Soft shade in corners and under cars. Fine and Finest cost a lot."), new int[] {0, 1, 2, 3},
             new String[] {say("Off"), say("Normal"), say("Fine"), say("Finest")}, milliseconds(-1.9, 0, 6.9, 21.6)),
@@ -44,7 +48,8 @@ public final class SettingList {
             say("Lower saves memory, but makes everything blurrier."), new int[] {0, 1, 2},
             new String[] {say("Low"), say("Medium"), say("Full")}, milliseconds(0, 0, 0)),
         new Setting("model", "SART_MODELLEVEL", say("Detailed cars"), say("How many cars get their detailed model."),
-            new int[] {0, 1, 2}, new String[] {say("Few"), say("Normal"), say("All")}, milliseconds(-1, 0, 0)),
+            new int[] {-1, 0, 1, 2}, new String[] {say("None"), say("Few"), say("Normal"), say("All")},
+            milliseconds(-1, -1, 0, 0)),
         new Setting("water", "SART_WATERLEVEL", say("Water"), say("How fine the waves are."), new int[] {0, 1, 2, 3},
             new String[] {say("Low"), say("Medium"), say("High"), say("Very high")}, milliseconds(0, 0, 0, 0)),
         new Setting("reflections", "SART_REFLECTIONS", say("Water reflections"),
@@ -56,15 +61,17 @@ public final class SettingList {
 
   /** Every level as it comes: a value for each setting, in the order of the list. */
   static int[][] levels() {
+    // Very low is for chips such as the Mali-G52, which have trouble with every pixel: all is off that costs something.
     // Only what makes a race measurably faster is lower in Low: smaller shadows, no FXAA and a lesser texture filter
     // gain next to nothing, so they stay.
     // clang-format off
     return new int[][] {
-        // resolution, frames, shadows, edges, occlusion, FXAA, filter, textures, models, water, reflections, blur
-        { 60, 60, 2, 1, 0, 1, 2, 2, 0, 2, 0, 0},
-        { 75, 60, 2, 1, 1, 1, 2, 2, 1, 2, 0, 0},
-        {100, 60, 2, 1, 1, 1, 2, 2, 1, 2, 0, 0},
-        {100, 60, 3, 2, 2, 1, 4, 2, 2, 3, 1, 0},
+        // resolution, frames, shadows, edges, light, occlusion, FXAA, filter, textures, models, water, reflections, blur
+        { 35, 60, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 0},
+        { 60, 60, 2, 1, 1, 0, 1, 2, 2, 0, 2, 0, 0},
+        { 75, 60, 2, 1, 1, 1, 1, 2, 2, 1, 2, 0, 0},
+        {100, 60, 2, 1, 1, 1, 1, 2, 2, 1, 2, 0, 0},
+        {100, 60, 3, 2, 1, 2, 1, 4, 2, 2, 3, 1, 0},
     };
     // clang-format on
   }

@@ -4,20 +4,25 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.Display;
 import java.io.File;
+import java.util.Arrays;
 import nl.sasrt.common.Words;
 import nl.sasrt.files.Art;
 
 /**
- * What the player can set: four levels of the picture, each with changes of the player's own, the languages, the
+ * What the player can set: five levels of the picture, each with changes of the player's own, the languages, the
  * touch controls, the quick start, the frame counter and everything unlocked. Kept in the app's preferences called
  * "menu".
  */
 public final class Options {
-  public static final String[] LEVELS = {"low", "medium", "high", "ultra"};
-  public static final int HIGH = 2;
+  public static final String[] LEVELS = {"verylow", "low", "medium", "high", "ultra"};
+  public static final int VERY_LOW = 0;
+  public static final int LOW = 1;
+  public static final int HIGH = 3;
 
   private static final String STORE = "menu";
-  private static final String LEVEL_KEY = "level";
+  private static final String LEVEL_KEY = "chosenlevel";
+  /** Up to version 1.12: the number of the level, when there was none under Low. */
+  private static final String OLD_LEVEL_KEY = "level";
   private static final String CONTROLS_KEY = "touchcontrols";
   /** What tells the game to open everything, and GameActivity to give it another save. */
   public static final String ALL_UNLOCKED = "SART_UNLOCKALL=1";
@@ -48,7 +53,7 @@ public final class Options {
     defaults = SettingList.levels();
     launcherLanguage = LanguageChoice.ofLauncher(store);
     gameLanguage = LanguageChoice.ofGame(store);
-    chosenLevel = store.getInt(LEVEL_KEY, HIGH);
+    chosenLevel = keptLevel();
   }
 
   private static SharedPreferences store(Context context) {
@@ -62,8 +67,13 @@ public final class Options {
 
   // ---- the levels
 
+  private int keptLevel() {
+    int kept = Arrays.asList(LEVELS).indexOf(store.getString(LEVEL_KEY, ""));
+    return kept >= 0 ? kept : store.getInt(OLD_LEVEL_KEY, HIGH - 1) + 1;
+  }
+
   public static String levelName(int level) {
-    return Words.say(new String[] {"LOW", "MEDIUM", "HIGH", "ULTRA"}[level]);
+    return Words.say(new String[] {"VERY LOW", "LOW", "MEDIUM", "HIGH", "ULTRA"}[level]);
   }
 
   public int chosenLevel() {
@@ -72,7 +82,7 @@ public final class Options {
 
   public void choose(int level) {
     chosenLevel = level;
-    store.edit().putInt(LEVEL_KEY, level).apply();
+    store.edit().putString(LEVEL_KEY, LEVELS[level]).apply();
   }
 
   /** Where the player's change of a setting is kept. */

@@ -18,7 +18,8 @@ Vertex main(Vertex i) { return i; }
 	//   HEIGHT   1: with the fog near the ground
 	//   DAMP     1: only by how much the occlusion and the fog dim what is there already
 	//   BROAD    the filter of the shadow. 0: a narrow one; 1: a wide one, each pixel for itself; 2: a wide one, four pixels
-	//            together; 3: a wide one at half size (enum class ShadowFilter in SlSceneLightPrograms.h)
+	//            together; 3: a wide one at half size (enum class ShadowFilter in SlSceneLightPrograms.h); 4: no shadow
+	//   MATTE    1: without the shine of the sun and of the ambient light
 	//   TEST     for measuring, with parts left out or changed. 1: no shadow; 3: a narrower filter; 4: nothing but the
 	//            coordinates; 6: whoever looks for itself does so in both splits; 7: no limit on looking together;
 	//            8 and 9: less of the filter
@@ -62,6 +63,9 @@ Vertex main(Vertex i) { return i; }
 	//   c33  halfMove      half a pixel, how far off the depth at half size may be, how far apart the half size ones may lie
 	const char kPixel[] = R"hlsl(#ifndef TEST
 #define TEST 0
+#endif
+#ifndef MATTE
+#define MATTE 0
 #endif
 #ifndef HALF
 #define HALF 0
@@ -369,9 +373,13 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 )hlsl"
 	// the sun
 	R"hlsl(	half facing = dot(normal, (half3)sunDirection.xyz);
+#if MATTE
+	half3 sun = saturate(facing) * paint * (half3)sunColour.rgb;
+#else
 	half mirrored = saturate(dot(toEye, 2 * facing * normal - (half3)sunDirection.xyz));
 	half shine = mirrored >= 1e-4 ? exp2(log2(mirrored) * exp2(10.5 * bump.w)) : 0;
 	half3 sun = (saturate(facing) * paint + colour.w * 0.5 / (1.001 - colour.w) * shine) * sunColour.rgb;
+#endif
 	half lit = 1;
 )hlsl"
 	// its shadow, four pixels together. Where the four lie far apart on the shadow map, in the distance and across edges,
@@ -443,7 +451,7 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 	}
 )hlsl"
 	// its shadow, every pixel for itself
-	R"hlsl(#elif TEST != 1
+	R"hlsl(#elif TEST != 1 && BROAD != 4
 	[branch] if (max(sun.r, max(sun.g, sun.b)) > 0.0005)
 	{
 		float3 to0 = position - spheres[0].xyz, to1 = position - spheres[1].xyz, to2 = position - spheres[2].xyz;
@@ -502,9 +510,13 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 	half3 up = half3(dot((half3)toWorld[0].xyz, normal), dot((half3)toWorld[1].xyz, normal), dot((half3)toWorld[2].xyz, normal));
 	half3 light = max(0, (half3(a.w, b.w, c.w) - a.rgb * up.y - b.rgb * up.z - c.rgb * up.x) * (half3)diffuseBlend.rgb);
 	light = lerp(light, light * paint, (half)diffuseBlend.w);
+#if MATTE
+	sum += light;
+#else
 	half middle = saturate(dot(normal, normalize(toEye + normal)));
 	middle = middle >= 1e-5 ? exp2(log2(middle) * bump.w * shineBlend.w) : exp2(-16.6096401 * bump.w * shineBlend.w);
 	sum += light + light * (middle * colour.w) * (half3)shineBlend.rgb;
+#endif
 #endif
 )hlsl"
 	// the occlusion and the fog. The fourth channel gets nothing: the original's sun writes 0 there and its other steps

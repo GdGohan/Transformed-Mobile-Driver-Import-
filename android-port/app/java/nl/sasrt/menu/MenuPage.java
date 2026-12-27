@@ -48,7 +48,8 @@ abstract class MenuPage {
 
   /** What a level is for. */
   protected static String aboutLevel(int level) {
-    return say(new String[] {"For lighter devices, or to play as long as possible on one charge",
+    return say(new String[] {"The fastest one: a coarse picture, without shadows. For devices on which Low is too slow",
+        "For lighter devices, or to play as long as possible on one charge",
         "Stays smooth, even when the device gets hot", "Native resolution, with the PC version's graphics",
         "Everything at its best. Only for the fastest devices"}[level]);
   }
