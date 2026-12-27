@@ -48,7 +48,7 @@ namespace
 	// ---- the state of Direct3D for the two things that are drawn here
 
 	// The light is drawn at the far end: where nothing has been drawn there is only the sky to come, and no light to
-	// work out. What is there already is scaled by the occlusion and the fog (SRCCOLOR2).
+	// work out. What is there already is scaled by the occlusion and the fog (SRCCOLOR2; ScaleApart does without it).
 	const struct
 	{
 		D3DRENDERSTATETYPE state;
@@ -225,7 +225,8 @@ namespace
 		kNoHalfShadow = 7,
 		kOtherShadow = 8,
 		kTaskOff = 9, // + 1 the sun's, + 2 the volumes', + 4 the fog's
-		kNoSecondColour = 17, // the graphics chip doesn't take the program: SRCCOLOR2
+		kNoDampProgram = 17,
+		kHungBefore = 18, // the graphics chip did, with the light drawn like this (h_BlendsTwo: 3)
 		kNotWholePicture = 20,
 		kNoProgram = 30,     // + the kind
 		kVolumeMissing = 100 // + 1, 2 and 4 for those that are there
@@ -243,6 +244,13 @@ namespace
 			OutputDebugStringA(text);
 		}
 		return false;
+	}
+
+	// Whether the graphics chip takes SRCCOLOR2, or may do so.
+	bool CanBlendTwo()
+	{
+		const unsigned int answer = h_BlendsTwo();
+		return answer == 1 || answer == 2;
 	}
 
 	Way NextWay()
@@ -277,7 +285,7 @@ namespace
 		LightPass(SlRenderContext& context, SlSceneManager* scene, const Tasks& tasks)
 			: m_context(context), m_device(context.m_pDevice), m_scene(scene), m_tasks(tasks),
 			  m_occlusion(tasks.fog->m_ssaoTask.Get()), m_shadows(tasks.mask->m_shadowTask.Get()),
-			  m_output(m_occlusion != 0 ? m_occlusion->m_output.Get() : 0)
+			  m_output(m_occlusion != 0 ? m_occlusion->m_output.Get() : 0), m_blendsTwo(CanBlendTwo())
 		{
 		}
 
@@ -318,9 +326,9 @@ namespace
 			{
 				return Refuse(kSwitchedOff);
 			}
-			if (h_BlendsTwo() == 0)
+			if (h_BlendsTwo() == 3)
 			{
-				return Refuse(kNoSecondColour);
+				return Refuse(kHungBefore);
 			}
 			if (m_shadows == 0 || !HasUsualSplits() || m_tasks.mask->m_mode == 1)
 			{
@@ -461,6 +469,7 @@ namespace
 		}
 
 		bool IsWideUpClose() const { return m_reach[0] > 4.0f; }
+		bool HasGroundFog() const { return (m_kind & kGroundFog) != 0; }
 
 		// ---- 3. the way of drawing, and its programs
 
@@ -512,6 +521,10 @@ namespace
 			if (LightProgram(m_device, m_kind) == 0)
 			{
 				return Refuse(kNoProgram + m_kind);
+			}
+			if (!m_blendsTwo && DampProgram(m_device, HasGroundFog()) == 0)
+			{
+				return Refuse(kNoDampProgram);
 			}
 			if (ChosenFilter() == ShadowFilter::HalfSize && m_way != kFourTogether)
 			{
@@ -580,7 +593,7 @@ namespace
 			{
 				m_constants[kFogColour][i] = m_context.m_fogColour[i];
 			}
-			if ((m_kind & kGroundFog) != 0)
+			if (HasGroundFog())
 			{
 				const float height = m_context.m_groundFog[1] - m_context.m_groundFog[0];
 				m_constants[kFogHeight][0] = m_context.m_groundFog[0];
@@ -788,8 +801,6 @@ namespace
 			}
 			SetTextures();
 			m_device->SetVertexShader(CornerProgram(m_device));
-			IDirect3DPixelShader9* const forMeasuring = MeasuringProgram();
-			m_device->SetPixelShader(forMeasuring != 0 ? forMeasuring : LightProgram(m_device, m_kind));
 			m_device->SetPixelShaderConstantF(0, m_constants[0], kConstantCount);
 			if (m_way == kNothing)
 			{
@@ -797,6 +808,12 @@ namespace
 			}
 			Quad quad;
 			MakeCorners(quad, false);
+			if (!m_blendsTwo)
+			{
+				ScaleApart(quad);
+			}
+			IDirect3DPixelShader9* const forMeasuring = MeasuringProgram();
+			m_device->SetPixelShader(forMeasuring != 0 ? forMeasuring : LightProgram(m_device, m_kind));
 			if (m_hasHalfShadow)
 			{
 				const HalfShadowInStage half(m_device, s_half.texture);
@@ -806,6 +823,18 @@ namespace
 			{
 				DrawQuad(m_device, quad);
 			}
+		}
+
+		// For a graphics chip that refuses SRCCOLOR2: what the other lights drew is scaled first, by a quad of its own,
+		// and the light added to that.
+		void ScaleApart(const Quad& quad)
+		{
+			m_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
+			m_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+			m_device->SetPixelShader(DampProgram(m_device, HasGroundFog()));
+			DrawQuad(m_device, quad);
+			m_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+			m_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
 		}
 
 		void SetTextures()
@@ -875,6 +904,7 @@ namespace
 		SlSceneSSAOTask* const m_occlusion;
 		const SlScenePSSMTask* const m_shadows;
 		const SlTexture* const m_output; // the picture that the light goes to
+		const bool m_blendsTwo;
 		const SlTexture* m_shadowMap = 0;
 		SlSceneLight* m_sun = 0;
 		SlCamera* m_camera = 0;

@@ -16,6 +16,7 @@ Vertex main(Vertex i) { return i; }
 	//   HALF     1: the program for the shadow at half size, 0: the one for the light
 	//   VOLUMES  1: with the ambient light volumes
 	//   HEIGHT   1: with the fog near the ground
+	//   DAMP     1: only by how much the occlusion and the fog dim what is there already
 	//   BROAD    the filter of the shadow. 0: a narrow one; 1: a wide one, each pixel for itself; 2: a wide one, four pixels
 	//            together; 3: a wide one at half size (enum class ShadowFilter in SlSceneLightPrograms.h)
 	//   TEST     for measuring, with parts left out or changed. 1: no shadow; 3: a narrower filter; 4: nothing but the
@@ -517,6 +518,9 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 	shade *= 1 - fog;
 	result = float4(sum * shade + fogColour.rgb * fog, 0);
 	keep = float4(shade, 1);
+#if DAMP
+	result = keep;
+#endif
 #if TEST == 4
 	result = keep = at.xyxy;
 #endif

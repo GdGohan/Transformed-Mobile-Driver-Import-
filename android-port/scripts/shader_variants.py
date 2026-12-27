@@ -68,6 +68,8 @@ def add_all(variants, for_measuring):
     light = variants.source(b'#ifndef TEST\n#define TEST 0')
     for volumes, broad, height in itertools.product('01', '0123', '01'):
         variants.add(light, f'VOLUMES={volumes}', f'BROAD={broad}', f'HEIGHT={height}')
+    for height in '01':
+        variants.add(light, 'VOLUMES=0', 'BROAD=0', f'HEIGHT={height}', 'DAMP=1')
     variants.add(light, 'VOLUMES=0', 'BROAD=3', 'HEIGHT=0', 'HALF=1')
     if for_measuring:
         for broad, test in ('20', '36'):

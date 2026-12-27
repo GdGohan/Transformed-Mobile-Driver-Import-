@@ -28,13 +28,15 @@ namespace dxvk::vkcompat
 	extern Missing g_missing;
 
 	// Whether a program can blend by a second colour of its own (D3DBLEND_SRCCOLOR2). An Adreno 740 says that it does,
-	// and then refuses the programs, so only trying tells. The game asks (SasrtBlendsTwo): it draws its light in the
-	// original's way when it can't be done, and in both ways as long as that isn't known.
+	// and then refuses the programs, so only trying tells. The game asks (SasrtBlendsTwo): it draws its light in one
+	// step without that when it can't be done, and in the original's four over it as long as that isn't known. Such a
+	// chip that hangs gets those four from the next start on.
 	enum class BlendsTwo : uint32_t
 	{
 		no,
 		yes,
-		unknown
+		unknown,
+		noAndHung
 	};
 
 	// Notes which driver this is and decides on careful and what comes with it, before DXVK picks what it uses of the

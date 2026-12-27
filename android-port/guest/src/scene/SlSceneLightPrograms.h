@@ -70,6 +70,7 @@ namespace OnePass
 	// Each is made at its first use; 0 when that can't be done.
 	IDirect3DVertexShader9* CornerProgram(IDirect3DDevice9* device);
 	IDirect3DPixelShader9* LightProgram(IDirect3DDevice9* device, unsigned int kind);
+	IDirect3DPixelShader9* DampProgram(IDirect3DDevice9* device, bool hasGroundFog);
 	IDirect3DPixelShader9* HalfShadowProgram(IDirect3DDevice9* device);
 
 	// Two that are only for measuring (enum Way in SlSceneLightPass.h).

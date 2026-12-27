@@ -140,7 +140,7 @@ namespace d3d9
 		}
 
 		// Whether the video chip takes programs that blend by a second colour of their own: 0 no, 1 yes, 2 not known
-		// before one has been made (host/dxvk/vk_compat.h).
+		// before one has been made, 3 no, and it hung with the light drawn at once (host/dxvk/vk_compat.h).
 		u32 h_BlendsTwo()
 		{
 			return g_blendsTwo ? g_blendsTwo() : 0;

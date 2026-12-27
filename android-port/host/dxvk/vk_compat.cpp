@@ -43,13 +43,51 @@ namespace dxvk::vkcompat
 		return AskedToRefuse() == '1';
 	}
 
+	constexpr const char* kHungBefore = "the graphics chip hung"; // (what version 1.6 wrote, without the driver)
+
+	static std::string HangPath()
+	{
+		return CacheFolder() + "/hung.txt";
+	}
+
+	static std::string PlainPath()
+	{
+		return CacheFolder() + "/draws_plainly.txt";
+	}
+
+	namespace
+	{
+		constexpr const char* kCareful = "careful"; // the file's second line, when plain drawing didn't prevent it
+		constexpr const char* kLightAtOnce = "light at once"; // its third, when that was drawn so without BlendsTwo
+
+		struct Hang
+		{
+			bool isKnown = false; // of this driver
+			bool wasPlain = false;
+			bool hadLightAtOnce = false;
+		};
+
+		Hang EarlierHang()
+		{
+			std::ifstream file(PlainPath());
+			std::string driver, way, light;
+			std::getline(file, driver);
+			std::getline(file, way);
+			std::getline(file, light);
+			return {!driver.empty() && (driver == s_driver || driver == kHungBefore), way == kCareful, light == kLightAtOnce};
+		}
+	} // namespace
+
 	void startBlendsTwo(bool isSupported)
 	{
 		std::ifstream file(RefusedPath());
 		std::string refused;
 		std::getline(file, refused);
 		const bool isRefused = refused == s_driver;
-		s_blendsTwo = isSupported && !isRefused ? BlendsTwo::unknown : BlendsTwo::no;
+		const Hang hang = EarlierHang();
+		s_blendsTwo = isSupported && !isRefused            ? BlendsTwo::unknown
+					  : hang.isKnown && hang.hadLightAtOnce ? BlendsTwo::noAndHung
+															: BlendsTwo::no;
 		if (isRefused)
 		{
 			Logger::info("Blending by a second colour: refused at an earlier start");
@@ -77,38 +115,6 @@ namespace dxvk::vkcompat
 		}
 	}
 
-	constexpr const char* kHungBefore = "the graphics chip hung"; // (what version 1.6 wrote, without the driver)
-
-	static std::string HangPath()
-	{
-		return CacheFolder() + "/hung.txt";
-	}
-
-	static std::string PlainPath()
-	{
-		return CacheFolder() + "/draws_plainly.txt";
-	}
-
-	namespace
-	{
-		constexpr const char* kCareful = "careful"; // the file's second line, when plain drawing didn't prevent it
-
-		struct Hang
-		{
-			bool isKnown = false; // of this driver
-			bool wasPlain = false;
-		};
-
-		Hang EarlierHang()
-		{
-			std::ifstream file(PlainPath());
-			std::string driver, way;
-			std::getline(file, driver);
-			std::getline(file, way);
-			return { !driver.empty() && (driver == s_driver || driver == kHungBefore), way == kCareful };
-		}
-	} // namespace
-
 	void chooseWays(const VkPhysicalDeviceProperties& chip, bool isQualcomm)
 	{
 		s_driver = str::format(chip.vendorID, " ", chip.deviceID, " ", chip.driverVersion, refusesTwo() ? " test" : "");
@@ -130,7 +136,11 @@ namespace dxvk::vkcompat
 		{
 			const bool isPlain = g_missing.careful || EarlierHang().isKnown;
 			mkdir(CacheFolder().c_str(), 0700);
-			std::ofstream(HangPath()) << s_driver << std::endl << (isPlain ? kCareful : "") << std::endl;
+			const BlendsTwo blendsTwo = s_blendsTwo;
+			const bool hasLightAtOnce = blendsTwo == BlendsTwo::no || blendsTwo == BlendsTwo::noAndHung;
+			std::ofstream(HangPath()) << s_driver << std::endl
+									  << (isPlain ? kCareful : "") << std::endl
+									  << (hasLightAtOnce ? kLightAtOnce : "") << std::endl;
 		}
 	}
 

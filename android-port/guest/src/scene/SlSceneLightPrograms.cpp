@@ -99,6 +99,18 @@ namespace OnePass
 			});
 	}
 
+	IDirect3DPixelShader9* DampProgram(IDirect3DDevice9* device, bool hasGroundFog)
+	{
+		static Once<IDirect3DPixelShader9> s_programs[2];
+		return s_programs[hasGroundFog].Get(
+			[=]
+			{
+				const D3D_SHADER_MACRO macros[] = {{"VOLUMES", "0"}, {"BROAD", "0"},
+					{"HEIGHT", hasGroundFog ? "1" : "0"}, {"DAMP", "1"}, {0, 0}};
+				return MakePixelProgram(device, macros);
+			});
+	}
+
 	IDirect3DPixelShader9* HalfShadowProgram(IDirect3DDevice9* device)
 	{
 		static Once<IDirect3DPixelShader9> s_program;

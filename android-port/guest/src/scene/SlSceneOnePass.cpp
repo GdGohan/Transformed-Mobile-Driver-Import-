@@ -164,9 +164,10 @@ bool SlSceneOnePass_Handle(SlRenderContext& context, SlSceneManager* scene, SlSc
 		{
 			SaveEveryWay(context, scene);
 		}
-		// Until the graphics chip is known to take the program, the tasks draw the light as well, over this. A chip that
-		// refuses it then doesn't show a frame without light.
-		s_isLit = OnePass::DrawLight(context, scene, s_tasks) && h_BlendsTwo() == 1;
+		// Until it is known whether the graphics chip takes the program (h_BlendsTwo: 2), the tasks draw the light as
+		// well, over this. A chip that refuses it then doesn't show a frame without light.
+		const bool isKnown = h_BlendsTwo() != 2;
+		s_isLit = OnePass::DrawLight(context, scene, s_tasks) && isKnown;
 		if (OnePass::TestMode() == '2')
 		{
 			BeginComparison(context);
