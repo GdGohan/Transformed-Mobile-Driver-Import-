@@ -43,9 +43,8 @@ namespace dxvk::vkcompat
 		return AskedToRefuse() == '1';
 	}
 
-	void startBlendsTwo(bool isSupported, const VkPhysicalDeviceProperties& chip)
+	void startBlendsTwo(bool isSupported)
 	{
-		s_driver = str::format(chip.vendorID, " ", chip.deviceID, " ", chip.driverVersion, refusesTwo() ? " test" : "");
 		std::ifstream file(RefusedPath());
 		std::string refused;
 		std::getline(file, refused);
@@ -90,12 +89,46 @@ namespace dxvk::vkcompat
 		return CacheFolder() + "/draws_plainly.txt";
 	}
 
+	namespace
+	{
+		constexpr const char* kCareful = "careful"; // the file's second line, when plain drawing didn't prevent it
+
+		struct Hang
+		{
+			bool isKnown = false; // of this driver
+			bool wasPlain = false;
+		};
+
+		Hang EarlierHang()
+		{
+			std::ifstream file(PlainPath());
+			std::string driver, way;
+			std::getline(file, driver);
+			std::getline(file, way);
+			return { !driver.empty() && (driver == s_driver || driver == kHungBefore), way == kCareful };
+		}
+	} // namespace
+
+	void chooseWays(const VkPhysicalDeviceProperties& chip, bool isQualcomm)
+	{
+		s_driver = str::format(chip.vendorID, " ", chip.deviceID, " ", chip.driverVersion, refusesTwo() ? " test" : "");
+
+		// One Adreno 740 left tiles of the title screen full of noise, another hung in the first shadow map
+		const char* const plain = std::getenv("SASRT_PLAIN");
+		g_missing.tileWays = plain ? *plain != '0' : isQualcomm && std::strstr(chip.deviceName, "Adreno (TM) 740");
+
+		const char* const careful = std::getenv("SASRT_CAREFUL");
+		const Hang hang = EarlierHang();
+		g_missing.careful = careful ? *careful != '0' : hang.isKnown && (hang.wasPlain || g_missing.tileWays);
+	}
+
 	void keepHang()
 	{
 		if (!CacheFolder().empty())
 		{
+			const bool isPlain = g_missing.tileWays || g_missing.careful || EarlierHang().isKnown;
 			mkdir(CacheFolder().c_str(), 0700);
-			std::ofstream(HangPath()) << s_driver << std::endl;
+			std::ofstream(HangPath()) << s_driver << std::endl << (isPlain ? kCareful : "") << std::endl;
 		}
 	}
 
@@ -112,15 +145,16 @@ namespace dxvk::vkcompat
 
 	bool drawsPlainly()
 	{
+		if (g_missing.careful)
+		{
+			return true; // (told where the device is made)
+		}
 		if (g_missing.tileWays)
 		{
 			Logger::info("Drawing the plain way on this graphics chip");
 			return true;
 		}
-		std::ifstream file(PlainPath());
-		std::string hung;
-		std::getline(file, hung);
-		if (hung.empty() || (hung != s_driver && hung != kHungBefore))
+		if (!EarlierHang().isKnown)
 		{
 			return false;
 		}
