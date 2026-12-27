@@ -1079,7 +1079,7 @@ index df247b9..2e06f8d 100644
      DxvkBarrierBatch        m_sdmaBarriers;
      DxvkBarrierBatch        m_initAcquires;
 diff --git a/src/dxvk/dxvk_device.cpp b/src/dxvk/dxvk_device.cpp
-index 0ac710c..0f042bb 100644
+index 0ac710c..1a996ed 100644
 --- a/src/dxvk/dxvk_device.cpp
 +++ b/src/dxvk/dxvk_device.cpp
 @@ -1,7 +1,11 @@
@@ -1120,6 +1120,18 @@ index 0ac710c..0f042bb 100644
      rsState.lineWidth         = 1.0f;
  
      // Multisample state. Enables rendering to all samples at once.
+@@ -708,7 +724,11 @@ namespace dxvk {
+                   || m_adapter->matchesDriver(VK_DRIVER_ID_MESA_KOSMICKRISP);
+ 
+     applyTristate(tilerMode, m_options.tilerMode);
++#ifdef DXVK_WSI_ANDROID
++    hints.preferRenderPassOps = tilerMode && !vkcompat::drawsPlainly();
++#else
+     hints.preferRenderPassOps = tilerMode;
++#endif
+     hints.preferCachedMemory = tilerMode;
+ 
+     // Compute-based mip generation has some potential for performance
 diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
 index 0720e78..3c21c00 100644
 --- a/src/dxvk/dxvk_device_info.cpp

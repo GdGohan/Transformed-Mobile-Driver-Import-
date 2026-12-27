@@ -78,9 +78,16 @@ namespace dxvk::vkcompat
 		}
 	}
 
+	constexpr const char* kHungBefore = "the graphics chip hung"; // (what version 1.6 wrote, without the driver)
+
 	static std::string HangPath()
 	{
 		return CacheFolder() + "/hung.txt";
+	}
+
+	static std::string PlainPath()
+	{
+		return CacheFolder() + "/draws_plainly.txt";
 	}
 
 	void keepHang()
@@ -88,17 +95,31 @@ namespace dxvk::vkcompat
 		if (!CacheFolder().empty())
 		{
 			mkdir(CacheFolder().c_str(), 0700);
-			std::ofstream(HangPath()) << "the graphics chip hung" << std::endl;
+			std::ofstream(HangPath()) << s_driver << std::endl;
 		}
 	}
 
 	bool startLookingForHang()
 	{
-		if (!std::getenv("SASRT_HANG") && (CacheFolder().empty() || std::remove(HangPath().c_str()) != 0))
+		const bool hasHung = !CacheFolder().empty() && std::rename(HangPath().c_str(), PlainPath().c_str()) == 0;
+		if (!hasHung && !std::getenv("SASRT_HANG"))
 		{
 			return false;
 		}
 		Logger::info("The graphics chip hung at an earlier start: looking for where");
+		return true;
+	}
+
+	bool drawsPlainly()
+	{
+		std::ifstream file(PlainPath());
+		std::string hung;
+		std::getline(file, hung);
+		if (hung.empty() || (hung != s_driver && hung != kHungBefore))
+		{
+			return false;
+		}
+		Logger::info("The graphics chip hung at an earlier start: drawing the plain way");
 		return true;
 	}
 

@@ -48,6 +48,10 @@ namespace dxvk::vkcompat
 	bool startLookingForHang();
 	bool isHangAsked();
 
+	// From then on, until the driver is another, DXVK draws as it does on a PC. What it does for the chips of phones
+	// (a second list of commands for each step, only the part of the picture that is drawn to) may be what it hung on.
+	bool drawsPlainly();
+
 	// What an empty texture slot of this kind holds: a black picture, or nothing when the driver takes an empty slot.
 	VkDescriptorImageInfo nullImage(VkImageViewType type);
 
