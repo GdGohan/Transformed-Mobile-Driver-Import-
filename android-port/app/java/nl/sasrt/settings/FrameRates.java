@@ -73,18 +73,18 @@ public final class FrameRates {
 
   /**
    * The best level that keeps to its frames a second on a hot phone too; when none does, the best one, up to High, that
-   * is about as fast as Low. Never Very low: that one is only the player's own choice.
+   * is about as fast as the lowest.
    */
   public int bestLevel(DeviceTest test) {
-    int lowest = at(test, Options.LOW, true);
-    for (int level = Options.LEVELS.length - 1; level > Options.LOW; level--) {
+    int lowest = at(test, Options.VERY_LOW, true);
+    for (int level = Options.LEVELS.length - 1; level > Options.VERY_LOW; level--) {
       int rate = at(test, level, true);
       boolean isFull = rate >= Math.min(options.get(level, SettingList.FRAME_RATE), 59);
       if (isFull || level <= Options.HIGH && rate >= lowest - 1) {
         return level;
       }
     }
-    return Options.LOW;
+    return Options.VERY_LOW;
   }
 
   /** Whether the processor holds the phone back at every level, so that a lower one would not be faster. */
