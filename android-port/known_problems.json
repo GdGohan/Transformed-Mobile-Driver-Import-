@@ -36,18 +36,6 @@
     }
   },
   {
-    "issue": 3,
-    "device": ["Mali-G68"],
-    "what": {
-      "en": "The cars, characters and tracks look broken.",
-      "nl": "De auto's, personages en banen zien er kapot uit.",
-      "fr": "Les voitures, les personnages et les circuits s'affichent mal.",
-      "de": "Die Autos, Figuren und Strecken sehen kaputt aus.",
-      "it": "Le auto, i personaggi e le piste si vedono male.",
-      "es": "Los coches, los personajes y los circuitos se ven mal."
-    }
-  },
-  {
     "issue": 1,
     "device": ["Adreno (TM) 740", "0.676.1)"],
     "what": {
