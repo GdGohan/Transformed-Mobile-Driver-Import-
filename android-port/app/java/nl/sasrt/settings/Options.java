@@ -258,6 +258,7 @@ public final class Options {
   /** For the game, to do the test: it starts at the lowest level, and has all of them to go through. */
   public String testEnvironment() {
     StringBuilder text = new StringBuilder(environmentAsItComes(VERY_LOW));
+    text.append(" SART_HIDEHUD=1"); // (the app has a bar and a button of its own)
     text.append(" SART_WATERLEVEL=3"); // (room for the finest waves, which is made once)
     text.append(" SASRT_TESTSTOP=").append(frameRates.slowestInTest()).append(" SASRT_TESTLEVELS=");
     for (int level = 0; level < LEVELS.length; level++) {

@@ -3,3 +3,4 @@
 
 int TestLevel();       // which of the levels is drawn now; -1: the race has not begun
 double TestProgress(); // from 0 to 1
+void PauseTest(bool isPaused);

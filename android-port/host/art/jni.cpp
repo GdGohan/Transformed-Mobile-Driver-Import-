@@ -57,6 +57,11 @@ extern "C"
 		return Try(env, [&] { art::MakeTouchScreens(TextOf(env, data), TextOf(env, ios), TextOf(env, out)); });
 	}
 
+	JNIEXPORT jstring JNICALL Java_nl_sasrt_files_Art_testButtons(JNIEnv* env, jclass, jstring ios, jstring out)
+	{
+		return Try(env, [&] { art::MakeTestButtons(TextOf(env, ios), TextOf(env, out)); });
+	}
+
 	JNIEXPORT jlongArray JNICALL Java_nl_sasrt_files_Art_sizes(JNIEnv* env, jclass, jbyteArray toc)
 	{
 		try

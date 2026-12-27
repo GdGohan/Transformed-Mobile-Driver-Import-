@@ -19,9 +19,10 @@ namespace
 {
 	const double kLongAgo = -10; // in seconds since the start
 
-	std::mutex g_lock; // guards g_isInFront and the window
+	std::mutex g_lock; // guards the next two and the window
 	std::condition_variable g_changed;
 	bool g_isInFront = true;
+	bool g_isPaused = false; // the device's test, by the player
 
 	double g_cameBackAt = kLongAgo;
 	std::atomic<double> g_backKeyAt{kLongAgo};
@@ -124,6 +125,7 @@ void HostFrameShown()
 void HostFrameWait()
 {
 	std::unique_lock<std::mutex> hold(g_lock);
+	g_changed.wait(hold, [] { return !g_isPaused; });
 	if (CanShow())
 	{
 		return;
@@ -208,6 +210,16 @@ JAVA(jint, testLevel)(JNIEnv*, jclass)
 JAVA(jfloat, testProgress)(JNIEnv*, jclass)
 {
 	return jfloat(TestProgress());
+}
+
+JAVA(void, pauseTest)(JNIEnv*, jclass, jboolean isPaused)
+{
+	PauseTest(isPaused);
+	{
+		std::lock_guard<std::mutex> hold(g_lock);
+		g_isPaused = isPaused;
+	}
+	g_changed.notify_all();
 }
 
 JAVA(void, touch)(JNIEnv* env, jclass, jintArray idXYFlags, jint count)

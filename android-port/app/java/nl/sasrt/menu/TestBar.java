@@ -45,7 +45,7 @@ public final class TestBar extends View {
 
   private final Source source;
   private final Runnable move = this::move;
-  private final MenuPainter painter;
+  final MenuPainter painter;
   private final Paint plain = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final boolean isTurned; // see Lying
   private final float unit;
@@ -99,7 +99,7 @@ public final class TestBar extends View {
     String what = level < 0 ? say("Loading the race") : say("Now testing: %s", Options.levelName(level));
     painter.drawFitted(canvas, painter.din, what, WIDE / 2, 70, 18, WIDE - 2 * SIDE, Letters.ROUND_X, Color.WHITE);
     drawBar(canvas);
-    painter.drawFitted(canvas, painter.din, say("The game drives by itself. Press back to stop."), WIDE / 2, 147, 14,
+    painter.drawFitted(canvas, painter.din, say("The game drives by itself."), WIDE / 2, 147, 14,
         WIDE - 2 * SIDE, Letters.ROUND_X, MenuPainter.SOFT);
   }
 

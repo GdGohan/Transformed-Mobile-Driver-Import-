@@ -60,6 +60,7 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 | Variabele | Wat |
 |---|---|
 | `SART_AUTORACE=beker,baan` `SART_AUTOHUD=1` `SART_SKIPINTRO=1` `SART_SEED=5` | meteen een race in, steeds dezelfde |
+| `SART_HIDEHUD=1` | zo'n race zonder racescherm, gokkast en baanlogo, zoals in de device test |
 | `SART_AUTOEVENT` `SART_AUTOMENU` `SART_MENUKEYS` `SART_PAUSETEST` | een onderdeel, menu of pauze openen |
 | `SART_ONELAP=1` `SART_GIVE=<item>` `SART_HUDTEST=1` | een ronde, een item in de hand, alle meldingen achter elkaar |
 | `SART_TOUCHMODE=mobile\|windows` `SART_LANGUAGE=0..4` `SART_SAVEFILE` | bediening, taal (Engels, Frans, Duits, Italiaans, Spaans), eigen voortgang |

@@ -30,6 +30,8 @@ public final class Art {
 
   private static final String MENU_MADE = "menu_made";
   private static final String TOUCH_MADE = "touch_made";
+  /** A folder; the number goes up when they are made in another way. */
+  private static final String TEST_BUTTONS = "testbuttons.1";
   /** Another iOS version, whose files are not as this app expects them. */
   private static final String TOUCH_LACKS = "touch_lacks";
   private static final String[] TOUCH_FILES = {"touch_ios.tex", "hud_ios.bin", "intro_ios.bin", "pause_ios.bin"};
@@ -40,11 +42,13 @@ public final class Art {
     System.loadLibrary("sasrt");
   }
 
-  // These two give what went wrong, or null.
+  // These three give what went wrong, or null.
 
   private static native String menu(String data, String out);
 
   private static native String touch(String data, String ios, String out);
+
+  private static native String testButtons(String ios, String out);
 
   /** Where a file is in a pack: the pack's number, the place in it and the size; null when it is not there. */
   static native long[] find(byte[] toc, String name);
@@ -134,6 +138,29 @@ public final class Art {
       file.delete();
     }
     setMark(TOUCH_LACKS);
+  }
+
+  /**
+   * Where the round buttons for the device test are, which are made at the first test: takes a moment then. Null when
+   * there is no iOS version to make them of.
+   */
+  public File testButtons() throws IOException {
+    File made = new File(folder, TEST_BUTTONS);
+    if (made.isDirectory()) {
+      return made;
+    }
+    if (!hasIos() || lacksTouch()) {
+      return null;
+    }
+    File unfinished = new File(folder, TEST_BUTTONS + ".new");
+    unfinished.mkdirs();
+    String problem = testButtons(new File(folder, "ios").getPath(), unfinished.getPath());
+    if (problem != null) {
+      Log.w("sasrt", "the test's buttons: " + problem);
+      return null;
+    }
+    SafeFiles.settle(unfinished);
+    return unfinished.renameTo(made) ? made : unfinished;
   }
 
   void forgetTouch() {

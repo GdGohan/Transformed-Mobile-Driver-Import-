@@ -223,6 +223,10 @@ namespace
 		void FrameShown()
 		{
 			std::lock_guard<std::mutex> hold(m_lock);
+			if (m_isPaused)
+			{
+				return; // (one that was still on its way)
+			}
 			const double now = ::Seconds();
 			switch (m_step)
 			{
@@ -258,7 +262,7 @@ namespace
 		double Progress()
 		{
 			std::lock_guard<std::mutex> hold(m_lock);
-			const double since = ::Seconds() - m_stepStart;
+			const double since = (m_isPaused ? m_pausedAt : ::Seconds()) - m_stepStart;
 			switch (m_step)
 			{
 			case Step::Loading:
@@ -278,6 +282,25 @@ namespace
 			case Step::Done:
 				return 1;
 			}
+		}
+
+		// The game's thread waits meanwhile (HostFrameWait). What was being measured begins anew afterwards.
+		void Pause(bool isPaused)
+		{
+			std::lock_guard<std::mutex> hold(m_lock);
+			if (isPaused == m_isPaused)
+			{
+				return;
+			}
+			m_isPaused = isPaused;
+			if (isPaused)
+			{
+				m_pausedAt = ::Seconds();
+				return;
+			}
+			m_stepStart += ::Seconds() - m_pausedAt;
+			m_settledFrames = 0;
+			m_isMeasuring = false;
 		}
 
 	private:
@@ -470,6 +493,8 @@ namespace
 		int m_spot = 0;    // the one that is next, or where the world is held
 		int m_level = 0;
 		bool m_isNew = false; // the game has not taken over the level's settings yet
+		bool m_isPaused = false;
+		double m_pausedAt = 0;
 		std::string m_trying; // the level that is drawn for the first time
 
 		Meter m_meter;
@@ -533,4 +558,12 @@ double TestProgress()
 {
 	DeviceTest* const test = g_test;
 	return test ? test->Progress() : 0;
+}
+
+void PauseTest(bool isPaused)
+{
+	if (DeviceTest* const test = g_test)
+	{
+		test->Pause(isPaused);
+	}
 }

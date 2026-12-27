@@ -341,7 +341,7 @@ public class LauncherActivity extends Activity implements MenuView.Host {
       return;
     }
     menu.ask(say("DEVICE TEST"),
-        say("The device now drives by itself for about a minute. Leave it alone for a moment. The back button stops the test."),
+        say("The device now drives by itself for about a minute. Leave it alone for a moment. The button at the top right stops the test."),
         new String[] {say("START"), say("BACK")}, this::checkBeforeTest);
   }
 

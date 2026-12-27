@@ -30,6 +30,10 @@ namespace art
 	// Makes touch_ios.tex (all pictures), hud_ios.bin, intro_ios.bin and pause_ios.bin in out.
 	void MakeTouchScreens(const std::string& data, const std::string& ios, const std::string& out);
 
+	// Makes the round buttons that the app shows over its device test (.png) in out, those of the pause menu: exit.png
+	// (small, without room for a word), resume.png and quit.png, and a _red one of each for when it is pressed.
+	void MakeTestButtons(const std::string& ios, const std::string& out);
+
 	// Unpacks Deflate64, from one file to another. Whoever reads the outcome sees by its size and sum whether all of it
 	// came.
 	void UnpackDeflate64(int from, int64_t offset, int64_t size, int to);

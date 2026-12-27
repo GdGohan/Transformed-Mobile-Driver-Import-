@@ -373,6 +373,47 @@ namespace art
 				}
 			}
 
+			// One of the pause menu's round buttons, once the menu has come in: blue, or red as it is pressed.
+			void AddOfPauseMenu(Id name, const char* group, const char* ring, bool isPressed, double size)
+			{
+				const Id menu = Hash("PAUSEMENU\\MAIN");
+				std::vector<Id> all, inside;
+				CollectUnder(menu, false, 0, all);
+				CollectUnder(Hash(group), false, 0, inside);
+				Moments moments;
+				for (Id object : all)
+				{
+					moments[object] = MomentOf(object, "ANIM_ON_END");
+				}
+				// (what is in the button goes by the button's own time)
+				for (Id object : inside)
+				{
+					moments[object] = MomentOf(Hash(group), isPressed ? "PRESS_END" : "PRESS_START");
+				}
+				std::vector<DrawnPicture> drawn;
+				m_scene.Draw(menu, moments, drawn);
+				drawn.erase(std::remove_if(drawn.begin(), drawn.end(), [&](const DrawnPicture& picture)
+								{ return std::count(inside.begin(), inside.end(), picture.object) == 0; }),
+					drawn.end());
+				AddInRing(name, drawn, Hash(ring), size);
+			}
+
+			// The sign of the last button goes to its middle: it stands higher, over a word.
+			void CentreSign()
+			{
+				Job& job = jobs.back();
+				for (DrawnPicture& drawn : job.drawn)
+				{
+					double x, y;
+					drawn.Middle(x, y);
+					if (fabs(drawn.transform[3]) * drawn.height < job.height * .6 && fabs(y - job.middleY) < job.height * .3)
+					{
+						drawn.transform[4] += job.middleX - x;
+						drawn.transform[5] += job.middleY - y;
+					}
+				}
+			}
+
 			// The area that the thumb moves in, and apart from it the knob: cut to the square that the Windows
 			// version's has.
 			void AddSteering()
@@ -460,6 +501,23 @@ namespace art
 			}
 
 		private:
+			// When an object's movement comes to the key frame with a name; 0 without one.
+			double MomentOf(Id object, const char* frame) const
+			{
+				const Object& found = m_scene.ObjectOf(object);
+				if (IsKnownKind(found.kind))
+				{
+					for (const KeyFrame& key : m_scene.MovementOf(found).frames)
+					{
+						if (key.name == Hash(frame))
+						{
+							return key.time;
+						}
+					}
+				}
+				return 0;
+			}
+
 			void CollectUnder(Id name, bool onlyPictures, int depth, std::vector<Id>& to) const
 			{
 				const auto found = m_scene.objects.find(name);
@@ -589,6 +647,52 @@ namespace art
 		buttons.AddItem();
 		buttons.AddArrows();
 		return DrawAll(hudElements, buttons.jobs);
+	}
+
+	void MakeTestButtons(const std::string& ios, const std::string& out)
+	{
+		struct Wanted
+		{
+			const char *file, *group, *ring;
+			bool isPressed, isSmall;
+		};
+
+		const char *const kResume = "PAUSEMENU\\RESUME_GROUP", *const kResumeRing = "PAUSEMENU\\RESUME_RING";
+		const char *const kQuit = "PAUSEMENU\\QUIT_GROUP", *const kQuitRing = "PAUSEMENU\\QUIT_RING";
+		const Wanted kWanted[] = {
+			{"exit", kQuit, kQuitRing, false, true},
+			{"exit_red", kQuit, kQuitRing, true, true},
+			{"resume", kResume, kResumeRing, false, false},
+			{"resume_red", kResume, kResumeRing, true, false},
+			{"quit", kQuit, kQuitRing, false, false},
+			{"quit_red", kQuit, kQuitRing, true, false},
+		};
+		IosScene menu(ios, "pausemenu/pausemenu_en");
+		Buttons buttons(menu);
+		for (const Wanted& wanted : kWanted)
+		{
+			buttons.AddOfPauseMenu(0, wanted.group, wanted.ring, wanted.isPressed, wanted.isSmall ? 260 : 420);
+			if (wanted.isSmall)
+			{
+				buttons.CentreSign();
+			}
+		}
+		const std::vector<OwnedPicture> pictures = DrawAll(menu, buttons.jobs);
+		for (size_t i = 0; i < pictures.size(); ++i)
+		{
+			const Picture& picture = pictures[i].picture;
+			Bytes pixels;
+			for (int pixel = 0; pixel < picture.width * picture.height; ++pixel)
+			{
+				const double* const from = &picture.values[4 * size_t(pixel)];
+				for (int c = 0; c < 4; ++c)
+				{
+					const double value = c == 3 || from[3] <= 0 ? from[c] : from[c] / from[3] * 255;
+					pixels.push_back(uint8_t(nearbyint(std::max(0.0, std::min(255.0, value)))));
+				}
+			}
+			SavePng(out + "/" + kWanted[i].file + ".png", picture.width, picture.height, 4, pixels);
+		}
 	}
 
 	void MakeTouchScreens(const std::string& data, const std::string& ios, const std::string& out)

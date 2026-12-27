@@ -31,10 +31,14 @@ import java.util.regex.Pattern;
 import nl.sasrt.LauncherActivity;
 import nl.sasrt.common.Lying;
 import nl.sasrt.common.SystemBars;
+import nl.sasrt.files.Art;
 import nl.sasrt.files.GameFiles;
 import nl.sasrt.files.RunLogs;
 import nl.sasrt.files.SaveFile;
+import nl.sasrt.menu.ExitButton;
+import nl.sasrt.menu.RoundButtons;
 import nl.sasrt.menu.TestBar;
+import nl.sasrt.menu.TestPause;
 import nl.sasrt.settings.Options;
 
 /**
@@ -68,6 +72,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private boolean isHeld; // the screen may not turn along, as the player steers by tilting the device
   private File gameFolder;
   private final GamePads pads = new GamePads();
+  private TestPause testPause; // only in the device's test
+  private boolean isTestPaused;
   /** For each finger: its number, x, y and flags. */
   private final int[] fingers = new int[MOST_FINGERS * 4];
 
@@ -99,6 +105,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private static native int testLevel();
 
   private static native float testProgress();
+
+  /** The game stands still meanwhile. */
+  private static native void pauseTest(boolean isPaused);
 
   /** Buttons are -1 for a pad that went away. */
   static native void pad(int slot, int buttons, float leftTrigger, float rightTrigger, float leftX, float leftY,
@@ -135,7 +144,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
   private void goBack() {
     if (isTest()) {
-      stopTest();
+      pauseTestOrGoOn();
     } else {
       back();
     }
@@ -164,10 +173,19 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
   }
 
-  /** The device's test (LauncherActivity): the game drives by itself, and going back stops it. */
+  /** The device's test (LauncherActivity): the game drives by itself, and the player can only pause it and quit. */
   private boolean isTest() {
     String options = getIntent().getStringExtra(OPTIONS);
     return options != null && options.contains(TEST_RESULT);
+  }
+
+  private void pauseTestOrGoOn() {
+    if (testPause == null) {
+      return; // (its pictures are still being made)
+    }
+    isTestPaused = !isTestPaused;
+    pauseTest(isTestPaused);
+    testPause.show(isTestPaused);
   }
 
   private void stopTest() {
@@ -290,6 +308,31 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
       }
     }, pictureHeight(), isTurned);
     picture.addView(bar, bar.place());
+    new Thread(() -> {
+      File made = roundButtons();
+      runOnUiThread(() -> addTestPause(picture, bar, made));
+    }).start();
+  }
+
+  private File roundButtons() {
+    try {
+      return new Art(this).testButtons();
+    } catch (IOException e) {
+      return null; // (it goes without)
+    }
+  }
+
+  private void addTestPause(FrameLayout picture, TestBar bar, File made) {
+    try {
+      RoundButtons buttons = new RoundButtons(bar, made);
+      ExitButton button = new ExitButton(this, buttons, pictureHeight(), isTurned, this::pauseTestOrGoOn);
+      picture.addView(button, button.place());
+      testPause = new TestPause(this, bar, buttons, this::pauseTestOrGoOn, this::stopTest);
+      testPause.show(isTestPaused);
+      picture.addView(testPause);
+    } catch (IOException e) {
+      throw new RuntimeException(e);
+    }
   }
 
   private int pictureHeight() {
@@ -454,8 +497,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
     int code = event.getKeyCode();
     if (isTest()) {
-      if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B) {
-        stopTest();
+      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+        onKeyInTest(code);
       }
       return true;
     }
@@ -478,6 +521,15 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
       key(windowsKey, isDown);
     }
     return true;
+  }
+
+  private void onKeyInTest(int code) {
+    if (isTestPaused) {
+      testPause.onKey(code);
+    } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B
+        || code == KeyEvent.KEYCODE_BUTTON_START) {
+      pauseTestOrGoOn();
+    }
   }
 
   /** The key's number in Windows' DirectInput, or 0. */
