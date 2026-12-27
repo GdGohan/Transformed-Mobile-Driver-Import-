@@ -12,12 +12,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.function.Consumer;
 import nl.sasrt.common.Bytes;
+import nl.sasrt.common.Web;
 import nl.sasrt.common.Words;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -37,7 +36,6 @@ public final class Updater {
   private static final String PAGE = "nl.sasrt.updates";
   private static final String MAKER = "nl.sasrt.maker";
 
-  private static final int LONGEST_PAGE = 1 << 20;
   private static final long LARGEST_APP = 1L << 30;
 
   public static String version(Context context) {
@@ -54,34 +52,19 @@ public final class Updater {
         .metaData;
   }
 
-  /** Where the releases are, or "". */
-  private static String page(Context context) {
+  /** A text that scripts/build_apk.py put in the manifest, or "". */
+  public static String manifestText(Context context, String name) {
     try {
       Bundle data = manifestData(context);
-      String page = data == null ? null : data.getString(PAGE);
-      return page == null ? "" : page;
+      return data == null ? "" : data.getString(name, "");
     } catch (PackageManager.NameNotFoundException e) {
       return "";
     }
   }
 
-  private static HttpURLConnection connect(String url) throws IOException {
-    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-    connection.setConnectTimeout(8000);
-    connection.setReadTimeout(20000);
-    connection.setRequestProperty("User-Agent", "SASRT");
-    connection.setRequestProperty("Accept", "application/vnd.github+json, application/octet-stream");
-    int code = connection.getResponseCode();
-    if (code != 200) {
-      connection.disconnect();
-      throw new IOException("HTTP " + code);
-    }
-    return connection;
-  }
-
   /** Looks for a newer version, and tells it; or why there is none to tell: "" when this one is the newest. */
   public static void look(Context context, Consumer<Release> found, Consumer<String> none) {
-    String page = page(context);
+    String page = manifestText(context, PAGE);
     String version = version(context);
     if (page.isEmpty()) {
       none.accept(Words.say("This version does not know yet where its updates are."));
@@ -89,7 +72,7 @@ public final class Updater {
     }
     new Thread(() -> {
       try {
-        Release release = readRelease(page);
+        Release release = new Release(new JSONObject(Web.read(page)));
         if (isGood(release, page) && release.isNewerThan(version)) {
           found.accept(release);
         } else {
@@ -100,12 +83,6 @@ public final class Updater {
         none.accept(Words.say("Could not look for updates. Is your device connected to the internet?"));
       }
     }).start();
-  }
-
-  private static Release readRelease(String page) throws IOException, JSONException {
-    try (InputStream in = connect(page).getInputStream()) {
-      return new Release(new JSONObject(new String(Bytes.read(in, LONGEST_PAGE), StandardCharsets.UTF_8)));
-    }
   }
 
   /** Whether it has a package of a possible size, that comes over the same kind of connection as the page. */
@@ -141,7 +118,7 @@ public final class Updater {
   /** Whether what came is what the page of releases promised. */
   private static boolean download(Release release, File to, Progress progress) throws Exception {
     MessageDigest sum = MessageDigest.getInstance("SHA-256");
-    HttpURLConnection connection = connect(release.url);
+    HttpURLConnection connection = Web.connect(release.url);
     long done = 0;
     try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(to)) {
       byte[] block = new byte[1 << 16];

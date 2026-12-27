@@ -1,5 +1,6 @@
 package nl.sasrt.files;
 
+import android.util.Log;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -20,6 +21,7 @@ public final class RunLogs {
   private static final String LAST = "run.log";
   private static final String BEFORE = "run_before.log";
   private static final String TEST = "run_test.log";
+  private static final String DRIVER = "Found device: ";
 
   private final File folder;
 
@@ -45,6 +47,29 @@ public final class RunLogs {
 
   public boolean areThere() {
     return new File(folder, LAST).length() > 0;
+  }
+
+  /** The graphics chip and its driver, as DXVK names them in the last start that got that far, or "". */
+  public String driver() {
+    for (String name : new String[] {LAST, BEFORE, TEST}) {
+      File log = new File(folder, name);
+      if (log.length() == 0) {
+        continue;
+      }
+      try (BufferedReader reader =
+               new BufferedReader(new InputStreamReader(new FileInputStream(log), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = reader.readLine()) != null) {
+          int found = line.indexOf(DRIVER);
+          if (found >= 0) {
+            return line.substring(found + DRIVER.length()).trim();
+          }
+        }
+      } catch (IOException e) {
+        Log.i("sasrt", "the driver in " + name + ": " + e);
+      }
+    }
+    return "";
   }
 
   /** All of them in one, the last start at the end. */

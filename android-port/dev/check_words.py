@@ -1,8 +1,9 @@
-"""Checks the start screen's texts (Words.java and credits.txt): each is there in all six languages, is used, and has only
+"""Checks the start screen's texts (Words.java, credits.txt and known_problems.json): each is there in all six languages, is used, and has only
 letters that the game's own fonts can draw. Needs build/menu, which test/art_test.py makes.
 
 usage: python dev/check_words.py
 """
+import json
 import pathlib
 import re
 import sys
@@ -60,11 +61,26 @@ def problems(words, rows):
         yield f'not used: {text}'
 
 
+def problems_of_known(known, codes):
+    """What is wrong with the list of known problems, that the app reads from GitHub."""
+    letters = drawn_letters('din')
+    for problem in known:
+        name = f'known problem {problem["issue"]}'
+        if set(problem['what']) != set(codes):
+            yield f'{name}: not in the languages {codes}'
+        if not problem['device'] or not all(problem['device']):
+            yield f'{name}: for no device'
+        for letter in sorted(set(''.join(problem['what'].values())) - letters):
+            yield f'{name}: a letter that the game does not have: {letter}'
+
+
 def main():
     words = (JAVA / 'common/Words.java').read_text(encoding='utf-8')
     rows = rows_of(words)
-    found = list(problems(words, rows))
-    print(*found, f'{len(rows)} texts, {len(found)} wrong', sep='\n')
+    known = json.loads((PORT / 'known_problems.json').read_text(encoding='utf-8'))
+    codes = re.findall(STRING, re.search(r'CODES = \{(.*?)\}', words)[1])
+    found = [*problems(words, rows), *problems_of_known(known, codes)]
+    print(*found, f'{len(rows)} texts and {len(known)} known problems, {len(found)} wrong', sep='\n')
     sys.exit(bool(found) or not rows)
 
 

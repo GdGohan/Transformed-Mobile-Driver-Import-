@@ -1,7 +1,8 @@
 """Plays GitHub's page of releases on this computer, to try the app's updating in the emulator, which sees this computer as
 10.0.2.2. Nobody else can reach it.
 
-Before it, with SASRT_UPDATES=http://10.0.2.2:8123/latest in the environment:
+Before it, with SASRT_UPDATES=http://10.0.2.2:8123/latest in the environment, and to try the known problems also
+SASRT_KNOWN=http://10.0.2.2:8123/known:
     python scripts/build_apk.py install                        the version that is there
     SASRT_VERSION=1.1 python scripts/build_apk.py              the new one; copy build/apk/sasrt.apk to build/update/
 
@@ -13,7 +14,8 @@ import json
 import pathlib
 import sys
 
-APK = pathlib.Path(__file__).resolve().parent.parent / 'build/update/sasrt.apk'
+PORT = pathlib.Path(__file__).resolve().parent.parent
+APK = PORT / 'build/update/sasrt.apk'
 PORT_NUMBER = 8123
 FROM_THE_EMULATOR = f'http://10.0.2.2:{PORT_NUMBER}'
 NEWS = '''**Unofficial Android version.** You need your own copy of the game.
@@ -47,7 +49,8 @@ def main():
     version, *options = sys.argv[1:] or sys.exit(__doc__)
     apk = APK.read_bytes()
     checksum = '0' * 64 if 'bad' in options else hashlib.sha256(apk).hexdigest()
-    pages = {'/latest': json.dumps(release_page(version, checksum, len(apk))).encode(), '/sasrt.apk': apk}
+    pages = {'/latest': json.dumps(release_page(version, checksum, len(apk))).encode(), '/sasrt.apk': apk,
+             '/known': (PORT / 'known_problems.json').read_bytes()}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):

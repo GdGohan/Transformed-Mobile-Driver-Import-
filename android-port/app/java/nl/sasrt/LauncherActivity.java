@@ -33,7 +33,7 @@ import nl.sasrt.settings.Options;
  * The app's start, with the start screen (MenuView). It brings together what that screen can do: choosing and copying
  * the player's files (FileIntake), the icon of the player's iOS version (IconTaker), the start of the game
  * (GameStarter) and the phone's test, the progress and the log as a file (SaveTransfer, LogTransfer), and new versions
- * (UpdateOffer).
+ * (UpdateOffer). What the player can do with a log is in ProblemReport.
  */
 public class LauncherActivity extends Activity implements MenuView.Host {
   // What another app or Android's settings were opened for.
@@ -65,8 +65,8 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   private final InstallPermission installPermission = new InstallPermission(this);
   private final FileIntake fileIntake = new FileIntake(this);
   private final SaveTransfer saveTransfer = new SaveTransfer(this, gameStarter);
-  private final LogTransfer logTransfer = new LogTransfer(this);
   private final UpdateOffer updateOffer = new UpdateOffer(this, installPermission);
+  private final LogTransfer logTransfer = new LogTransfer(this, new ProblemReport(this, updateOffer));
 
   private Options options;
   private GameFiles files;

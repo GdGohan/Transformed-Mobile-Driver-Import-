@@ -72,7 +72,7 @@ final class UpdateOffer {
     return news.substring(0, Math.max(news.lastIndexOf(' ', LONGEST_NEWS), 0)) + "...";
   }
 
-  private void offer(Release release) {
+  void offer(Release release) {
     String news = shorten(release.whatIsNew());
     String text = news.isEmpty() ? "" : Words.say("What is new") + ":\n" + news + "\n\n";
     text +=

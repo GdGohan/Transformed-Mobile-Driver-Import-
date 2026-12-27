@@ -110,7 +110,7 @@ def check_files(inside):
             if re.search(rb'(?<![a-z])' + re.escape(word.encode()) + rb'(?![a-z])', text):
                 wrong.append(f'names "{word}": {name}')
         if b'http://10.0.2.2' in text:
-            wrong.append(f'looks for updates at the test server (SASRT_UPDATES): {name}')
+            wrong.append(f'uses the test server (SASRT_UPDATES or SASRT_KNOWN): {name}')
     return wrong
 
 

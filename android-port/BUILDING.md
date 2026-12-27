@@ -51,7 +51,7 @@ Keep a copy of that folder in a second place, and never share it: with it anyone
 
 `python dev\publish.py` puts the two local histories (this folder and Re-Transformed) together in `build\github`, as they go to GitHub.
 
-`dev\update_test.py` plays GitHub's part, to try an update in the emulator first.
+`dev\update_test.py` plays GitHub's part, to try an update in the emulator first, and the reports of known problems.
 
 ## Trying things out
 

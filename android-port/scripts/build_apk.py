@@ -61,14 +61,22 @@ def android_jar():
 
 
 def read_release():
-    """The version, and the page where the app looks for new ones. (Another version or page only for a test.)"""
+    """The version, and the pages that the app knows: the newest release, the reports and the list of known problems.
+    (Another version or other pages only for a test.)"""
     release = json.loads((PORT / 'release.json').read_text(encoding='utf-8'))
-    name = os.environ.get('SASRT_VERSION', release['version'])
-    numbers = [int(part) for part in name.split('.')]
+    version_name = os.environ.get('SASRT_VERSION', release['version'])
+    numbers = [int(part) for part in version_name.split('.')]
     assert len(numbers) < 4 and all(0 <= number < 100 for number in numbers)
     code = sum(number * weight for number, weight in zip(numbers, (10000, 100, 1)))
-    page = f"https://api.github.com/repos/{release['github']}/releases/latest" if release['github'] else ''
-    return Version(name, code), os.environ.get('SASRT_UPDATES', page)
+    github = release['github']
+    pages = {
+        'updates': f'https://api.github.com/repos/{github}/releases/latest',
+        'reports': f'https://github.com/{github}/issues',
+        'known': f'https://raw.githubusercontent.com/{github}/main/android-port/known_problems.json',
+    }
+    for name in pages:
+        pages[name] = os.environ.get(f'SASRT_{name.upper()}', pages[name] if github else '')
+    return Version(version_name, code), pages
 
 
 def signing_key():
@@ -102,12 +110,12 @@ def small_picture():
             + chunk(b'IDAT', zlib.compress(row * 4, 9)) + chunk(b'IEND', b''))
 
 
-def compile_resources(page, maker):
+def compile_resources(texts):
     """Everything of app/res and the values made here, ready to link."""
     (WORK / 'values').mkdir()
     (WORK / 'values/release.xml').write_text(
-        f'<resources><string name="updates" translatable="false">{page}</string>'
-        f'<string name="maker" translatable="false">{maker}</string></resources>')
+        '<resources>' + ''.join(f'<string name="{name}" translatable="false">{text}</string>' for name, text in texts.items())
+        + '</resources>')
     (WORK / 'drawable-nodpi').mkdir()
     (WORK / 'drawable-nodpi/own_icon.png').write_bytes(small_picture())
     aapt2('compile', '--dir', APP / 'res', '-o', WORK / 'res.zip')
@@ -214,14 +222,14 @@ def main():
     take_out.main()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
-    version, page = read_release()
+    version, pages = read_release()
     key = signing_key()
 
     manifest = (APP / 'AndroidManifest.xml').read_text(encoding='utf-8')
-    if page.startswith('http:'):
+    if any(page.startswith('http:') for page in pages.values()):
         manifest = manifest.replace('<application ', '<application android:usesCleartextTraffic="true" ', 1)
-        print('A TEST: looks for updates at', page)
-    resources = compile_resources(page, certificate_sum(key))
+        print('A TEST: its pages are', *pages.values())
+    resources = compile_resources({**pages, 'maker': certificate_sum(key)})
     shared = link_resources('base', manifest, resources, version)
     own = link_resources('own', own_manifest(manifest), resources, version)
     with zipfile.ZipFile(shared) as shared_apk, zipfile.ZipFile(own) as own_apk:

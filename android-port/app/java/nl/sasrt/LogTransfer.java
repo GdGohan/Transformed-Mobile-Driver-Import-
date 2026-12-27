@@ -23,8 +23,11 @@ final class LogTransfer {
 
   private final LauncherActivity launcher;
 
-  LogTransfer(LauncherActivity launcher) {
+  private final ProblemReport report;
+
+  LogTransfer(LauncherActivity launcher, ProblemReport report) {
     this.launcher = launcher;
+    this.report = report;
   }
 
   private RunLogs logs() {
@@ -86,18 +89,26 @@ final class LogTransfer {
 
   void saveTo(Uri file) {
     new Thread(() -> {
-      String end;
+      String problem = null;
       try {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         all.write(logs().together());
         all.write(aboutDevice().getBytes(StandardCharsets.UTF_8));
         SafeFiles.write(launcher, file, all.toByteArray());
-        end = Words.say("The log is saved. Add that file to your report on GitHub.");
       } catch (IOException | RuntimeException e) {
-        end = Words.say("That did not work: %s", e.getMessage());
+        problem = Words.say("That did not work: %s", e.getMessage());
       }
-      String told = end;
-      launcher.later.post(() -> launcher.tell(Words.say("SAVE LOG"), told));
+      String told = problem;
+      launcher.later.post(() -> finish(told));
     }).start();
+  }
+
+  private void finish(String problem) {
+    if (problem != null) {
+      launcher.tell(Words.say("SAVE LOG"), problem);
+    } else if (!launcher.isDestroyed()) {
+      launcher.menu().ask(Words.say("SAVE LOG"), Words.say("The log is saved. Add that file to your report on GitHub."),
+          new String[] {Words.say("REPORT A PROBLEM"), Words.say("OK")}, report::begin);
+    }
   }
 }

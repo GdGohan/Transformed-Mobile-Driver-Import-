@@ -1,0 +1,74 @@
+[
+  {
+    "issue": 19,
+    "device": ["Adreno (TM) 840"],
+    "what": {
+      "en": "The game gets slower and slower while you play.",
+      "nl": "Het spel wordt steeds trager terwijl je speelt.",
+      "fr": "Le jeu devient de plus en plus lent pendant que tu joues.",
+      "de": "Das Spiel wird immer langsamer, während du spielst.",
+      "it": "Il gioco diventa sempre più lento mentre giochi.",
+      "es": "El juego va cada vez más lento mientras juegas."
+    }
+  },
+  {
+    "issue": 11,
+    "device": ["Adreno (TM) 830"],
+    "what": {
+      "en": "There are blocks in the picture during a race.",
+      "nl": "Er zijn blokken in beeld tijdens een race.",
+      "fr": "Il y a des blocs dans l'image pendant une course.",
+      "de": "Während eines Rennens sind Blöcke im Bild.",
+      "it": "Ci sono dei blocchi nell'immagine durante una gara.",
+      "es": "Aparecen bloques en la imagen durante una carrera."
+    }
+  },
+  {
+    "issue": 7,
+    "device": ["Adreno (TM) 750"],
+    "what": {
+      "en": "The screen stays black after Play.",
+      "nl": "Het scherm blijft zwart na Spelen.",
+      "fr": "L'écran reste noir après Jouer.",
+      "de": "Der Bildschirm bleibt nach Spielen schwarz.",
+      "it": "Lo schermo resta nero dopo Gioca.",
+      "es": "La pantalla se queda en negro después de Jugar."
+    }
+  },
+  {
+    "issue": 5,
+    "device": ["Mali-G52"],
+    "what": {
+      "en": "The game works, but it is slow.",
+      "nl": "Het spel werkt, maar het is traag.",
+      "fr": "Le jeu fonctionne, mais il est lent.",
+      "de": "Das Spiel läuft, aber es ist langsam.",
+      "it": "Il gioco funziona, ma è lento.",
+      "es": "El juego funciona, pero va lento."
+    }
+  },
+  {
+    "issue": 3,
+    "device": ["Mali-G68"],
+    "what": {
+      "en": "The cars, characters and tracks look broken.",
+      "nl": "De auto's, personages en banen zien er kapot uit.",
+      "fr": "Les voitures, les personnages et les circuits s'affichent mal.",
+      "de": "Die Autos, Figuren und Strecken sehen kaputt aus.",
+      "it": "Le auto, i personaggi e le piste si vedono male.",
+      "es": "Los coches, los personajes y los circuitos se ven mal."
+    }
+  },
+  {
+    "issue": 1,
+    "device": ["Adreno (TM) 740", "0.676.1)"],
+    "what": {
+      "en": "The game works, but it is slow.",
+      "nl": "Het spel werkt, maar het is traag.",
+      "fr": "Le jeu fonctionne, mais il est lent.",
+      "de": "Das Spiel läuft, aber es ist langsam.",
+      "it": "Il gioco funziona, ma è lento.",
+      "es": "El juego funciona, pero va lento."
+    }
+  }
+]
