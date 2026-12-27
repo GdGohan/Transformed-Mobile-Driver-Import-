@@ -269,7 +269,7 @@ Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app h
 - **Apparaattest**: Billy Hatcher zonder limiet op High, 8 s wachten vanaf de start, 25 s meten. `FrameRates.at` rekent dat om met de tabel hierboven; "warm" is 1,4 keer zo lang voor de videochip (gemeten) en 1,2 voor de processor (schatting). Hij adviseert alleen.
 - Snel opstarten (Algemeen, standaard uit): geeft `SART_SKIPINTRO=1` mee, de schakelaar die Re-Transformed al had (`cStartup.cpp`). Slaat logo's, minimale laadtijd en openingsfilmpje over; het scherm met de rechten blijft staan zolang het spel laadt. In de emulator titelscherm na 6 s; met alles aan duren de logo's al 11 s en het filmpje 91 s.
 - Talen: `Words.java`, zes talen; `dev/check_words.py` controleert ze, en of het spel elke letter heeft. Ontbreekt de spraak van een taal, dan is die Engels en zijn de teksten vertaald.
-- SAVE LOG op het startscherm (`LogTransfer.java`) zet `run.log` van de laatste start waar de speler wil, voor een melding op GitHub: zonder pc is de map van de app op de meeste toestellen niet te openen.
+- SAVE LOG op het startscherm (`LogTransfer.java`) zet `run.log` van de laatste start waar de speler wil, voor een melding op GitHub: zonder pc is de map van de app op de meeste toestellen niet te openen. Eronder komen de versie, het toestel, het geheugen en hoe de laatste vijf starts eindigden volgens Android (`getHistoricalProcessExitReasons`), want als Android het spel stopt breekt het log gewoon af.
 - Save (`SaveFile.java`): `ast_save.bin`, altijd 600064 bytes, dezelfde vorm als op de pc (Steam: `userdata/<nummer>/212480/remote`). Kop: som, versie 2, som van de gegevens, lengte. De vervangen save blijft als `save_before.bin`.
 
 ### Beelden per seconde
@@ -277,6 +277,9 @@ De launcher biedt 60 aan, elke snellere stand die het scherm zelf heeft (144, 16
 
 ### Alles ontgrendelen
 Algemeen, "Unlock everything" (`SART_UNLOCKALL=1`): personages met hun onderdelen, banen, gespiegelde banen, cups, modi, World Tour en de moeilijkheid Expert staan open (`guest/src/UnlockEverything.cpp`, aangeroepen door `cASNProfile` na het laden). Sterren, trofeeen en tijden blijven zoals verdiend. Losse extra's van Steam blijven dicht. Het spel zou de open lijst als verdiend opslaan; daarom krijgt het dan een eigen map `save_unlocked`, de eerste keer een kopie van `save` (`GameActivity.saveFolder`). De echte voortgang blijft zo onaangeraakt.
+
+### Fps-teller
+Algemeen, "Show FPS" (`SASRT_SHOWFPS=1`, standaard uit): `FrameCounter.java` toont elke seconde hoeveel beelden het spel tekende (`g_frames`), in de dikke letters van het spel, midden bovenaan. Een eigen, klein laagje over het beeld: het spel tekent er zelf niets voor. In de emulator geen verschil dat boven de ruis uitkomt (twee keer met en twee keer zonder); op een telefoon nog niet gemeten. Niet in de apparaattest.
 
 ### Altijd liggend
 Telefoon: `sensorLandscape`. Vanaf 600 dp breed (tablet, uitgeklapte vouwtelefoon) negeert Android die vraag; daar vraagt `Lying.java` `FULL_SENSOR` en draait de app zijn beeld zelf een kwartslag.

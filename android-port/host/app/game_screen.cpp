@@ -194,6 +194,11 @@ JAVA(jboolean, tilting)(JNIEnv*, jclass)
 	return SteersByTilting();
 }
 
+JAVA(jint, frames)(JNIEnv*, jclass)
+{
+	return g_frames;
+}
+
 JAVA(void, touch)(JNIEnv* env, jclass, jintArray idXYFlags, jint count)
 {
 	const int kMostFingers = 10;

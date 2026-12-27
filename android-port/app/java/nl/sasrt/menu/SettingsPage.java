@@ -27,8 +27,9 @@ final class SettingsPage extends MenuPage {
   private static final int GAME_LANGUAGE = 1;
   private static final int CONTROLS = 2;
   private static final int QUICK_START = 3;
-  private static final int UNLOCK_ALL = 4;
-  private static final int GENERAL_COUNT = 5;
+  private static final int SHOW_RATE = 4;
+  private static final int UNLOCK_ALL = 5;
+  private static final int GENERAL_COUNT = 6;
 
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
@@ -277,6 +278,8 @@ final class SettingsPage extends MenuPage {
       fillControlsRow();
     } else if (number == QUICK_START) {
       fillQuickStartRow();
+    } else if (number == SHOW_RATE) {
+      fillShowRateRow();
     } else if (number == UNLOCK_ALL) {
       fillUnlockAllRow();
     } else {
@@ -318,6 +321,16 @@ final class SettingsPage extends MenuPage {
     row.step = this::stepQuickStart;
   }
 
+  private void fillShowRateRow() {
+    boolean isOn = options.showsRate();
+    row.name = say("Show FPS");
+    row.help = say("Shows at the top of the screen how many frames a second the game draws.");
+    row.label = say(isOn ? "On" : "Off");
+    row.canGoLower = isOn;
+    row.canGoHigher = !isOn;
+    row.step = this::stepShowRate;
+  }
+
   private void fillUnlockAllRow() {
     boolean isOn = options.hasAllUnlocked();
     row.name = say("Unlock everything");
@@ -344,6 +357,15 @@ final class SettingsPage extends MenuPage {
       return false;
     }
     options.setQuickStart(on);
+    return true;
+  }
+
+  private boolean stepShowRate(int way) {
+    boolean on = way > 0;
+    if (on == options.showsRate()) {
+      return false;
+    }
+    options.setShowsRate(on);
     return true;
   }
 

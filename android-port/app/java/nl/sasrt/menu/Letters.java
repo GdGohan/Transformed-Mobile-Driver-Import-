@@ -20,9 +20,9 @@ import java.util.HashMap;
  *
  * <p>A text's size is told by the height of its capitals.
  */
-final class Letters {
+public final class Letters {
   static final int FROM_X = 0;
-  static final int ROUND_X = 1;
+  public static final int ROUND_X = 1;
   static final int UP_TO_X = 2;
 
   private static final int PHONE_TEXT_SIZE = 100;
@@ -50,7 +50,7 @@ final class Letters {
   private final Paint phoneLetters; // null: the game's own
 
   /** The phone's own letters. */
-  Letters(boolean isBold) {
+  public Letters(boolean isBold) {
     page = null;
     capital = PHONE_CAPITAL;
     phoneLetters = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -61,7 +61,7 @@ final class Letters {
   }
 
   /** The game's: name.png and name.txt, which SaveLetters in host/art/start_screen.cpp makes. */
-  Letters(File folder, String name) throws IOException {
+  public Letters(File folder, String name) throws IOException {
     phoneLetters = null;
     page = Pictures.load(folder, name);
     File list = new File(folder, name + ".txt");
@@ -110,7 +110,7 @@ final class Letters {
   }
 
   /** How wide a text is with capitals that high. */
-  float width(String text, float high) {
+  public float width(String text, float high) {
     if (phoneLetters != null) {
       return phoneLetters.measureText(text) * high / capital;
     }
@@ -122,7 +122,7 @@ final class Letters {
   }
 
   /** Draws a text whose capitals stand on y; align: FROM_X, ROUND_X or UP_TO_X. */
-  void draw(Canvas canvas, String text, float x, float y, float high, int align, Paint paint) {
+  public void draw(Canvas canvas, String text, float x, float y, float high, int align, Paint paint) {
     float scale = high / capital;
     if (align != FROM_X) {
       x -= width(text, high) * align / 2;

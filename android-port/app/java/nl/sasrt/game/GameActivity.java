@@ -19,6 +19,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.io.IOException;
@@ -87,6 +88,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private static native void turned(int quarter);
 
   private static native boolean tilting();
+
+  /** How many the game has drawn since its start. */
+  private static native int frames();
 
   /** Buttons are -1 for a pad that went away. */
   static native void pad(int slot, int buttons, float leftTrigger, float rightTrigger, float leftX, float leftY,
@@ -239,9 +243,25 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     });
     view.setFocusable(true);
     view.setFocusableInTouchMode(true);
-    setContentView(view);
+    FrameLayout picture = new FrameLayout(this);
+    picture.addView(view);
+    if (!isTest() && allOptions().contains(Options.SHOWS_RATE)) {
+      addFrameCounter(picture);
+    }
+    setContentView(picture);
     view.requestFocus();
     tellTurned();
+  }
+
+  private void addFrameCounter(FrameLayout picture) {
+    Rect window = getWindowManager().getCurrentWindowMetrics().getBounds();
+    try {
+      int height = Math.min(window.width(), window.height());
+      FrameCounter counter = new FrameCounter(this, GameActivity::frames, height, isTurned);
+      picture.addView(counter, counter.place());
+    } catch (IOException e) {
+      throw new RuntimeException(e);
+    }
   }
 
   @Override

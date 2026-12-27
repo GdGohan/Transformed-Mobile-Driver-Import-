@@ -9,7 +9,7 @@ import nl.sasrt.files.Art;
 
 /**
  * What the player can set: four levels of the picture, each with changes of the player's own, the languages, the
- * touch controls, the quick start and everything unlocked. Kept in the app's preferences called "menu".
+ * touch controls, the quick start, the frame counter and everything unlocked. Kept in the app's preferences called "menu".
  */
 public final class Options {
   public static final String[] LEVELS = {"low", "medium", "high", "ultra"};
@@ -20,9 +20,12 @@ public final class Options {
   private static final String CONTROLS_KEY = "touchcontrols";
   /** What tells the game to open everything, and GameActivity to give it another save. */
   public static final String ALL_UNLOCKED = "SART_UNLOCKALL=1";
+  /** Among them when the player wants to see how many frames a second there are. */
+  public static final String SHOWS_RATE = "SASRT_SHOWFPS=1";
 
   private static final String QUICK_START_KEY = "quickstart";
   private static final String UNLOCK_ALL_KEY = "unlockall";
+  private static final String SHOW_RATE_KEY = "showfps";
   private static final String TEST_OFFERED_KEY = "asked";
 
   public final Setting[] settings;
@@ -182,6 +185,16 @@ public final class Options {
     store.edit().putBoolean(UNLOCK_ALL_KEY, on).apply();
   }
 
+  // ---- how many frames a second there are, over the picture (FrameCounter)
+
+  public boolean showsRate() {
+    return store.getBoolean(SHOW_RATE_KEY, false);
+  }
+
+  public void setShowsRate(boolean on) {
+    store.edit().putBoolean(SHOW_RATE_KEY, on).apply();
+  }
+
   // ---- for the game
 
   /** The settings as the game takes them, with this level as the player has it. */
@@ -206,6 +219,9 @@ public final class Options {
     }
     if (hasAllUnlocked()) {
       text.append(ALL_UNLOCKED).append(' ');
+    }
+    if (showsRate()) {
+      text.append(SHOWS_RATE).append(' ');
     }
     text.append("SART_LANGUAGE=").append(gameLanguage.language());
     return text.toString();
