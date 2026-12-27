@@ -80,7 +80,7 @@ Uit de knoppentabel in de iOS-app (`ControlSchemeList::Init_Touch`) en die van W
 | All-Star | via de itemknop | aparte knop, kopen met ringen of sterren |
 | Achteruitkijken | knop | niet in het racescherm |
 
-**Keuze in de launcher: Mobiel (standaard) of Windows** (`SART_TOUCHMODE`, `TouchMode.h`). Die keuze wisselt knoppen, racescherm, introductie en pauzemenu samen; er is geen mengvorm. Met een controller verschijnt altijd die van Windows. Bij Mobiel is er geen minimap, zoals op iOS; bij Windows wel.
+**Keuze in de launcher: Mobiel (standaard) of Windows** (`SART_TOUCHMODE`, `TouchMode.h`). Die keuze wisselt knoppen, racescherm, introductie, pauzemenu en de waarden voor kantelen samen; er is geen mengvorm. Met een controller verschijnt altijd die van Windows. Bij Mobiel is er geen minimap, zoals op iOS; bij Windows wel.
 
 ### De knoppen van iOS
 - `TouchLayout.h` heeft de plekken (volgens de formules hieronder, vanaf de echte schermhoeken), `TabletObject.cpp` de animaties, `TouchPictures.h` laadt de plaatjes (`touch_ios.tex`). Ontbreekt een van de bestanden die de app maakt, dan blijft dat deel zoals op Windows.
@@ -111,7 +111,8 @@ Het knopje gaat bij elk getekend beeld naar de nieuwste plek van de vinger; het 
 
 ### Kantelen
 Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoogte hoog, midden of laag (`TouchLayout.h`). De sensor loopt alleen zolang ermee gestuurd wordt (`h_WantTilt`, `host/app/tilt.cpp`).
-- De sensor gaat door de formule van het origineel voor een versnellingsmeter (`SlTiltReader::FromGravity`). Tot en met 1.9 stond daar het verkeerde teken in: rechts kantelen stuurde naar links, en het beeld ging extra scheef in plaats van recht te blijven (melding #13, Galaxy A57; gold voor elk toestel). Nagedaan met `SASRT_TILT=20,30` en `=-20,30` en `-tilt`.
+- De sensor gaat door de formule van het origineel voor een versnellingsmeter (`SlTiltReader::FromGravity`). Tot en met 1.9 stond daar het verkeerde teken in: rechts kantelen stuurde naar links, en het beeld draaide met het toestel mee in plaats van ertegenin (melding #13, Galaxy A57; gold voor elk toestel). Nagedaan met `SASRT_TILT=20,30` en `=-20,30` en `-tilt`.
+- Mobiel heeft de waarden van iOS, Windows die van de pc (`RacerHoverSetup`): vol sturen bij 25 of 22 graden, en het beeld draait voor 60% of helemaal terug. De rest van die lijst is gelijk. Uit de iOS-app 2.0.4: de constructor op `0x2a49f0`, waarvan `0x3be5cc` bij kantelen nummer 7 kiest; iPhone en iPad hebben dezelfde.
 
 ### Terug-knop van Android
 Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt binnen als eigen toets, niet als Escape van een toetsenbord.
