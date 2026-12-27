@@ -749,7 +749,7 @@ index 7d5b073..4c5d54d 100644
        m_hostSrcStages |= barrier.srcStageMask & vk::StageDeviceMask;
        m_hostDstAccess |= barrier.dstAccessMask & vk::AccessHostMask;
 diff --git a/src/dxvk/dxvk_cmdlist.cpp b/src/dxvk/dxvk_cmdlist.cpp
-index 1a5b3ad..24b7880 100644
+index 1a5b3ad..f49aa09 100644
 --- a/src/dxvk/dxvk_cmdlist.cpp
 +++ b/src/dxvk/dxvk_cmdlist.cpp
 @@ -3,6 +3,10 @@
@@ -775,7 +775,16 @@ index 1a5b3ad..24b7880 100644
        sets.push_back(set);
  
        VkBindDescriptorSetsInfo bindInfo = { VK_STRUCTURE_TYPE_BIND_DESCRIPTOR_SETS_INFO };
-@@ -1069,6 +1078,14 @@ namespace dxvk {
+@@ -1065,10 +1074,38 @@ namespace dxvk {
+       m_checkpointIds.at(cmdIndex) = m_checkpoints->addCheckpoint(
+         getQueueForCommandBuffer(m_device, cmdBuffer), getCmdBuffer(cmdBuffer),
+         m_checkpointIds.at(cmdIndex), text);
++
++      // Android port: outside of drawing the chip notes each step, where the queue can
++      if (cmdBuffer != DxvkCmdBuffer::ExecBuffer
++       && getQueueForCommandBuffer(m_device, cmdBuffer).queueFamily == m_device->queues().graphics.queueFamily)
++        m_checkpoints->stamp(getCmdBuffer(cmdBuffer), cmdIndex, m_checkpointIds.at(cmdIndex));
+     }
    }
  
  
@@ -783,7 +792,22 @@ index 1a5b3ad..24b7880 100644
 +          DxvkCmdBuffer                 cmdBuffer,
 +    const char*                         text) {
 +    debugMarker(cmdBuffer, text);
-+    m_checkpoints->stamp(getCmdBuffer(cmdBuffer), m_checkpointIds.at(uint32_t(cmdBuffer)));
++
++    if (cmdBuffer == DxvkCmdBuffer::ExecBuffer) // (debugMarker does the others)
++      m_checkpoints->stamp(getCmdBuffer(cmdBuffer), uint32_t(cmdBuffer), m_checkpointIds.at(uint32_t(cmdBuffer)));
++  }
++
++
++  void DxvkCommandList::debugNewImage(
++          DxvkCmdBuffer                 cmdBuffer,
++    const DxvkImage&                    image) {
++    if (likely(!m_checkpoints))
++      return;
++
++    const auto& info = image.info();
++    debugMarker(cmdBuffer, str::format("New image ", info.format, " ", info.extent.width, "x", info.extent.height, "x", info.extent.depth,
++      " levels ", info.mipLevels, " layers ", info.numLayers, " usage ", std::hex, info.usage, " flags ", info.flags,
++      info.tiling == VK_IMAGE_TILING_LINEAR ? " linear" : "").c_str());
 +  }
 +
 +
@@ -791,7 +815,7 @@ index 1a5b3ad..24b7880 100644
            DxvkCmdBuffer                 cmdBuffer,
      const char*                         text,
 diff --git a/src/dxvk/dxvk_cmdlist.h b/src/dxvk/dxvk_cmdlist.h
-index 585d1c1..85fdc39 100644
+index 585d1c1..996a499 100644
 --- a/src/dxvk/dxvk_cmdlist.h
 +++ b/src/dxvk/dxvk_cmdlist.h
 @@ -420,7 +420,9 @@ namespace dxvk {
@@ -805,7 +829,17 @@ index 585d1c1..85fdc39 100644
      }
  
      /**
-@@ -594,7 +596,8 @@ namespace dxvk {
+@@ -590,11 +592,18 @@ namespace dxvk {
+     }
+ 
+ 
++    // Android port: tells which image the next steps get ready, for when the chip hangs there
++    void debugNewImage(
++            DxvkCmdBuffer             cmdBuffer,
++      const DxvkImage&                image);
++
++
+     void cmdBeginRendering(
              DxvkCmdBuffer             cmdBuffer,
        const VkRenderingInfo*          pRenderingInfo) {
        if (unlikely(m_checkpoints))
@@ -815,7 +849,7 @@ index 585d1c1..85fdc39 100644
  
        m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
  
-@@ -975,6 +978,9 @@ namespace dxvk {
+@@ -975,6 +984,9 @@ namespace dxvk {
          debugMarker(cmdBuffer, "EndRendering");
  
        m_vkd->vkCmdEndRendering(getCmdBuffer(cmdBuffer));
@@ -825,7 +859,7 @@ index 585d1c1..85fdc39 100644
      }
  
  
-@@ -1007,6 +1013,22 @@ namespace dxvk {
+@@ -1007,6 +1019,22 @@ namespace dxvk {
      }
      
      
@@ -848,7 +882,7 @@ index 585d1c1..85fdc39 100644
      void cmdPipelineBarrier(
              DxvkCmdBuffer           cmdBuffer,
        const VkDependencyInfo*       dependencyInfo) {
-@@ -1015,6 +1037,8 @@ namespace dxvk {
+@@ -1015,6 +1043,8 @@ namespace dxvk {
  
        m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
        m_statCounters.addCtr(DxvkStatCounter::CmdBarrierCount, 1);
@@ -857,7 +891,7 @@ index 585d1c1..85fdc39 100644
  
        m_vkd->vkCmdPipelineBarrier2(getCmdBuffer(cmdBuffer), dependencyInfo);
      }
-@@ -1259,14 +1283,16 @@ namespace dxvk {
+@@ -1259,14 +1289,16 @@ namespace dxvk {
          debugMarker(cmdBuffer, labelInfo.pLabelName);
  
        m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
@@ -876,7 +910,7 @@ index 585d1c1..85fdc39 100644
      }
  
  
-@@ -1277,7 +1303,8 @@ namespace dxvk {
+@@ -1277,7 +1309,8 @@ namespace dxvk {
          debugMarker(cmdBuffer, labelInfo.pLabelName);
  
        m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
@@ -886,7 +920,7 @@ index 585d1c1..85fdc39 100644
      }
  
  
-@@ -1465,6 +1492,10 @@ namespace dxvk {
+@@ -1465,6 +1498,10 @@ namespace dxvk {
  
      void resetCheckpoints();
  
@@ -898,7 +932,7 @@ index 585d1c1..85fdc39 100644
              DxvkCmdBuffer                 cmdBuffer,
        const char*                         text);
 diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
-index 28741ea..ef6efb3 100644
+index 28741ea..d9758d3 100644
 --- a/src/dxvk/dxvk_context.cpp
 +++ b/src/dxvk/dxvk_context.cpp
 @@ -6,7 +6,11 @@
@@ -941,7 +975,31 @@ index 28741ea..ef6efb3 100644
      m_renderPassIndex = 0u;
      m_frameCount += 1u;
  
-@@ -1574,6 +1581,13 @@ namespace dxvk {
+@@ -1005,6 +1012,7 @@ namespace dxvk {
+         // Clear commands can only happen on the graphics queue
+         VkImageLayout clearLayout = image->pickLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+ 
++        m_cmd->debugNewImage(DxvkCmdBuffer::InitBuffer, *image);
+         addImageInitTransition(*image, subresources, clearLayout,
+           VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+         flushImageLayoutTransitions(DxvkCmdBuffer::InitBuffer);
+@@ -1028,6 +1036,7 @@ namespace dxvk {
+         // to zero. There is no strict guarantee that the image contents read zero, but
+         // in practice this should be good enough and avoids having to create a very
+         // large zero buffer in some cases.
++        m_cmd->debugNewImage(DxvkCmdBuffer::SdmaBuffer, *image);
+         m_cmd->cmdFillBuffer(DxvkCmdBuffer::SdmaBuffer,
+           bufferInfo.buffer, bufferInfo.offset, bufferInfo.size, 0u);
+ 
+@@ -1039,6 +1048,7 @@ namespace dxvk {
+           VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_NONE, DxvkAccessOp::None);
+       } else {
+         // We're copying from a buffer, use the transfer queue
++        m_cmd->debugNewImage(DxvkCmdBuffer::SdmaBuffer, *image);
+         addImageInitTransition(*image, subresources, VK_IMAGE_LAYOUT_GENERAL,
+           VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+         flushImageLayoutTransitions(DxvkCmdBuffer::SdmaBuffer);
+@@ -1574,6 +1584,13 @@ namespace dxvk {
            uint32_t                  count,
      const T*                        draws) {
      if (this->commitGraphicsState<Indexed, false>()) {
@@ -955,7 +1013,7 @@ index 28741ea..ef6efb3 100644
        if (count == 1u) {
          // Most common case, just emit a single draw
          if constexpr (Indexed) {
-@@ -6171,6 +6185,13 @@ namespace dxvk {
+@@ -6171,6 +6188,13 @@ namespace dxvk {
    }
    
    
@@ -969,7 +1027,7 @@ index 28741ea..ef6efb3 100644
    void DxvkContext::endRenderPass(bool suspend) {
      if (m_flags.test(DxvkContextFlag::GpRenderPassActive)) {
        bool unsynchronized = m_flags.test(DxvkContextFlag::GpRenderPassUnsynchronized);
-@@ -6203,9 +6224,17 @@ namespace dxvk {
+@@ -6203,9 +6227,17 @@ namespace dxvk {
        // with resources that were not tracked due to perf reasons.
        if (!unsynchronized) {
          if (m_renderPassBarrierSrc.stages) {
@@ -988,7 +1046,7 @@ index 28741ea..ef6efb3 100644
  
            m_renderPassBarrierSrc = DxvkGlobalPipelineBarrier();
          }
-@@ -6234,6 +6263,8 @@ namespace dxvk {
+@@ -6234,6 +6266,8 @@ namespace dxvk {
  
  
    void DxvkContext::endCurrentPass(bool suspend) {
@@ -997,7 +1055,7 @@ index 28741ea..ef6efb3 100644
      endRenderPass(suspend);
      endComputePass();
    }
-@@ -6266,6 +6297,10 @@ namespace dxvk {
+@@ -6266,6 +6300,10 @@ namespace dxvk {
  
        if (layout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL) {
          depthStages |= m_device->getShaderPipelineStages();
@@ -1008,7 +1066,7 @@ index 28741ea..ef6efb3 100644
          depthAccess |= VK_ACCESS_2_SHADER_READ_BIT;
        }
  
-@@ -6586,6 +6621,22 @@ namespace dxvk {
+@@ -6586,6 +6624,22 @@ namespace dxvk {
      // End actual rendering command
      m_cmd->cmdEndRendering(DxvkCmdBuffer::ExecBuffer);
  
@@ -1031,7 +1089,7 @@ index 28741ea..ef6efb3 100644
      // Emit render target barriers
      releaseRenderTargets();
    }
-@@ -7016,6 +7067,13 @@ namespace dxvk {
+@@ -7016,6 +7070,13 @@ namespace dxvk {
  
    template<VkPipelineBindPoint BindPoint>
    void DxvkContext::updateSamplerSet(const DxvkPipelineLayout* layout) {
@@ -1045,7 +1103,7 @@ index 28741ea..ef6efb3 100644
      if (m_features.test(DxvkContextFeature::DescriptorBuffer)) {
        const uint32_t     bufferIndex = 0u;
        const VkDeviceSize bufferOffset = 0u;
-@@ -7043,6 +7101,28 @@ namespace dxvk {
+@@ -7043,6 +7104,28 @@ namespace dxvk {
    }
  
  
@@ -1074,7 +1132,7 @@ index 28741ea..ef6efb3 100644
    template<VkPipelineBindPoint BindPoint, bool AlwaysTrack>
    bool DxvkContext::updateResourceBindings(const DxvkPipelineBindings* layout) {
      if (m_features.test(DxvkContextFeature::DescriptorHeap)) {
-@@ -7137,11 +7217,17 @@ namespace dxvk {
+@@ -7137,11 +7220,17 @@ namespace dxvk {
                      descriptorInfo.image.sampler = VK_NULL_HANDLE;
                      descriptorInfo.image.imageView = VK_NULL_HANDLE;
                      descriptorInfo.image.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1092,7 +1150,7 @@ index 28741ea..ef6efb3 100644
                  }
                } break;
  
-@@ -7819,7 +7905,11 @@ namespace dxvk {
+@@ -7819,7 +7908,11 @@ namespace dxvk {
      std::array<VkDeviceSize, MaxNumVertexBindings> strides;
      
      bool oldDynamicStrides = m_flags.test(DxvkContextFlag::GpDynamicVertexStrides);
@@ -1104,7 +1162,7 @@ index 28741ea..ef6efb3 100644
  
      // Set buffer handles and offsets for active bindings
      for (uint32_t i = 0; i < m_state.gp.state.il.bindingCount(); i++) {
-@@ -8179,6 +8269,14 @@ namespace dxvk {
+@@ -8179,6 +8272,14 @@ namespace dxvk {
          m_state.pc.resourceData.data());
      }
  
@@ -1650,10 +1708,10 @@ index e3f110d..fc48075 100644
      if (vr != VK_SUCCESS) {
        Logger::err(str::format("DxvkGraphicsPipeline: Failed to compile pipeline: ", vr));
 diff --git a/src/dxvk/dxvk_hang.cpp b/src/dxvk/dxvk_hang.cpp
-index 4b84c26..83ae979 100644
+index 4b84c26..fce0be8 100644
 --- a/src/dxvk/dxvk_hang.cpp
 +++ b/src/dxvk/dxvk_hang.cpp
-@@ -16,7 +16,71 @@ namespace dxvk {
+@@ -16,7 +16,84 @@ namespace dxvk {
  
  
    DxvkCheckpointBuffer::~DxvkCheckpointBuffer() {
@@ -1664,6 +1722,7 @@ index 4b84c26..83ae979 100644
 +
 +  void DxvkCheckpointBuffer::stamp(
 +          VkCommandBuffer       cmd,
++          uint32_t              list,
 +          int32_t               index) {
 +    std::lock_guard lock(m_mutex);
 +    auto vk = m_device->vkd();
@@ -1683,10 +1742,19 @@ index 4b84c26..83ae979 100644
 +    vk->vkResetQueryPool(m_device->handle(), m_stamps, query, 1u);
 +    vk->vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, m_stamps, query);
 +    m_checkpoints.at(index).stamped = true;
++    m_checkpoints.at(index).list = list;
 +  }
 +
 +
 +  void DxvkCheckpointBuffer::logUnstamped() {
++    // In the order in which the chip does them, for work that is handed over together
++    logUnstamped(uint32_t(DxvkCmdBuffer::SdmaBuffer), "copying");
++    logUnstamped(uint32_t(DxvkCmdBuffer::InitBuffer), "clearing what is new");
++    logUnstamped(uint32_t(DxvkCmdBuffer::ExecBuffer), "drawing");
++  }
++
++
++  void DxvkCheckpointBuffer::logUnstamped(uint32_t list, const char* name) {
 +    constexpr int32_t MaxLines = 400;
 +    int32_t reached = -1;
 +
@@ -1694,7 +1762,7 @@ index 4b84c26..83ae979 100644
 +    for (uint32_t i = NumCheckpoints - NumStamps; i < NumCheckpoints; i++) {
 +      int32_t index = (m_next + i) % NumCheckpoints;
 +
-+      if (!m_checkpoints.at(index).stamped)
++      if (!m_checkpoints.at(index).stamped || m_checkpoints.at(index).list != list)
 +        continue;
 +
 +      uint64_t time = 0u;
@@ -1706,26 +1774,29 @@ index 4b84c26..83ae979 100644
 +        continue;
 +      }
 +
-+      Logger::err(str::format("The chip did not get past this (", status, "):"));
++      Logger::err(str::format("The chip did not get past this, ", name, " (", status, "):"));
 +      int32_t line = reached >= 0 ? reached : index;
 +
 +      for (int32_t n = 0; n < MaxLines; n++) {
-+        Logger::err(str::format("  ", m_checkpoints.at(line).info.data()));
++        Logger::err(str::format("  ", line, " ", m_checkpoints.at(line).info.data()));
 +
 +        if (line == index)
 +          return;
 +
-+        line = (line + 1) % NumCheckpoints;
++        line = m_checkpoints.at(line).next;
++
++        if (line < 0) // (the next is in a later list of the same kind)
++          line = index;
 +      }
 +
 +      return;
 +    }
  
-+    Logger::err("The chip did everything it was given.");
++    Logger::err(str::format("The chip did everything it was given, ", name, "."));
    }
  
  
-@@ -142,6 +206,8 @@ namespace dxvk {
+@@ -142,6 +219,8 @@ namespace dxvk {
          if (*hangTop != *hangBottom)
            logHangCommands(q, *hangTop, *hangBottom);
        }
@@ -1735,19 +1806,20 @@ index 4b84c26..83ae979 100644
        Logger::err("Cannot determine hang location.");
      }
 diff --git a/src/dxvk/dxvk_hang.h b/src/dxvk/dxvk_hang.h
-index d8e25e1..d3bf6d3 100644
+index d8e25e1..9eb60d1 100644
 --- a/src/dxvk/dxvk_hang.h
 +++ b/src/dxvk/dxvk_hang.h
-@@ -21,6 +21,8 @@ namespace dxvk {
+@@ -21,6 +21,9 @@ namespace dxvk {
      int32_t next = -1;
  
      std::array<char, 120> info = {};
 +
 +    bool stamped = false; // Android port: the chip notes when it gets here (DxvkCheckpointBuffer::stamp)
++    uint32_t list = 0u;   // and the DxvkCmdBuffer it is in
    };
  
  
-@@ -72,6 +74,16 @@ namespace dxvk {
+@@ -72,6 +75,19 @@ namespace dxvk {
       */
      void printHangInfo();
  
@@ -1756,15 +1828,18 @@ index d8e25e1..d3bf6d3 100644
 +     *
 +     * Android port: for chips without the extensions that the rest of this uses. A timestamp is written there, which
 +     * is there to read only once everything before it is done. Outside of render passes, so whole passes are told apart.
++     * \param [in] list The DxvkCmdBuffer that it is in: each is a list of its own, as they are not done in the order in
++     *    which they are filled
 +     */
 +    void stamp(
 +            VkCommandBuffer       cmd,
++            uint32_t              list,
 +            int32_t               index);
 +
    private:
  
      struct Marker {
-@@ -88,6 +100,12 @@ namespace dxvk {
+@@ -88,6 +104,13 @@ namespace dxvk {
  
      Rc<DxvkBuffer> m_markerBuffer;
  
@@ -1773,6 +1848,7 @@ index d8e25e1..d3bf6d3 100644
 +    VkQueryPool m_stamps = VK_NULL_HANDLE;
 +
 +    void logUnstamped();
++    void logUnstamped(uint32_t list, const char* name);
 +
      std::vector<DxvkDeviceQueue> m_markerQueues;
      std::vector<DxvkCheckpoint> m_checkpoints;
