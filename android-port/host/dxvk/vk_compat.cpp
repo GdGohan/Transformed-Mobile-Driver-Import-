@@ -9,6 +9,7 @@
 #include "util/log/log.h"
 #include "util/util_string.h"
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -75,6 +76,37 @@ namespace dxvk::vkcompat
 			mkdir(CacheFolder().c_str(), 0700);
 			std::ofstream(RefusedPath()) << s_driver << std::endl;
 		}
+	}
+
+	static std::string HangPath()
+	{
+		return CacheFolder() + "/hung.txt";
+	}
+
+	void keepHang()
+	{
+		if (!CacheFolder().empty())
+		{
+			mkdir(CacheFolder().c_str(), 0700);
+			std::ofstream(HangPath()) << "the graphics chip hung" << std::endl;
+		}
+	}
+
+	bool startLookingForHang()
+	{
+		if (!std::getenv("SASRT_HANG") && (CacheFolder().empty() || std::remove(HangPath().c_str()) != 0))
+		{
+			return false;
+		}
+		Logger::info("The graphics chip hung at an earlier start: looking for where");
+		return true;
+	}
+
+	bool isHangAsked()
+	{
+		static const char* const s_seconds = std::getenv("SASRT_HANG");
+		static const auto s_start = std::chrono::steady_clock::now();
+		return s_seconds && std::chrono::steady_clock::now() - s_start > std::chrono::seconds(std::atoi(s_seconds));
 	}
 
 	namespace

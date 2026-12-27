@@ -748,8 +748,27 @@ index 7d5b073..4c5d54d 100644
      if (unlikely(barrier.dstAccessMask & vk::AccessHostMask)) {
        m_hostSrcStages |= barrier.srcStageMask & vk::StageDeviceMask;
        m_hostDstAccess |= barrier.dstAccessMask & vk::AccessHostMask;
+diff --git a/src/dxvk/dxvk_cmdlist.cpp b/src/dxvk/dxvk_cmdlist.cpp
+index 1a5b3ad..0f933f0 100644
+--- a/src/dxvk/dxvk_cmdlist.cpp
++++ b/src/dxvk/dxvk_cmdlist.cpp
+@@ -1069,6 +1069,14 @@ namespace dxvk {
+   }
+ 
+ 
++  void DxvkCommandList::debugStamp(
++          DxvkCmdBuffer                 cmdBuffer,
++    const char*                         text) {
++    debugMarker(cmdBuffer, text);
++    m_checkpoints->stamp(getCmdBuffer(cmdBuffer), m_checkpointIds.at(uint32_t(cmdBuffer)));
++  }
++
++
+   void DxvkCommandList::debugDispatch(
+           DxvkCmdBuffer                 cmdBuffer,
+     const char*                         text,
 diff --git a/src/dxvk/dxvk_cmdlist.h b/src/dxvk/dxvk_cmdlist.h
-index 585d1c1..10765cf 100644
+index 585d1c1..85fdc39 100644
 --- a/src/dxvk/dxvk_cmdlist.h
 +++ b/src/dxvk/dxvk_cmdlist.h
 @@ -420,7 +420,9 @@ namespace dxvk {
@@ -763,7 +782,27 @@ index 585d1c1..10765cf 100644
      }
  
      /**
-@@ -1007,6 +1009,22 @@ namespace dxvk {
+@@ -594,7 +596,8 @@ namespace dxvk {
+             DxvkCmdBuffer             cmdBuffer,
+       const VkRenderingInfo*          pRenderingInfo) {
+       if (unlikely(m_checkpoints))
+-        debugMarker(cmdBuffer, "BeginRendering");
++        debugStamp(cmdBuffer, str::format("BeginRendering (", pRenderingInfo->renderArea.extent.width, "x",
++          pRenderingInfo->renderArea.extent.height, ")").c_str());
+ 
+       m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
+ 
+@@ -975,6 +978,9 @@ namespace dxvk {
+         debugMarker(cmdBuffer, "EndRendering");
+ 
+       m_vkd->vkCmdEndRendering(getCmdBuffer(cmdBuffer));
++
++      if (unlikely(m_checkpoints))
++        debugStamp(cmdBuffer, "(done)");
+     }
+ 
+ 
+@@ -1007,6 +1013,22 @@ namespace dxvk {
      }
      
      
@@ -786,7 +825,7 @@ index 585d1c1..10765cf 100644
      void cmdPipelineBarrier(
              DxvkCmdBuffer           cmdBuffer,
        const VkDependencyInfo*       dependencyInfo) {
-@@ -1015,6 +1033,8 @@ namespace dxvk {
+@@ -1015,6 +1037,8 @@ namespace dxvk {
  
        m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
        m_statCounters.addCtr(DxvkStatCounter::CmdBarrierCount, 1);
@@ -795,8 +834,48 @@ index 585d1c1..10765cf 100644
  
        m_vkd->vkCmdPipelineBarrier2(getCmdBuffer(cmdBuffer), dependencyInfo);
      }
+@@ -1259,14 +1283,16 @@ namespace dxvk {
+         debugMarker(cmdBuffer, labelInfo.pLabelName);
+ 
+       m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
+-      m_vki->vkCmdBeginDebugUtilsLabelEXT(getCmdBuffer(cmdBuffer), &labelInfo);
++      if (m_vki->vkCmdBeginDebugUtilsLabelEXT) // Android port: not there while looking for a hang without the extension
++        m_vki->vkCmdBeginDebugUtilsLabelEXT(getCmdBuffer(cmdBuffer), &labelInfo);
+     }
+ 
+ 
+     void cmdEndDebugUtilsLabel(
+             DxvkCmdBuffer           cmdBuffer) {
+       m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
+-      m_vki->vkCmdEndDebugUtilsLabelEXT(getCmdBuffer(cmdBuffer));
++      if (m_vki->vkCmdEndDebugUtilsLabelEXT)
++        m_vki->vkCmdEndDebugUtilsLabelEXT(getCmdBuffer(cmdBuffer));
+     }
+ 
+ 
+@@ -1277,7 +1303,8 @@ namespace dxvk {
+         debugMarker(cmdBuffer, labelInfo.pLabelName);
+ 
+       m_cmd.execCommands |= cmdBuffer == DxvkCmdBuffer::ExecBuffer;
+-      m_vki->vkCmdInsertDebugUtilsLabelEXT(getCmdBuffer(cmdBuffer), &labelInfo);
++      if (m_vki->vkCmdInsertDebugUtilsLabelEXT)
++        m_vki->vkCmdInsertDebugUtilsLabelEXT(getCmdBuffer(cmdBuffer), &labelInfo);
+     }
+ 
+ 
+@@ -1465,6 +1492,10 @@ namespace dxvk {
+ 
+     void resetCheckpoints();
+ 
++    void debugStamp( // Android port: a marker that the chip notes too (DxvkCheckpointBuffer::stamp)
++            DxvkCmdBuffer                 cmdBuffer,
++      const char*                         text);
++
+     void debugMarker(
+             DxvkCmdBuffer                 cmdBuffer,
+       const char*                         text);
 diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
-index 28741ea..58bd6c7 100644
+index 28741ea..3dda494 100644
 --- a/src/dxvk/dxvk_context.cpp
 +++ b/src/dxvk/dxvk_context.cpp
 @@ -6,7 +6,11 @@
@@ -820,6 +899,15 @@ index 28741ea..58bd6c7 100644
          m_features.set(DxvkContextFeature::DescriptorTemplates);
      }
  
+@@ -72,7 +76,7 @@ namespace dxvk {
+       m_features.set(DxvkContextFeature::DirectMultiDraw);
+ 
+     // Add a fast path to query debug utils support
+-    if (m_device->debugFlags().test(DxvkDebugFlag::Capture))
++    if (m_device->debugFlags().any(DxvkDebugFlag::Capture, DxvkDebugFlag::Hang))
+       m_features.set(DxvkContextFeature::DebugUtils);
+ 
+     // Create timeline semaphore for resource tracking IDs
 @@ -130,6 +134,9 @@ namespace dxvk {
    void DxvkContext::endFrame() {
      this->endRenderPass(true);
@@ -962,6 +1050,18 @@ index 28741ea..58bd6c7 100644
        for (uint32_t i = 0u; i < range.bindingCount; i++) {
          const auto& binding = range.bindings[i];
          const auto& sampler = m_samplers[binding.getResourceIndex()];
+@@ -7819,7 +7886,11 @@ namespace dxvk {
+     std::array<VkDeviceSize, MaxNumVertexBindings> strides;
+     
+     bool oldDynamicStrides = m_flags.test(DxvkContextFlag::GpDynamicVertexStrides);
++#ifdef DXVK_WSI_ANDROID
++    bool newDynamicStrides = !vkcompat::g_missing.strideAtDraw;
++#else
+     bool newDynamicStrides = true;
++#endif
+ 
+     // Set buffer handles and offsets for active bindings
+     for (uint32_t i = 0; i < m_state.gp.state.il.bindingCount(); i++) {
 diff --git a/src/dxvk/dxvk_context.h b/src/dxvk/dxvk_context.h
 index df247b9..2e06f8d 100644
 --- a/src/dxvk/dxvk_context.h
@@ -1021,7 +1121,7 @@ index 0ac710c..0f042bb 100644
  
      // Multisample state. Enables rendering to all samples at once.
 diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
-index 0720e78..84dc7b2 100644
+index 0720e78..52b89e6 100644
 --- a/src/dxvk/dxvk_device_info.cpp
 +++ b/src/dxvk/dxvk_device_info.cpp
 @@ -1,3 +1,4 @@
@@ -1093,7 +1193,7 @@ index 0720e78..84dc7b2 100644
      if (!m_featuresSupported.khrPresentId.presentId
       && !m_featuresSupported.khrPresentId2.presentId2)
        m_featuresSupported.nvLowLatency2 = VK_FALSE;
-@@ -798,6 +842,34 @@ namespace dxvk {
+@@ -798,6 +842,39 @@ namespace dxvk {
      if (m_queueMapping.graphics.family == VK_QUEUE_FAMILY_IGNORED)
        return std::string("Device does not have a graphics queue");
  
@@ -1117,6 +1217,11 @@ index 0720e78..84dc7b2 100644
 +                                    || !m_featuresEnabled.vk12.descriptorBindingPartiallyBound
 +                                    || !m_featuresEnabled.vk12.runtimeDescriptorArray;
 +    vkcompat::g_missing.int64 = !m_featuresEnabled.core.features.shaderInt64;
++    // Arm names r36 to r41 (https://community.arm.com/support-forums/f/graphics-gaming-and-vr-forum/54241): models then
++    // fall apart into loose triangles. SASRT_FEWFEATURES=1 does without it too.
++    vkcompat::g_missing.strideAtDraw = (m_properties.vk12.driverID == VK_DRIVER_ID_ARM_PROPRIETARY
++                                     && m_properties.driverVersion < Version(42u, 0u, 0u))
++                                    || (std::getenv("SASRT_FEWFEATURES") && *std::getenv("SASRT_FEWFEATURES") == '1');
 +
 +    // Android port: name every missing feature in the log, not only the first
 +    for (const auto& f : getFeatureList()) {
@@ -1128,7 +1233,7 @@ index 0720e78..84dc7b2 100644
      for (const auto& f : getFeatureList()) {
        if (f.featureRequired && !(*f.featureEnabled)) {
          std::string message = str::format("Device does not support required feature '", f.readableName, "'");
-@@ -870,10 +942,10 @@ namespace dxvk {
+@@ -870,10 +947,10 @@ namespace dxvk {
      return {{
        ENABLE_FEATURE(core.features, depthBiasClamp, true),
        ENABLE_FEATURE(core.features, depthBounds, false),
@@ -1142,7 +1247,7 @@ index 0720e78..84dc7b2 100644
        ENABLE_FEATURE(core.features, fragmentStoresAndAtomics, true),
        ENABLE_FEATURE(core.features, fullDrawIndexUint32, true),
        ENABLE_FEATURE(core.features, geometryShader, true),
-@@ -881,19 +953,19 @@ namespace dxvk {
+@@ -881,19 +958,19 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, independentBlend, true),
        ENABLE_FEATURE(core.features, largePoints, false),
        ENABLE_FEATURE(core.features, logicOp, false),
@@ -1167,7 +1272,7 @@ index 0720e78..84dc7b2 100644
        ENABLE_FEATURE(core.features, shaderUniformBufferArrayDynamicIndexing, false),
        ENABLE_FEATURE(core.features, shaderSampledImageArrayDynamicIndexing, true),
        ENABLE_FEATURE(core.features, shaderStorageBufferArrayDynamicIndexing, false),
-@@ -910,7 +982,8 @@ namespace dxvk {
+@@ -910,7 +987,8 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, shaderResourceResidency, false),
        ENABLE_FEATURE(core.features, shaderResourceMinLod, false),
        ENABLE_FEATURE(core.features, tessellationShader, false),
@@ -1177,7 +1282,7 @@ index 0720e78..84dc7b2 100644
        ENABLE_FEATURE(core.features, variableMultisampleRate, false),
        ENABLE_FEATURE(core.features, vertexPipelineStoresAndAtomics, false),
        ENABLE_FEATURE(core.features, wideLines, false),
-@@ -920,7 +993,7 @@ namespace dxvk {
+@@ -920,7 +998,7 @@ namespace dxvk {
        ENABLE_FEATURE(vk11, storagePushConstant16, false),
  
        ENABLE_FEATURE(vk12, bufferDeviceAddress, true),
@@ -1186,7 +1291,7 @@ index 0720e78..84dc7b2 100644
        ENABLE_FEATURE(vk12, storageBuffer8BitAccess, true),
        ENABLE_FEATURE(vk12, storagePushConstant8, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayDynamicIndexing, false),
-@@ -931,12 +1004,12 @@ namespace dxvk {
+@@ -931,12 +1009,12 @@ namespace dxvk {
        ENABLE_FEATURE(vk12, shaderStorageImageArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderStorageTexelBufferArrayNonUniformIndexing, false),
@@ -1203,7 +1308,7 @@ index 0720e78..84dc7b2 100644
        ENABLE_FEATURE(vk12, samplerFilterMinmax, false),
        ENABLE_FEATURE(vk12, samplerMirrorClampToEdge, true),
        ENABLE_FEATURE(vk12, scalarBlockLayout, true),
-@@ -974,7 +1047,7 @@ namespace dxvk {
+@@ -974,7 +1052,7 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extCustomBorderColor, customBorderColorWithoutFormat, false),
  
        /* Depth clip matches D3D semantics where depth clamp does not */
@@ -1212,7 +1317,7 @@ index 0720e78..84dc7b2 100644
  
        /* Controls depth bias behaviour with emulated depth formats */
        ENABLE_EXT_FEATURE(extDepthBiasControl, depthBiasControl, false),
-@@ -1018,6 +1091,7 @@ namespace dxvk {
+@@ -1018,6 +1096,7 @@ namespace dxvk {
  
        /* Memory budget and priority for improved memory management */
        ENABLE_EXT(extMemoryBudget, false),
@@ -1220,7 +1325,7 @@ index 0720e78..84dc7b2 100644
        ENABLE_EXT_FEATURE(extMemoryPriority, memoryPriority, false),
  
        /* Optionally used to batch consecutive draws */
-@@ -1035,9 +1109,9 @@ namespace dxvk {
+@@ -1035,9 +1114,9 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extPresentTiming, presentAtRelativeTime, false),
  
        /* Robustness, all features effectively required for correctness */
@@ -1232,7 +1337,7 @@ index 0720e78..84dc7b2 100644
  
        /* Sample locations, used to "disable" MSAA rendering */
        ENABLE_EXT(extSampleLocations, false),
-@@ -1079,11 +1153,11 @@ namespace dxvk {
+@@ -1079,11 +1158,11 @@ namespace dxvk {
  
        /* LOAD_OP_NONE for certain tiler optimizations. Core feature
         * in Vulkan 1.4, so probably supported by everything we need. */
@@ -1317,7 +1422,7 @@ index 544eb14..fb8ebba 100644
    /// Format lookup table
    extern const std::array<DxvkFormatInfo, DxvkFormatCount> g_formatInfos;
 diff --git a/src/dxvk/dxvk_graphics.cpp b/src/dxvk/dxvk_graphics.cpp
-index e3f110d..012d010 100644
+index e3f110d..fc48075 100644
 --- a/src/dxvk/dxvk_graphics.cpp
 +++ b/src/dxvk/dxvk_graphics.cpp
 @@ -6,6 +6,10 @@
@@ -1331,7 +1436,32 @@ index e3f110d..012d010 100644
  namespace dxvk {
  
    VkPrimitiveTopology determineGsInputTopology(
-@@ -613,6 +617,16 @@ namespace dxvk {
+@@ -66,6 +70,15 @@ namespace dxvk {
+   }
+ 
+ 
++  static bool useDynamicVertexStrides(const DxvkGraphicsPipelineStateInfo& state) {
++#ifdef DXVK_WSI_ANDROID
++    if (vkcompat::g_missing.strideAtDraw) // Android port: see updateVertexBufferBindings
++      return false;
++#endif
++    return state.useDynamicVertexStrides();
++  }
++
++
+   DxvkGraphicsPipelineVertexInputState::DxvkGraphicsPipelineVertexInputState() {
+     
+   }
+@@ -145,7 +158,7 @@ namespace dxvk {
+ 
+     // We need to be consistent with the pipeline state vector since
+     // the normalized state may otherwise change beavhiour here.
+-    viUseDynamicVertexStrides = state.useDynamicVertexStrides();
++    viUseDynamicVertexStrides = useDynamicVertexStrides(state);
+   }
+ 
+ 
+@@ -613,6 +626,16 @@ namespace dxvk {
      rsDepthClipInfo.pNext = std::exchange(rsInfo.pNext, &rsDepthClipInfo);
      rsDepthClipInfo.depthClipEnable = state.rs.depthClipEnable();
  
@@ -1348,7 +1478,16 @@ index e3f110d..012d010 100644
      // Set up conservative rasterization if requested by the application.
      if (state.rs.conservativeMode() != VK_CONSERVATIVE_RASTERIZATION_MODE_DISABLED_EXT) {
        rsConservativeInfo.pNext = std::exchange(rsInfo.pNext, &rsConservativeInfo);
-@@ -1535,7 +1549,18 @@ namespace dxvk {
+@@ -792,7 +815,7 @@ namespace dxvk {
+     const DxvkDevice*                     device,
+     const DxvkGraphicsPipelineStateInfo&  state,
+     const DxvkGraphicsPipelineShaders&    shaders) {
+-    if (state.useDynamicVertexStrides())
++    if (useDynamicVertexStrides(state))
+       dyStates[dyInfo.dynamicStateCount++] = VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE;
+ 
+     if (!shaders.hasRasterizerDiscard()) {
+@@ -1535,7 +1558,18 @@ namespace dxvk {
        flags.pNext = std::exchange(info.pNext, &flags);
  
      VkPipeline pipeline = VK_NULL_HANDLE;
@@ -1367,6 +1506,159 @@ index e3f110d..012d010 100644
  
      if (vr != VK_SUCCESS) {
        Logger::err(str::format("DxvkGraphicsPipeline: Failed to compile pipeline: ", vr));
+diff --git a/src/dxvk/dxvk_hang.cpp b/src/dxvk/dxvk_hang.cpp
+index 4b84c26..83ae979 100644
+--- a/src/dxvk/dxvk_hang.cpp
++++ b/src/dxvk/dxvk_hang.cpp
+@@ -16,7 +16,71 @@ namespace dxvk {
+ 
+ 
+   DxvkCheckpointBuffer::~DxvkCheckpointBuffer() {
++    if (m_stamps)
++      m_device->vkd()->vkDestroyQueryPool(m_device->handle(), m_stamps, nullptr);
++  }
++
++
++  void DxvkCheckpointBuffer::stamp(
++          VkCommandBuffer       cmd,
++          int32_t               index) {
++    std::lock_guard lock(m_mutex);
++    auto vk = m_device->vkd();
++
++    if (!m_stamps) {
++      VkQueryPoolCreateInfo info = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
++      info.queryType = VK_QUERY_TYPE_TIMESTAMP;
++      info.queryCount = NumStamps;
++
++      if (vk->vkCreateQueryPool(m_device->handle(), &info, nullptr, &m_stamps)) {
++        m_stamps = VK_NULL_HANDLE;
++        return;
++      }
++    }
++
++    uint32_t query = uint32_t(index) % NumStamps;
++    vk->vkResetQueryPool(m_device->handle(), m_stamps, query, 1u);
++    vk->vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, m_stamps, query);
++    m_checkpoints.at(index).stamped = true;
++  }
++
++
++  void DxvkCheckpointBuffer::logUnstamped() {
++    constexpr int32_t MaxLines = 400;
++    int32_t reached = -1;
++
++    // Everything between the last place that was reached and the next, from old to new
++    for (uint32_t i = NumCheckpoints - NumStamps; i < NumCheckpoints; i++) {
++      int32_t index = (m_next + i) % NumCheckpoints;
++
++      if (!m_checkpoints.at(index).stamped)
++        continue;
++
++      uint64_t time = 0u;
++      VkResult status = m_device->vkd()->vkGetQueryPoolResults(m_device->handle(), m_stamps,
++        uint32_t(index) % NumStamps, 1u, sizeof(time), &time, sizeof(time), VK_QUERY_RESULT_64_BIT);
++
++      if (status == VK_SUCCESS) {
++        reached = index;
++        continue;
++      }
++
++      Logger::err(str::format("The chip did not get past this (", status, "):"));
++      int32_t line = reached >= 0 ? reached : index;
++
++      for (int32_t n = 0; n < MaxLines; n++) {
++        Logger::err(str::format("  ", m_checkpoints.at(line).info.data()));
++
++        if (line == index)
++          return;
++
++        line = (line + 1) % NumCheckpoints;
++      }
++
++      return;
++    }
+ 
++    Logger::err("The chip did everything it was given.");
+   }
+ 
+ 
+@@ -142,6 +206,8 @@ namespace dxvk {
+         if (*hangTop != *hangBottom)
+           logHangCommands(q, *hangTop, *hangBottom);
+       }
++    } else if (m_stamps) {
++      logUnstamped();
+     } else {
+       Logger::err("Cannot determine hang location.");
+     }
+diff --git a/src/dxvk/dxvk_hang.h b/src/dxvk/dxvk_hang.h
+index d8e25e1..d3bf6d3 100644
+--- a/src/dxvk/dxvk_hang.h
++++ b/src/dxvk/dxvk_hang.h
+@@ -21,6 +21,8 @@ namespace dxvk {
+     int32_t next = -1;
+ 
+     std::array<char, 120> info = {};
++
++    bool stamped = false; // Android port: the chip notes when it gets here (DxvkCheckpointBuffer::stamp)
+   };
+ 
+ 
+@@ -72,6 +74,16 @@ namespace dxvk {
+      */
+     void printHangInfo();
+ 
++    /**
++     * \brief Has the chip note when it gets to a checkpoint
++     *
++     * Android port: for chips without the extensions that the rest of this uses. A timestamp is written there, which
++     * is there to read only once everything before it is done. Outside of render passes, so whole passes are told apart.
++     */
++    void stamp(
++            VkCommandBuffer       cmd,
++            int32_t               index);
++
+   private:
+ 
+     struct Marker {
+@@ -88,6 +100,12 @@ namespace dxvk {
+ 
+     Rc<DxvkBuffer> m_markerBuffer;
+ 
++    // Android port: the timestamps, one for every checkpoint that still matters
++    static constexpr uint32_t NumStamps = 1u << 16u;
++    VkQueryPool m_stamps = VK_NULL_HANDLE;
++
++    void logUnstamped();
++
+     std::vector<DxvkDeviceQueue> m_markerQueues;
+     std::vector<DxvkCheckpoint> m_checkpoints;
+ 
+diff --git a/src/dxvk/dxvk_instance.cpp b/src/dxvk/dxvk_instance.cpp
+index fc646eb..ecac8bb 100644
+--- a/src/dxvk/dxvk_instance.cpp
++++ b/src/dxvk/dxvk_instance.cpp
+@@ -7,6 +7,9 @@
+ #include "dxvk_platform_exts.h"
+ 
+ #include "../wsi/wsi_platform.h"
++#ifdef DXVK_WSI_ANDROID
++#include "vk_compat.h"
++#endif
+ 
+ #include "../vulkan/vulkan_util.h"
+ 
+@@ -179,6 +182,10 @@ namespace dxvk {
+       m_debugFlags.set(DxvkDebugFlag::Capture);
+     else if (debugEnv == "hang")
+       m_debugFlags.set(DxvkDebugFlag::Capture, DxvkDebugFlag::Hang);
++#ifdef DXVK_WSI_ANDROID
++    if (vkcompat::startLookingForHang()) // without the extension for names, which phones don't have
++      m_debugFlags.set(DxvkDebugFlag::Hang);
++#endif
+ 
+     if (m_debugFlags.isClear()) {
+       // Disable any usage of the extension altogether
 diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
 index 31c1164..3aad081 100644
 --- a/src/dxvk/dxvk_memory.cpp
@@ -1553,21 +1845,46 @@ index efb0e41..2273dce 100644
      VkFormat fallback = VK_FORMAT_UNDEFINED;
  
 diff --git a/src/dxvk/dxvk_queue.cpp b/src/dxvk/dxvk_queue.cpp
-index dbbdbec..faee4c8 100644
+index dbbdbec..b30f24e 100644
 --- a/src/dxvk/dxvk_queue.cpp
 +++ b/src/dxvk/dxvk_queue.cpp
-@@ -1,6 +1,10 @@
+@@ -1,5 +1,12 @@
  #include "dxvk_device.h"
  #include "dxvk_queue.h"
- 
++#ifdef DXVK_WSI_ANDROID
++#include "vk_compat.h"
++#endif
++
 +// Android port: the graphics chip's idle time so far in microseconds, for host/d3d9/scene_scale.cpp
 +static std::atomic<uint64_t> g_sasrtGpuIdle = { 0u };
 +extern "C" __attribute__((visibility("default"))) uint64_t SasrtGpuIdle() { return g_sasrtGpuIdle.load(); }
-+
+ 
  namespace dxvk {
    
-   DxvkSubmissionQueue::DxvkSubmissionQueue(DxvkDevice* device, const DxvkQueueCallback& callback)
-@@ -218,6 +222,7 @@ namespace dxvk {
+@@ -170,6 +177,11 @@ namespace dxvk {
+       if (entry.timeline)
+         m_submitTimeline.signal(entry.timeline);
+ 
++#ifdef DXVK_WSI_ANDROID
++      if (status == VK_ERROR_DEVICE_LOST)
++        vkcompat::keepHang();
++#endif
++
+       if (status == VK_ERROR_DEVICE_LOST && m_checkpoints)
+         m_checkpoints->printHangInfo();
+ 
+@@ -208,6 +220,10 @@ namespace dxvk {
+     while (!m_stopped.load()) {
+       std::unique_lock<dxvk::mutex> lock(m_mutex);
+       uint64_t submissionTimeout = m_submissionTimeout;
++#ifdef DXVK_WSI_ANDROID
++      if (vkcompat::isHangAsked())
++        submissionTimeout = 0u;
++#endif
+ 
+       if (m_finishQueue.empty()) {
+         auto t0 = dxvk::high_resolution_clock::now();
+@@ -218,6 +234,7 @@ namespace dxvk {
  
          auto t1 = dxvk::high_resolution_clock::now();
          m_gpuIdle += std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
@@ -1575,6 +1892,18 @@ index dbbdbec..faee4c8 100644
        }
  
        if (m_stopped.load())
+@@ -248,6 +265,11 @@ namespace dxvk {
+           }
+         }
+ 
++#ifdef DXVK_WSI_ANDROID
++        if (status == VK_ERROR_DEVICE_LOST)
++          vkcompat::keepHang();
++#endif
++
+         if (status == VK_ERROR_DEVICE_LOST && m_checkpoints)
+           m_checkpoints->printHangInfo();
+ 
 diff --git a/src/dxvk/dxvk_sampler.cpp b/src/dxvk/dxvk_sampler.cpp
 index 8f2ecde..9fbdd52 100644
 --- a/src/dxvk/dxvk_sampler.cpp

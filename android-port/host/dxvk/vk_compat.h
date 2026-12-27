@@ -15,6 +15,7 @@ namespace dxvk::vkcompat
 		bool depthClip = false;       // VK_EXT_depth_clip_enable: done in DXVK's own sources (dxvk_graphics.cpp)
 		bool depthClamp = false;      // depth past the near and far plane: always cut off, as the game always asks
 		bool samplerTable = false;    // of descriptorIndexing: writing DXVK's table of samplers while it is in use
+		bool strideAtDraw = false;    // the distance between vertices given while drawing: some Mali drivers read it wrong
 		bool int64 = false;           // whole numbers of 64 bits in shaders: nothing the game uses needs them
 		uint32_t hostMemoryTypes = 0; // a bit for each kind of memory that the processor can write to
 		uint32_t graphicsFamily = 0;  // of the queue that draws
@@ -40,6 +41,12 @@ namespace dxvk::vkcompat
 
 	// For testing: SASRT_REFUSE=1 refuses those programs, as that chip does; 2 leaves it unknown.
 	bool refusesTwo();
+
+	// The graphics chip hung: the next start notes what it is given to draw, so that its log tells where it hangs
+	// (dxvk_hang.cpp). For testing: SASRT_HANG=<seconds> looks at once, and calls the work of that moment a hang.
+	void keepHang();
+	bool startLookingForHang();
+	bool isHangAsked();
 
 	// What an empty texture slot of this kind holds: a black picture, or nothing when the driver takes an empty slot.
 	VkDescriptorImageInfo nullImage(VkImageViewType type);
