@@ -1347,7 +1347,7 @@ index a394c83..68b311f 100644
       * \brief Queries sampler descriptor set
       * \returns Global sampler set and layout
 diff --git a/src/dxvk/dxvk_device_info.cpp b/src/dxvk/dxvk_device_info.cpp
-index 0720e78..ca6397a 100644
+index 0720e78..4646d8e 100644
 --- a/src/dxvk/dxvk_device_info.cpp
 +++ b/src/dxvk/dxvk_device_info.cpp
 @@ -1,3 +1,4 @@
@@ -1389,7 +1389,7 @@ index 0720e78..ca6397a 100644
      disableUnusedFeatures(instance, safeMode);
  
      enableFeaturesAndExtensions();
-@@ -660,6 +674,50 @@ namespace dxvk {
+@@ -660,6 +674,62 @@ namespace dxvk {
      if (!m_featuresSupported.khrPresentId.presentId)
        m_featuresSupported.khrPresentWait.presentWait = VK_FALSE;
  
@@ -1432,7 +1432,19 @@ index 0720e78..ca6397a 100644
 +    if (std::getenv("SASRT_FEWFEATURES") && *std::getenv("SASRT_FEWFEATURES") == '3')
 +      m_properties.core.properties.limits.maxPushConstantsSize = 128u;
 +
-+    // Those take 128 bytes of push data. Pipelines made of parts reserve more than that; whole ones take what they use.
++    // A Galaxy A57 (Xclipse 550) showed 3D scenes white, while an A55 (530) is fine with the same driver. So every
++    // Xclipse is drawn on with no more than the 530 has.
++    if (m_properties.vk12.driverID == VK_DRIVER_ID_SAMSUNG_PROPRIETARY) {
++      m_featuresSupported.extGraphicsPipelineLibrary.graphicsPipelineLibrary = VK_FALSE;
++      m_featuresSupported.khrDynamicRenderingLocalRead.dynamicRenderingLocalRead = VK_FALSE;
++      m_featuresSupported.khrLoadStoreOpNone = VK_FALSE;
++      m_featuresSupported.khrMaintenance5.maintenance5 = VK_FALSE;
++      m_featuresSupported.khrMaintenance6.maintenance6 = VK_FALSE;
++      m_featuresSupported.khrShaderFloatControls2.shaderFloatControls2 = VK_FALSE;
++    }
++
++    // The 530 takes 128 bytes of push data. Pipelines made of parts reserve more than that; whole ones take what they
++    // use.
 +    if (m_properties.core.properties.limits.maxPushConstantsSize < MaxTotalPushDataSize)
 +      m_featuresSupported.extGraphicsPipelineLibrary.graphicsPipelineLibrary = VK_FALSE;
 +#endif
@@ -1440,7 +1452,7 @@ index 0720e78..ca6397a 100644
      if (!m_featuresSupported.khrPresentId.presentId
       && !m_featuresSupported.khrPresentId2.presentId2)
        m_featuresSupported.nvLowLatency2 = VK_FALSE;
-@@ -727,6 +785,11 @@ namespace dxvk {
+@@ -727,6 +797,11 @@ namespace dxvk {
      if (m_queueMapping.transfer.family == VK_QUEUE_FAMILY_IGNORED)
        m_queueMapping.transfer.family = computeQueue;
  
@@ -1452,7 +1464,7 @@ index 0720e78..ca6397a 100644
      // Prefer using the graphics queue as a sparse binding queue if possible
      auto& graphicsQueue = m_queuesAvailable[m_queueMapping.graphics.family].core;
  
-@@ -798,6 +861,51 @@ namespace dxvk {
+@@ -798,6 +873,51 @@ namespace dxvk {
      if (m_queueMapping.graphics.family == VK_QUEUE_FAMILY_IGNORED)
        return std::string("Device does not have a graphics queue");
  
@@ -1504,7 +1516,7 @@ index 0720e78..ca6397a 100644
      for (const auto& f : getFeatureList()) {
        if (f.featureRequired && !(*f.featureEnabled)) {
          std::string message = str::format("Device does not support required feature '", f.readableName, "'");
-@@ -809,8 +917,14 @@ namespace dxvk {
+@@ -809,8 +929,14 @@ namespace dxvk {
        }
      }
  
@@ -1521,7 +1533,7 @@ index 0720e78..ca6397a 100644
  
      return std::nullopt;
    }
-@@ -870,10 +984,10 @@ namespace dxvk {
+@@ -870,10 +996,10 @@ namespace dxvk {
      return {{
        ENABLE_FEATURE(core.features, depthBiasClamp, true),
        ENABLE_FEATURE(core.features, depthBounds, false),
@@ -1535,7 +1547,7 @@ index 0720e78..ca6397a 100644
        ENABLE_FEATURE(core.features, fragmentStoresAndAtomics, true),
        ENABLE_FEATURE(core.features, fullDrawIndexUint32, true),
        ENABLE_FEATURE(core.features, geometryShader, true),
-@@ -881,19 +995,19 @@ namespace dxvk {
+@@ -881,19 +1007,19 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, independentBlend, true),
        ENABLE_FEATURE(core.features, largePoints, false),
        ENABLE_FEATURE(core.features, logicOp, false),
@@ -1560,7 +1572,7 @@ index 0720e78..ca6397a 100644
        ENABLE_FEATURE(core.features, shaderUniformBufferArrayDynamicIndexing, false),
        ENABLE_FEATURE(core.features, shaderSampledImageArrayDynamicIndexing, true),
        ENABLE_FEATURE(core.features, shaderStorageBufferArrayDynamicIndexing, false),
-@@ -910,7 +1024,8 @@ namespace dxvk {
+@@ -910,7 +1036,8 @@ namespace dxvk {
        ENABLE_FEATURE(core.features, shaderResourceResidency, false),
        ENABLE_FEATURE(core.features, shaderResourceMinLod, false),
        ENABLE_FEATURE(core.features, tessellationShader, false),
@@ -1570,7 +1582,7 @@ index 0720e78..ca6397a 100644
        ENABLE_FEATURE(core.features, variableMultisampleRate, false),
        ENABLE_FEATURE(core.features, vertexPipelineStoresAndAtomics, false),
        ENABLE_FEATURE(core.features, wideLines, false),
-@@ -920,7 +1035,7 @@ namespace dxvk {
+@@ -920,7 +1047,7 @@ namespace dxvk {
        ENABLE_FEATURE(vk11, storagePushConstant16, false),
  
        ENABLE_FEATURE(vk12, bufferDeviceAddress, true),
@@ -1579,7 +1591,7 @@ index 0720e78..ca6397a 100644
        ENABLE_FEATURE(vk12, storageBuffer8BitAccess, true),
        ENABLE_FEATURE(vk12, storagePushConstant8, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayDynamicIndexing, false),
-@@ -931,12 +1046,12 @@ namespace dxvk {
+@@ -931,12 +1058,12 @@ namespace dxvk {
        ENABLE_FEATURE(vk12, shaderStorageImageArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderUniformTexelBufferArrayNonUniformIndexing, false),
        ENABLE_FEATURE(vk12, shaderStorageTexelBufferArrayNonUniformIndexing, false),
@@ -1596,7 +1608,7 @@ index 0720e78..ca6397a 100644
        ENABLE_FEATURE(vk12, samplerFilterMinmax, false),
        ENABLE_FEATURE(vk12, samplerMirrorClampToEdge, true),
        ENABLE_FEATURE(vk12, scalarBlockLayout, true),
-@@ -974,7 +1089,7 @@ namespace dxvk {
+@@ -974,7 +1101,7 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extCustomBorderColor, customBorderColorWithoutFormat, false),
  
        /* Depth clip matches D3D semantics where depth clamp does not */
@@ -1605,7 +1617,7 @@ index 0720e78..ca6397a 100644
  
        /* Controls depth bias behaviour with emulated depth formats */
        ENABLE_EXT_FEATURE(extDepthBiasControl, depthBiasControl, false),
-@@ -1018,6 +1133,7 @@ namespace dxvk {
+@@ -1018,6 +1145,7 @@ namespace dxvk {
  
        /* Memory budget and priority for improved memory management */
        ENABLE_EXT(extMemoryBudget, false),
@@ -1613,7 +1625,7 @@ index 0720e78..ca6397a 100644
        ENABLE_EXT_FEATURE(extMemoryPriority, memoryPriority, false),
  
        /* Optionally used to batch consecutive draws */
-@@ -1035,9 +1151,9 @@ namespace dxvk {
+@@ -1035,9 +1163,9 @@ namespace dxvk {
        ENABLE_EXT_FEATURE(extPresentTiming, presentAtRelativeTime, false),
  
        /* Robustness, all features effectively required for correctness */
@@ -1625,7 +1637,7 @@ index 0720e78..ca6397a 100644
  
        /* Sample locations, used to "disable" MSAA rendering */
        ENABLE_EXT(extSampleLocations, false),
-@@ -1079,11 +1195,11 @@ namespace dxvk {
+@@ -1079,11 +1207,11 @@ namespace dxvk {
  
        /* LOAD_OP_NONE for certain tiler optimizations. Core feature
         * in Vulkan 1.4, so probably supported by everything we need. */
