@@ -17,6 +17,7 @@ namespace dxvk::vkcompat
 		bool samplerTable = false;    // of descriptorIndexing: writing DXVK's table of samplers while it is in use
 		bool strideAtDraw = false;    // the distance between vertices given while drawing: some Mali drivers read it wrong
 		bool overlap = false;         // the vertices of a step while the pixels of the step before are being drawn
+		bool tileWays = false;        // the ways DXVK has for the chips of phones (drawsPlainly)
 		bool int64 = false;           // whole numbers of 64 bits in shaders: nothing the game uses needs them
 		uint32_t hostMemoryTypes = 0; // a bit for each kind of memory that the processor can write to
 		uint32_t graphicsFamily = 0;  // of the queue that draws
@@ -51,6 +52,7 @@ namespace dxvk::vkcompat
 
 	// From then on, until the driver is another, DXVK draws as it does on a PC. What it does for the chips of phones
 	// (a second list of commands for each step, only the part of the picture that is drawn to) may be what it hung on.
+	// An Adreno 740 is drawn on like that from its first start. For testing: SASRT_PLAIN=1 on any chip, 0 on none.
 	bool drawsPlainly();
 
 	// What an empty texture slot of this kind holds: a black picture, or nothing when the driver takes an empty slot.

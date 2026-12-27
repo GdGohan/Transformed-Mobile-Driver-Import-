@@ -112,6 +112,11 @@ namespace dxvk::vkcompat
 
 	bool drawsPlainly()
 	{
+		if (g_missing.tileWays)
+		{
+			Logger::info("Drawing the plain way on this graphics chip");
+			return true;
+		}
 		std::ifstream file(PlainPath());
 		std::string hung;
 		std::getline(file, hung);
