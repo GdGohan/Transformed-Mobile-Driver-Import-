@@ -2864,6 +2864,16 @@ void cFrontEndManager::SetupFruitMachineReels()
 	}
 }
 
+// not in the original: the app's device test has only the background, as the app shows how far it is
+static void HideFruitMachineInTest()
+{
+	if (SartTestHooks::HideHUD())
+	{
+		ToolSceneManager()->HideObject(FruitMachineHashes[0][kFruit_MainGroup], true);
+		ToolSceneManager()->HideObject(Hash("FRUIT_MACHINE_LOADING_ICON\\MAINGROUP"), true);
+	}
+}
+
 int cFrontEndManager::SetupFruitMachineScene()
 {
 	for (unsigned int pad = 0; pad < 5; ++pad)
@@ -2964,6 +2974,8 @@ int cFrontEndManager::SetupFruitMachineScene()
 			Hash("KEYFRAME_4"), PLAYBACK_LINEAR, true);
 	}
 
+	HideFruitMachineInTest();
+
 	// the machine's own touch / mouse areas: one per member (its coin slot)
 	SlInput::SetFocusChannel(1);
 	cTouchAreaList* const areas = &m_fruitAreaList;
@@ -3033,6 +3045,7 @@ void cFrontEndManager::FruitMachineHandler()
 				{
 					m_fruitPadState[pad] = kFruitPad_Ready;
 					OverrideFruitMachineDetails(pad, true);
+					HideFruitMachineInTest();
 				}
 			}
 			break;
@@ -3040,7 +3053,7 @@ void cFrontEndManager::FruitMachineHandler()
 		case kFruitPad_Ready:
 		{
 			cASNProfile* const profile = g_ASNProfile;
-			if (m_mode != eFrontEndMode_WorldTour && GameDataLoader::IsLoadingFinished() != 0 && (m_fruitTimer >= 10.0f || g_ASNProfile == 0 || g_ASNProfile->m_experience < stFrontEndExposedGlobals::GetInstance()->m_tokenCost))
+			if (m_mode != eFrontEndMode_WorldTour && GameDataLoader::IsLoadingFinished() != 0 && (m_fruitTimer >= 10.0f || SartTestHooks::HideHUD() || g_ASNProfile == 0 || g_ASNProfile->m_experience < stFrontEndExposedGlobals::GetInstance()->m_tokenCost))
 			{
 				m_fruitPadState[pad] = kFruitPad_Leave;
 				break;

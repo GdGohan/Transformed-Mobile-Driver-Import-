@@ -42,6 +42,7 @@
 //   SART_MACHINEGUN  nonzero, with SART_AUTORACE: while the first car flies it holds the machine gun (a weapon the
 //                    game never hands out) and fires it, its tracers' sweeps counted ("# marks" in SART_SELFTEST;
 //                    RaceHandler.cpp)
+//   SART_HIDEHUD     nonzero, with SART_AUTORACE: only the race and its loading screen, for the app's device test
 //   SART_STUNTTEST   nonzero, with SART_AUTORACE: the first car's stunts come from a keyboard key held by a timed
 //                    pattern and read as a player's stunt stick is (RaceHandler.cpp: RaceHandler_StuntTest), its AI's
 //                    stunt choices dropped; each stunt's start is timed from the press ("# stuntin" in the self-test log)
@@ -180,6 +181,13 @@ namespace SartTestHooks
 	inline bool AutoHud()
 	{
 		return AutoPlayers() != 0;
+	}
+
+	// SART_HIDEHUD: such a race without the race screen, the slot machine and the track's logo
+	inline bool HideHUD()
+	{
+		static const bool s_value = ReadEnv("SART_HIDEHUD", 0) != 0;
+		return s_value;
 	}
 
 	// SART_SELFTEST_LOG: the self-test log is written (its lines that only it reads are made only then)

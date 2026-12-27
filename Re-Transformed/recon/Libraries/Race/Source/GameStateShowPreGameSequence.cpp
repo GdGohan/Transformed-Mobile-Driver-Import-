@@ -66,7 +66,8 @@ namespace
 // CONTINUE" comes in from the left, and goes out to the right.
 static bool TrackIntro_IsIos()
 {
-	return HudOverlay::Has(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), HudOverlay::kScreen_Intro);
+	// (a hidden one does not move: nothing to wait for)
+	return !SartTestHooks::HideHUD() && HudOverlay::Has(Hash("INLINE3_TRACK_INTRO\\TRACK_LOGO"), HudOverlay::kScreen_Intro);
 }
 
 static void TrackIntro_Play(const char* object, const char* from, const char* to)
@@ -136,6 +137,10 @@ void GameState_ShowPreGameSequence::CreateTrackIntroScene()
 	if (!ToolSceneManager()->IsSceneCreated(Hash("ONLINELOADING")))
 	{
 		m_sceneCreated = static_cast<char>(ToolSceneManager()->CreateScene(Hash("INLINE3_TRACK_INTRO"), true, 0));
+		if (SartTestHooks::HideHUD())
+		{
+			ToolSceneManager()->HideScene(Hash("INLINE3_TRACK_INTRO"));
+		}
 		if (m_sceneCreated == 1)
 		{
 			if (!Network_IsNetworkGame())
@@ -365,6 +370,10 @@ void GameState_ShowPreGameSequence::OnUpdate()
 	if (m_sceneCreated == 0)
 	{
 		m_sceneCreated = static_cast<char>(ToolSceneManager()->CreateScene(Hash("INLINE3_TRACK_INTRO"), true, 0));
+		if (SartTestHooks::HideHUD())
+		{
+			ToolSceneManager()->HideScene(Hash("INLINE3_TRACK_INTRO"));
+		}
 		if (m_sceneCreated == 1)
 		{
 			if (!Network_IsNetworkGame())

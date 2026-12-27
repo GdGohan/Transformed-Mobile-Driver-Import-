@@ -11,6 +11,7 @@
 #include "Libraries/SeSumoTool/SumoToolEm/ST_FramePositions.h"
 #include "World.h"
 #include "DisplayListNode.h"
+#include "SartTestHooks.h"
 #include "HUDManager.h"
 #include "HUDObject.h"
 #include "HUDObjectNames.h"
@@ -2166,7 +2167,8 @@ void HUD::HUDInstance::Update(float dt)
 void HUD::HUDInstance::Create(unsigned int enabled, GenHashTable_HUDHashes scene)
 {
 	m_sceneHash = static_cast<unsigned int>(scene);
-	if (RaceHandler::m_pWorld->m_pHUDManager->m_numInstances == 1)
+	const bool hidden = SartTestHooks::HideHUD();
+	if (RaceHandler::m_pWorld->m_pHUDManager->m_numInstances == 1 && !hidden)
 	{
 		ToolSceneManager()->CreateScene(scene, true, 0);
 	}
@@ -2175,6 +2177,10 @@ void HUD::HUDInstance::Create(unsigned int enabled, GenHashTable_HUDHashes scene
 		m_displayList = SeCreateNode<HUD::DisplayListNode>();
 		m_displayList->CreateDisplayList("HUD::DisplayListNode_", m_viewport + 1, 0);
 		ToolSceneManager()->CreateScene(m_sceneHash, true, m_displayList->m_renderList);
+		if (hidden)
+		{
+			m_displayList->m_viewportMask = 0;  // on no screen
+		}
 	}
 
 	m_elements[HUDElement_Position] = new HUD::HUDObject_Position(m_viewport);
