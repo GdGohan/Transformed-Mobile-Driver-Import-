@@ -62,7 +62,7 @@ The pause menu and the main menu have the option pages of the mobile version: so
 
 | Level | 3D resolution | Meant for |
 |---|--:|---|
-| Very low | 35% | devices on which Low is too slow: a coarse picture, without shadows |
+| Very low | 35% | devices on which Low is too slow: a coarse picture, with only the shadows of the track itself |
 | Low | 60% | lighter devices, or long play on one charge |
 | Medium | 75% | smooth, even when the device gets hot |
 | **High** (default) | 100% | native resolution, with the PC version's graphics |

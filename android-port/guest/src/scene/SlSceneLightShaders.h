@@ -18,7 +18,8 @@ Vertex main(Vertex i) { return i; }
 	//   HEIGHT   1: with the fog near the ground
 	//   DAMP     1: only by how much the occlusion and the fog dim what is there already
 	//   BROAD    the filter of the shadow. 0: a narrow one; 1: a wide one, each pixel for itself; 2: a wide one, four pixels
-	//            together; 3: a wide one at half size (enum class ShadowFilter in SlSceneLightPrograms.h); 4: no shadow
+	//            together; 3: a wide one at half size (enum class ShadowFilter in SlSceneLightPrograms.h); 4: no shadow;
+	//            5: only the first split, blended between its four nearest texels
 	//   MATTE    1: without the shine of the sun and of the ambient light
 	//   TEST     for measuring, with parts left out or changed. 1: no shadow; 3: a narrower filter; 4: nothing but the
 	//            coordinates; 6: whoever looks for itself does so in both splits; 7: no limit on looking together;
@@ -448,6 +449,21 @@ void main(float4 at : TEXCOORD0, float3 shadeRay : TEXCOORD1, float4 cell : TEXC
 		[branch] if (abs(there.y * away - 1) > halfMove.z)
 			lit = Own(position, shadeRay * away, away);
 #endif
+	}
+)hlsl"
+	// its shadow by one look at the split for the whole world
+	R"hlsl(#elif BROAD == 5
+	float3 to0 = position - spheres[0].xyz;
+	[branch] if (max(sun.r, max(sun.g, sun.b)) > 0.0005 && dot(to0, to0) < spheres[0].w * spheres[0].w)
+	{
+		float3 in0 = shadeRay * away + splitMove[0].xyz;
+		in0.z -= bias.y;
+		float2 where = in0.xy * shadowSize.xy;
+		float2 corner = floor(where - 0.5) + 0.5;
+		half2 right = (half2)(where - corner);
+		half2 left = 1 - right;
+		half4 now = (half4)(tex2Dlod(shadowMap, float4(corner * shadowSize.zw, 0, 0)) >= in0.z);
+		lit = dot(now, half4(right.x * left.y, left.x * right.y, right.x * right.y, left.x * left.y));
 	}
 )hlsl"
 	// its shadow, every pixel for itself
