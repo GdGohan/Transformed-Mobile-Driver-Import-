@@ -2,11 +2,9 @@
 
 # Transformed Mobile
 
-Unofficial Android port of *Sonic & All-Stars Racing Transformed* by JustMLC
+Unofficial Android port of *Sonic & All-Stars Racing Transformed* by JustMLC, based on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap
 
-Based on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap
-
-<a href="https://github.com/JustMLC4real/Transformed-Mobile/releases/latest"><img height="52" alt="Download the latest version" src="https://img.shields.io/badge/Download-latest%20version-1a73e8?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://github.com/JustMLC4real/Transformed-Mobile/releases/latest"><img height="28" alt="Download the latest version" src="https://img.shields.io/badge/Download-latest%20version-1a73e8?style=for-the-badge&logo=android&logoColor=white"></a>
 
 [![Newest version](https://img.shields.io/github/v/release/JustMLC4real/Transformed-Mobile?label=version&color=1a73e8)](https://github.com/JustMLC4real/Transformed-Mobile/releases/latest) [![Downloads](https://img.shields.io/github/downloads/JustMLC4real/Transformed-Mobile/total?color=1a73e8)](https://github.com/JustMLC4real/Transformed-Mobile/releases) ![Android 11 or newer, Vulkan 1.3](https://img.shields.io/badge/Android%2011%2B-Vulkan%201.3-3ddc84?logo=android&logoColor=white) [![GPL 3](https://img.shields.io/badge/license-GPL%203-555)](LICENSE.txt)
 
