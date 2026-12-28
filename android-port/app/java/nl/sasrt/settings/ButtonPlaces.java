@@ -22,16 +22,20 @@ public final class ButtonPlaces {
   /** Their pictures (Art.touchButtons). */
   private static final String[] PICTURES = {"wheel", "drift", "item", "pause", "stunt"};
 
+  private static final int LEFT = -1;
+  private static final int MIDDLE = 0;
+  private static final int RIGHT = 1;
+
   /** Where a button hangs, in heights of the 16:9 area: from the sides of the screen to its middle, and how large. */
   private static final class Own {
-    final boolean isRight;
+    final int side;
     final boolean isBottom;
     final float x;
     final float y;
     final float size;
 
-    Own(boolean isRight, boolean isBottom, float x, float y, float size) {
-      this.isRight = isRight;
+    Own(int side, boolean isBottom, float x, float y, float size) {
+      this.side = side;
       this.isBottom = isBottom;
       this.x = x;
       this.y = y;
@@ -40,12 +44,12 @@ public final class ButtonPlaces {
   }
 
   /** As in the game's TouchLayout.h. */
-  private static final Own[] MOBILE = {new Own(false, true, .211f, .172f, .3453f), new Own(true, true, .2f, .178f, .3453f),
-      new Own(true, true, .414f, .3193f, .1876f), new Own(true, false, .0987f, .0926f, .1773f)};
+  private static final Own[] MOBILE = {new Own(LEFT, true, .211f, .172f, .3453f), new Own(RIGHT, true, .2f, .178f, .3453f),
+      new Own(RIGHT, true, .414f, .3193f, .1876f), new Own(RIGHT, false, .0987f, .0926f, .1773f)};
   /** Read from the game, which has them in its own files (hudsetup.zml, and the pictures in hud_elements). */
-  private static final Own[] WINDOWS = {new Own(false, true, .182f, .2069f, .2569f),
-      new Own(true, true, .1181f, .1467f, .1278f), new Own(true, true, .2421f, .1467f, .1278f),
-      new Own(false, true, .8905f, .0486f, .1069f), new Own(true, true, .1106f, .2665f, .1176f)};
+  private static final Own[] WINDOWS = {new Own(LEFT, true, .182f, .2069f, .2569f),
+      new Own(RIGHT, true, .1181f, .1467f, .1278f), new Own(RIGHT, true, .2421f, .1467f, .1278f),
+      new Own(MIDDLE, true, .0016f, .0486f, .1069f), new Own(RIGHT, true, .1106f, .2665f, .1176f)};
   private static final float ASPECT = 16 / 9f; // of the area in which the changes are counted
   private static final String WHEEL_STAYS = "wheelstays";
 
@@ -95,7 +99,8 @@ public final class ButtonPlaces {
   public float x(int button, float width, float height) {
     Own own = own()[button];
     float high = areaHeight(width, height);
-    return (own.isRight ? width - own.x * high : own.x * high) + across[button] * high * ASPECT;
+    float from = own.side == LEFT ? 0 : own.side == MIDDLE ? width / 2 : width;
+    return from + (own.side == RIGHT ? -own.x : own.x) * high + across[button] * high * ASPECT;
   }
 
   public float y(int button, float width, float height) {
