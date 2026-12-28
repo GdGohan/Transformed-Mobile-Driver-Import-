@@ -95,6 +95,19 @@ void SlScenePSSMTask::SetLightMatrix(const SlSimdMath::SlMatrix4& matrix)
 	m_worldSphere.m_sphere = g_SlVector4_Zero;
 }
 
+// Not in the original: with the shadows off the world's split is drawn again only when the light has come to rest, or has
+// turned far from the direction it was drawn with. Where a track goes from one light into another the light turns in
+// every frame, and all that casts a shadow in the whole world would be drawn in each of them.
+bool SlScenePSSMTask::FollowsLight(const SlSimdMath::SlMatrix4& matrix)
+{
+	const float kFar = 0.94f; // the cosine of 20 degrees
+	const bool isAtRest = memcmp(&m_lightLast, &matrix, sizeof(matrix)) == 0;
+	SlSimdMath::CopyMatrix(m_lightLast, matrix);
+	const SlSimdMath::SlVector4& now = matrix.row[2];
+	const SlSimdMath::SlVector4& drawn = m_lightSource.row[2];
+	return !s_isOff || isAtRest || now[0] * drawn[0] + now[1] * drawn[1] + now[2] * drawn[2] < kFar;
+}
+
 // The world sphere: every shadow caster within a million units of the origin merged into it
 // (through RangeTestCallback); the splits that use it are marked dirty, and one game mode
 // widens it.
@@ -116,7 +129,7 @@ void SlScenePSSMTask::EstimateWorldSphere(SlRenderContext&, SlSceneManager* mana
 	const float radius = m_worldSphere.m_sphere.W();
 	if (g_GameModeHash == HASH_goldenaxe)
 	{
-		if (m_splitDirty[1] != 0)
+		if (m_splitDirty[1] != 0 || m_cascadeCount == 1)
 		{
 			scale = 1.25f;
 		}
@@ -300,6 +313,7 @@ SlScenePSSMTask::SlScenePSSMTask()
 	m_name = "ShadowTask";
 	SlSimdMath::CopyMatrix(m_lightMatrix, g_SlMatrix4_Identity);
 	SlSimdMath::CopyMatrix(m_lightSource, g_SlMatrix4_Identity);
+	SlSimdMath::CopyMatrix(m_lightLast, g_SlMatrix4_Identity);
 	m_minModelSize[0] = 0.0f;
 	m_minModelSize[1] = 3.5f;
 	m_minModelSize[2] = 7.0f;
@@ -392,8 +406,9 @@ void SlScenePSSMTask::RenderScene(SlRenderContext& context, SlSceneManager* mana
 	// (also with the shadows off: it empties the list of what is seen, which the next step only adds to when the camera
 	// stands still)
 	manager->SetCullMatrix(0);
-	// not in the original: with the shadows off the texture stays cleared, so whatever reads it finds only light
-	if (!s_isOff)
+	// not in the original: with the shadows off a split that isn't the world's stays cleared, so whatever reads it finds
+	// only light
+	if (!s_isOff || m_useWorldSphere[split] != 0)
 	{
 		SlModelLibrary::SetViewMatrix(context, m_splitViews[split]);
 		SlModelLibrary::SetProjectionMatrix(context, m_splitProjections[split]);
@@ -497,7 +512,10 @@ void SlScenePSSMTask::Process(SlRenderContext& context, SlSceneManager* manager)
 		const SlSceneRef<SlSceneLight> light = manager->m_lights[i];
 		if (light->m_castShadows != 0 && (m_lightLayerMask & light->m_layerMask) != 0)
 		{
-			SetLightMatrix(light->m_matrix);
+			if (FollowsLight(light->m_matrix))
+			{
+				SetLightMatrix(light->m_matrix);
+			}
 			break;
 		}
 	}
@@ -516,6 +534,11 @@ void SlScenePSSMTask::Process(SlRenderContext& context, SlSceneManager* manager)
 	{
 		memcpy(cb + i * 4, &m_worldSpheres[GetMaterialSplit(i, splits)], sizeof(float) * 4);
 	}
+	// (not in the original: a single split; no point is within the others)
+	for (unsigned int i = slots; splits == 1 && i < kMaterialSplits; ++i)
+	{
+		memset(cb + i * 4, 0, sizeof(float) * 4);
+	}
 	// (not in the original: kept the same in world units when the light's view is deeper than the track's setting, which the
 	// fourth split doubles)
 	const float bias = (splits > 3 ? 0.5f : 1.0f) * m_extent / m_reach;
@@ -524,6 +547,12 @@ void SlScenePSSMTask::Process(SlRenderContext& context, SlSceneManager* manager)
 	cb[18] = 0.0f;
 	cb[19] = 0.0f;
 	constants->Unlock();
+	// (not in the original, which always has a split to draw: RenderScene empties the list of what is seen, which the next
+	// step only adds to when the camera stands still)
+	if (splits == 1 && m_splitDirty[0] == 0)
+	{
+		manager->SetCullMatrix(0);
+	}
 	SlDisplay::BeginScene(context, 0);
 	g_SlScene_InstanceBatches = 0;
 	for (unsigned int i = 0; i < splits; ++i)
@@ -533,7 +562,8 @@ void SlScenePSSMTask::Process(SlRenderContext& context, SlSceneManager* manager)
 			// (the original's limits end up in whole units) not in the original: from quality 2 a caster is too small only
 			// when its sphere is under two of the split's texels
 			const float texel = 2.0f * sqrtf(m_worldSpheres[i].W()) / static_cast<float>(m_size);
-			RenderScene(context, manager, i, s_quality >= 2 ? 2.0f * texel : floorf(m_minModelSize[i]));
+			const float smallest = m_minModelSize[s_isOff ? 1 : i]; // (without the cars, which would leave their shadow at the start)
+			RenderScene(context, manager, i, s_quality >= 2 && !s_isOff ? 2.0f * texel : floorf(smallest));
 			m_splitDirty[i] = 0;
 		}
 	}

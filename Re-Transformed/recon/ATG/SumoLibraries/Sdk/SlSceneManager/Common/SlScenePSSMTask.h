@@ -22,6 +22,7 @@ public:
 	static int ClassId() { static int s_id = SlSceneRtti::CreateId(); return s_id; }
 	void Invalidate();  // 0x00642F90
 	void SetLightMatrix(const SlSimdMath::SlMatrix4&);  // 0x00642FC0
+	bool FollowsLight(const SlSimdMath::SlMatrix4&);  // not in the original
 	void EstimateWorldSphere(SlRenderContext&, SlSceneManager*);  // 0x006430C0
 	void Init(SlRenderContext&, unsigned int, unsigned int);  // 0x006431A0
 	void UpdateSplits(SlRenderContext&, SlSceneManager*);  // 0x00643350
@@ -70,7 +71,10 @@ public:
 	// under 3 and 7 units in the second and third splits); 3 four splits instead of three, reaching twice as far (from
 	// <shadowlevel> 2: SeWindow_Tasks_Create, SeShadow)
 	static unsigned int s_quality;
-	static bool s_isOff;  // not in the original: nothing casts a shadow
+	// not in the original: no shadows but the world's own, in one split that is drawn once (as the original has for its
+	// last split at the two lowest levels)
+	static bool s_isOff;
+	SlSimdMath::SlMatrix4 m_lightLast;  // the light in the last frame (FollowsLight)
 	static const unsigned int kMostQuality = 3;
 	// the split's cell: its column and row in the grid
 	void GetCell(unsigned int split, unsigned int& column, unsigned int& row) const { column = split % m_columns; row = split / m_columns; }
