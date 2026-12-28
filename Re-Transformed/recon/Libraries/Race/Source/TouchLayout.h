@@ -5,6 +5,7 @@
 // wheel bottom left, one big button for drift, brake and stunts bottom right, the item button beside it, pause top right.
 // It has no look back button and no stunt button of its own, and its paid All-Star button is left out.
 #include "HUDObjectID.h"
+#include "TouchEdits.h"
 #include "Libraries/Race/Source/RacingGame/WeaponType.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 
@@ -120,6 +121,13 @@ namespace TouchLayout
 		GetTilt().m_raise = buttonPosition < 3 ? kTiltRaise[buttonPosition] : 0.0f;
 	}
 
+	// how much lower a place is than the item button, whose picture and arrows go along when the player makes it larger
+	inline float BelowItem(const Place& place)
+	{
+		const float kItemUp = 0.3193f;
+		return TouchEdits::Of(place.m_object) == TouchEdits::kButton_Item ? kItemUp - place.m_y : 0.0f;
+	}
+
 	// a group's position and scale for the screen's shape; slide: how much of its way in is still to go; false for an object
 	// that the layout does not place
 	inline bool Get(int object, float* x, float* y, float* scale, float slide = 0.0f)
@@ -147,9 +155,17 @@ namespace TouchLayout
 					slideX = -slideX;
 				}
 			}
-			const float middleX = right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
-			const float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - up : SiffScreenFit::First(fit.m_y) + up;
+			float middleX = right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
+			float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - up : SiffScreenFit::First(fit.m_y) + up;
 			*scale = place.m_size * 720.0f / place.m_pixels;
+			const TouchEdits::Edit edit = TouchEdits::Get(TouchEdits::Of(object));
+			if (right == place.m_right)  // (when tilting, the item button hangs elsewhere)
+			{
+				middleX += edit.m_across;
+				middleY += edit.m_down;
+			}
+			middleY += BelowItem(place) * (edit.m_size - 1.0f);
+			*scale *= edit.m_size;
 			*x = middleX + slide * slideX / SiffScreenFit::kDesignAspect - *scale * place.m_middleX;
 			*y = middleY - *scale * place.m_middleY;
 			return true;

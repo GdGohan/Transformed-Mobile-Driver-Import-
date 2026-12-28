@@ -357,10 +357,11 @@ static float ControlTouchButton_Read(const ControlTouchButton* button, const SlT
 #ifdef __ANDROID__
 // Not in the original: the touch in progress that began on a shown model, or 0. The original's dials follow the touch
 // that began furthest left, so a stunt could not be done while the other thumb steers.
+// (the wheel's area is never shown)
 static bool ControlTouch_IsOnModel(float x, float y, int model)
 {
 	const CObjectEntry* const object = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[model].m_hashes[0]);
-	return object != 0 && object->m_shown != 0 && object->IsPointInsideObject(x / 1000.0f, y / 1000.0f -
+	return object != 0 && (object->m_shown != 0 || model == HUD::HUD_OBJ_STEERING_EXTENT_POINTER) && object->IsPointInsideObject(x / 1000.0f, y / 1000.0f -
 		(object->m_pScene->m_transforms[3].m_matrix[4] - 1.0f) * 0.5f * object->m_pScene->m_transforms[2].m_matrix[4]);
 }
 
@@ -382,6 +383,40 @@ const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model)
 		}
 	}
 	return 0;
+}
+
+// The touch that steers: one that began on the wheel, wherever the player has put that, else the one furthest left that did
+// not begin on another button; or 0.
+const SlTouch* ControlTouch_FindSteering(const SlTouchPad* pad)
+{
+	const SlTouch* const onWheel = ControlTouch_FindOnModel(pad, HUD::HUD_OBJ_STEERING_EXTENT_POINTER);
+	if (onWheel != 0)
+	{
+		return onWheel;
+	}
+	const int kOthers[] = { 527, 530, 533, 542, 545 };  // the buttons' areas, as in the mappings
+	const SlTouch* found = 0;
+	for (unsigned int i = 0; i < pad->m_eventCounts[kList_Active]; ++i)
+	{
+		const SlTouch* const touch = pad->GetTouch(pad->GetDragRange(i), 0);
+		if (touch == 0 || (found != 0 && touch->m_startX >= found->m_startX))
+		{
+			continue;
+		}
+		float startX = touch->m_startX;
+		float startY = touch->m_startY;
+		ControlTouch_ToHud(&startX, &startY);
+		bool isOnOther = false;
+		for (int other : kOthers)
+		{
+			isOnOther = isOnOther || ControlTouch_IsOnModel(startX, startY, other);
+		}
+		if (!isOnOther)
+		{
+			found = touch;
+		}
+	}
+	return found;
 }
 
 // the flick on the drift button, which the stunts' dials read; updated once with the scheme's touches
@@ -878,6 +913,19 @@ void ControlScheme::UpdateTouchTrackers(SlGamepad* pad)
 			}
 		}
 	}
+#ifdef __ANDROID__
+	// (the original's wheel follows the touch furthest left, but here the player can put another button there)
+	const SlTouch* const steering = ControlTouch_FindSteering(touchPad);
+	leftId = 0xFFFF;
+	for (unsigned int i = 0; steering != 0 && i < touchPad->m_eventCounts[3]; ++i)
+	{
+		const unsigned short id = touchPad->GetDragRange(i);
+		if (touchPad->GetTouch(id, 0) == steering)
+		{
+			leftId = id;
+		}
+	}
+#endif
 	if (m_leftTouchId != leftId)
 	{
 		m_tracker.Update(0, 0);

@@ -36,6 +36,9 @@ public:
 	void ShowArrows(bool);
 	void PlaceArrow(HUD::ObjectID, unsigned int firstPicture);
 	void SetPicture(ButtonPart, unsigned int);
+	bool MoveAsEdited(float*, float*) const;
+	bool ScaleAsEdited(float*, float*) const;
+	void TellPlace() const;
 
 	// the iOS version's movements (TouchLayout.h), in frames
 	float m_slide;  // of coming in
