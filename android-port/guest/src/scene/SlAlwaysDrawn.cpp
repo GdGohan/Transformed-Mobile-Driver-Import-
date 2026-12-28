@@ -22,6 +22,7 @@ namespace
 	enum Track : unsigned int
 	{
 		kOceanView = 0xdccd3683,
+		kSambaStudios = 0xd48dbd16,
 		kTempleTrouble = 0x69caf2d6,
 		kSeasonalShrines = 0xed15aee0,
 		kDreamValley = 0x69f5311f,
@@ -42,6 +43,9 @@ namespace
 		{kOceanView, 0xf053eaa0, 0x164, 242},
 		{kOceanView, 0xf053eaa0, 0x1ac, 263},
 		{kOceanView, 0x5ee4573c, 0xc7c, 11},
+
+		{kSambaStudios, 0x6f46d78a, 0x1e4, 0}, // the ceiling of the tunnel after the start
+		{kSambaStudios, 0x5ee4573c, 0x50, 81},
 
 		{kTempleTrouble, 0x5ee4573c, 0x868, 0},
 		{kTempleTrouble, 0xf053eaa0, 0x98, 39},
