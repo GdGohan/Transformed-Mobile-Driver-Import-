@@ -2118,7 +2118,7 @@ void HUD::HUDInstance::Update(float dt)
 	case kHudState_Transforming:
 		break;
 	case kHudState_Hidden:
-		if (RaceHandler::m_pWorld->m_pHUDManager->m_visible == 0)
+		if (RaceHandler::m_pWorld->m_pHUDManager->m_visible == 0 && !RaceHandler::m_pWorld->m_pHUDManager->m_wasShown)
 		{
 			return;
 		}
@@ -2261,6 +2261,12 @@ void HUD::HUDInstance::ChangeScreen(bool isMobile)
 	static_cast<HUD::HUDObject_Position*>(m_elements[HUDElement_Position])->ScreenChanged();
 	static_cast<HUD::HUDObject_GMBattle*>(m_elements[HUDElement_Battle])->ScreenChanged();
 	static_cast<HUD::HUDObject_GMTimeAttackWT*>(m_elements[HUDElement_TimeAttackWT])->ScreenChanged();
+}
+
+bool HUD::HUDInstance::IsHidden() const
+{
+	const CObjectEntry* const place = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewport]);
+	return place == 0 || place->m_deactivated != 0;
 }
 
 void HUD::HUDInstance::ShowPadParts()

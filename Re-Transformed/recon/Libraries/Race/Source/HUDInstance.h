@@ -92,6 +92,8 @@ public:
 #ifdef __ANDROID__
 	// not in the original: the same moment of the race on the iOS version's screen, or on the Windows version's
 	void ChangeScreen(bool isMobile);
+	// whether its scene is off the screen (Hide): HUDManager::m_visible also goes when only some parts are hidden
+	bool IsHidden() const;
 	// the parts that some touch layouts leave out, for a game pad again
 	void ShowPadParts();
 #endif

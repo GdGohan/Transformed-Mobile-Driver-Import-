@@ -2454,7 +2454,7 @@ namespace HUD { void TabletObject_LeaveTouchLayout(unsigned int view); }
 static void RaceHandler_FollowControl()
 {
 	HUD::HUDManager* const hud = RaceHandler::m_pWorld != 0 ? RaceHandler::m_pWorld->m_pHUDManager : 0;
-	if (hud == 0 || hud->m_visible == 0 || RaceHandler::GetNumLocalHumanRacers() != 1)
+	if (hud == 0 || RaceHandler::GetNumLocalHumanRacers() != 1)
 	{
 		return;
 	}
@@ -2462,7 +2462,7 @@ static void RaceHandler_FollowControl()
 	{
 		Racer* const racer = RaceHandler::GetCar(i);
 		if (racer == 0 || racer->m_pUser == 0 || racer->m_view > 3 || hud->m_instances[racer->m_view] == 0 ||
-			RaceHandler::GetIsFinished(racer->m_index) ||
+			hud->m_instances[racer->m_view]->IsHidden() || RaceHandler::GetIsFinished(racer->m_index) ||
 			s_shownControl[racer->m_view] == racer->m_pUser->m_controlOptions.GetActiveAltControl())
 		{
 			continue;
