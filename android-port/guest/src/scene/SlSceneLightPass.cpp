@@ -203,9 +203,6 @@ namespace
 	// shadow (SlShadowSmooth_Set in SlScenePSSMMaskTask.cpp).
 	const float kLeastReach = 1.5f;
 
-	// How much nearer to the sun a point is taken for the split of the whole world, in the world's units.
-	const float kWorldBias = 3.0f;
-
 	// 1 / the faded band of a split that is not faded: any point inside it counts in full.
 	const float kNeverFaded = 1e30f;
 
@@ -693,8 +690,7 @@ namespace
 			m_constants[kBias][3] = mask.m_softness == 1.0f ? 1.0f : 0.0f;
 			if (m_shadowOf == kTheWorld)
 			{
-				// (its texels are wide and its casters coarser than what is seen: with less, the road shades itself)
-				m_constants[kBias][1] = kWorldBias / (2.0f * m_shadows->m_worldSphere.m_sphere.W());
+				m_constants[kBias][1] = SlScenePSSMTask::kWorldBias / (2.0f * m_shadows->m_worldSphere.m_sphere.W());
 			}
 
 			float* const size = m_constants[kShadowSize];

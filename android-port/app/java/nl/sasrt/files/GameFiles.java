@@ -48,7 +48,9 @@ public final class GameFiles {
     folder = context.getExternalFilesDir(null);
     art = new Art(context);
     try {
-      dropWrongData(); // (up to 1.14 it was copied without a look at this)
+      for (String pack : PcVersion.PACKS) {
+        dropWrongList(pack); // (up to 1.14 they were copied without a look at this)
+      }
     } catch (IOException e) {
       // it stays: the game tells what is wrong with it
     }
@@ -66,10 +68,10 @@ public final class GameFiles {
     return null;
   }
 
-  /** Deletes the list of the game's data when it is of another version, so that it counts as missing; whether it was. */
-  boolean dropWrongData() throws IOException {
-    File list = new File(folder, PcVersion.DATA + Packs.LIST);
-    return list.isFile() && !PcVersion.isRightData(Files.readAllBytes(list.toPath())) && list.delete();
+  /** Deletes the list of a pack when it is of another version, so that it counts as missing; whether it was. */
+  boolean dropWrongList(String pack) throws IOException {
+    File list = new File(folder, pack + Packs.LIST);
+    return list.isFile() && !PcVersion.isRightList(pack, Files.readAllBytes(list.toPath())) && list.delete();
   }
 
   /** Where the pictures of the touch buttons are, of one of the two layouts: made the first time. Null: it can't be done. */

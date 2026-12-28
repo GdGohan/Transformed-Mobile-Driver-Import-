@@ -500,13 +500,46 @@ index 5a92d4f..dbf9c48 100644
      bool m_d16s8Support;
  
 diff --git a/src/d3d9/d3d9_shader.cpp b/src/d3d9/d3d9_shader.cpp
-index e0f77eb..529dc03 100644
+index e0f77eb..29b675d 100644
 --- a/src/d3d9/d3d9_shader.cpp
 +++ b/src/d3d9/d3d9_shader.cpp
-@@ -1094,6 +1094,58 @@ namespace dxvk {
+@@ -1094,6 +1094,91 @@ namespace dxvk {
  
    public:
  
++    // Android port: a half ends at 65504, so the square of what is longer than 255 doesn't fit: a direction made out of
++    // two places was 0 then (the ice and the Race of Ages island of the menu, all glow). The length of what isn't
++    // a half itself is worked out in full. Shader model 2 and 3.
++    template<typename Code>
++    static void KeepLengthsPrecise(Code& code) {
++      const uint32_t cHalf = 1u << 21, cRcp = 6, cRsq = 7, cDp3 = 8, cNrm = 36;
++      uint32_t* w = reinterpret_cast<uint32_t*>(code.data());
++      const size_t size = code.size() / 4;
++      if (size < 2 || ((w[0] >> 8) & 0xff) < 2)
++        return;
++
++      std::array<uint8_t, 64> halves = { };  // for each temporary register, the parts that a half was written to last
++      auto isTemp = [&] (uint32_t token) { return !((token >> 28) & 7) && !((token >> 11) & 3) && (token & 0x7ff) < halves.size(); };
++      auto isHalf = [&] (uint32_t token) { return isTemp(token) && (halves[token & 0x7ff] >> ((token >> 16) & 3) & 1); };
++
++      for (size_t i = 1; i < size && (w[i] & 0xffff) != 0xffff; ) {
++        const uint32_t op = w[i] & 0xffff;
++        if (op == 0xfffe) { i += 1 + ((w[i] >> 16) & 0x7fff); continue; }  // a comment
++        const size_t end = std::min(size, i + 1 + ((w[i] >> 24) & 0xf));
++        const size_t first = i + 2 + ((w[i] >> 28) & 1);  // the first source, after a predicate
++        if ((op == cRcp || op == cRsq || op == cNrm || (op == cDp3 && first + 1 < end && w[first] == w[first + 1]))
++         && first < end && !isHalf(w[first]))
++          w[i + 1] &= ~cHalf;
++        const bool writes = op != 0 && op != 31 && op != 81 && op != 47 && op != 48 && op != 65 && !(op >= 25 && op <= 30) && !(op >= 38 && op <= 45);
++        if (writes && i + 1 < end && isTemp(w[i + 1])) {
++          uint8_t& parts = halves[w[i + 1] & 0x7ff];
++          const uint8_t mask = (w[i + 1] >> 16) & 15;
++          parts = (w[i + 1] & cHalf) ? parts | mask : parts & ~mask;
++        }
++        i = end;
++      }
++    }
++
 +    // Android port: takes the half precision mark off all that a texture coordinate or a derivative is made from (reflections come
 +    // out as noise otherwise); colours and light keep it. Shader model 2 and 3, from the last instruction back to the first.
 +    template<typename Code>
@@ -562,12 +595,14 @@ index e0f77eb..529dc03 100644
      D3D9ShaderConverter(
        const DxvkShaderHash&           ShaderKey,
        const D3D9ShaderOptions&        Options,
-@@ -1102,6 +1154,15 @@ namespace dxvk {
+@@ -1102,6 +1187,17 @@ namespace dxvk {
      : m_key(ShaderKey), m_options(Options), m_analysis(ShaderAnalysis) {
        m_dxbc.resize(m_analysis.GetLength());
        std::memcpy(m_dxbc.data(), pShaderBytecode, m_dxbc.size());
-+      if (m_key.stage() == VK_SHADER_STAGE_FRAGMENT_BIT)
++      if (m_key.stage() == VK_SHADER_STAGE_FRAGMENT_BIT) {
++        KeepLengthsPrecise(m_dxbc);
 +        KeepCoordinatesPrecise(m_dxbc);
++      }
 +      // for testing: SASRT_HALFBIT=<n>, half precision only in the programs whose name has bit n of its first two digits set; SASRT_HALFNOT=<start of a name>, not in that one
 +      static const char* const s_bit = getenv("SASRT_HALFBIT"); static const char* const s_not = getenv("SASRT_HALFNOT");
 +      if (s_bit || s_not) {

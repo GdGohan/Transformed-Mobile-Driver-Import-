@@ -158,7 +158,7 @@ final class FileCopier {
         if (wrong != null) {
           return PcVersion.isCutOff(wrong);
         }
-        if (pack.equals(PcVersion.DATA) && files.dropWrongData()) {
+        if (files.dropWrongList(pack)) {
           return PcVersion.isOther(pack + Packs.LIST);
         }
       }

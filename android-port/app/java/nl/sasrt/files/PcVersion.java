@@ -17,9 +17,15 @@ public final class PcVersion {
   static final String FRONTEND_LIST = "Data/Frontend.toc";
   static final String FRONTEND_PART = "Data/Frontend.M00";
   static final String DATA = "Data/GameData";
-  static final String[] PACKS = {FRONTEND, "Data/GameAssets", DATA};
+  static final String ASSETS = "Data/GameAssets";
+  static final String[] PACKS = {FRONTEND, ASSETS, DATA};
   /** In the pack DATA of the version that the program is of: without it the game stops while it loads. */
   private static final String RACERS = "gamedata/racers.zat";
+  /** In the pack ASSETS. The game picks its opponents out of them, and one without files made it stop during the race. */
+  private static final String[] CHARACTERS = {"aiai", "alexkidd", "amigo", "amy", "bdjoe", "beat", "danicapatrick",
+      "dragon", "eggman", "footballmanager", "gilius", "gum", "joemusashi", "knuckles", "meemee", "metalsonic", "nights",
+      "pudding", "reala", "segabot", "shadow", "shogun", "sonic", "summer", "tails", "teamfortress", "ulala", "vyse",
+      "winter", "wreckitralph", "yogscast"};
 
   static final String[] NEEDED = {FRONTEND_PART, FRONTEND_LIST, "Data/GameAssets.M00", "Data/GameAssets.M01",
       "Data/GameAssets.toc", "Data/GameData.M00", "Data/GameData.toc", Sounds.BANKS, "Data/sound/StreamsEng.pck",
@@ -96,15 +102,25 @@ public final class PcVersion {
         return isCutOff(lacking);
       }
     }
-    if (!isRightData(Packs.readList(files, DATA))) {
-      return isOther(DATA + Packs.LIST);
+    for (String pack : PACKS) {
+      if (!isRightList(pack, Packs.readList(files, pack))) {
+        return isOther(pack + Packs.LIST);
+      }
     }
     return Image.fits(context, readProgram(files)) ? null : isOther(PROGRAM);
   }
 
-  /** Whether the list of the pack DATA is the one of the version that the app needs, and not of an older or changed one. */
-  static boolean isRightData(byte[] list) {
-    return Art.find(list, RACERS) != null;
+  /** Whether the list of a pack is of the version that the app needs, and not of an older or changed one. */
+  static boolean isRightList(String pack, byte[] list) {
+    if (pack.equals(DATA)) {
+      return Art.find(list, RACERS) != null;
+    }
+    for (String character : pack.equals(ASSETS) ? CHARACTERS : new String[0]) {
+      if (Art.find(list, "characters/" + character + "/" + character + ".cpu.spc") == null) {
+        return false;
+      }
+    }
+    return true;
   }
 
   static String isCutOff(String name) {

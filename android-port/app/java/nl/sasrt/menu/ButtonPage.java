@@ -15,27 +15,27 @@ import nl.sasrt.sound.Sound;
 
 /**
  * The game's touch buttons as they are over a race, but over a picture: the player drags them to where they are to be,
- * and makes them larger or smaller.
+ * and pinches them to make them larger or smaller.
  */
 final class ButtonPage extends MenuPage {
-  private static final float WIDE = 600;
-  private static final float TALL = 330;
-  private static final float SIDE = 40;
-  private static final float SLIDER_AT = 138;
-  private static final float SLIDER_SCALE = 1.1f;
-  private static final float KNOB = 32; // half of it
+  // the row at the top: its buttons, and under them what there is to say
+  private static final float TOP = 16;
+  private static final float TOP_WINDOWS = 84; // (the pause button of that layout is above it)
+  private static final float WIDE = 240;
+  private static final float WHEEL_WIDE = 380;
+  private static final float TALL = 54;
+  private static final float GAP = 14;
+  private static final float TEXT_WIDE = 700;
+  private static final float TEXT_TALL = 40;
   private static final float LEAST_SIZE = .5f;
   private static final float MOST_SIZE = 2;
-  private static final float SIZE_STEP = .05f;
-  private static final float WHEEL_TOP = 184;
-  private static final float LAST_TOP = 252;
-  private static final float ROW = 54;
+  private static final float LEAST_PINCH = 30; // how near two fingers count
   private static final float LEAST_TOUCH = 40; // round a small button
 
   private static final int NONE = -1;
 
   /** What a finger is on. */
-  private enum Held { NOTHING, BUTTON, SLIDER, WHEEL, RESET, DONE }
+  private enum Held { NOTHING, BUTTON, PINCH, WHEEL, RESET, DONE }
 
   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF box = new RectF();
@@ -49,6 +49,8 @@ final class ButtonPage extends MenuPage {
   private boolean isOnHeld; // the finger hasn't slid off it
   private float lastX;
   private float lastY;
+  /** Of the button that is pinched: its size for two fingers that are 1 apart. */
+  private float sizeForPinch;
 
   ButtonPage(MenuView menu) {
     super(menu);
@@ -107,14 +109,6 @@ final class ButtonPage extends MenuPage {
     return places.radius(button, layout.width, height());
   }
 
-  private float left() {
-    return (layout.width - WIDE) / 2;
-  }
-
-  private float top() {
-    return (MenuLayout.HEIGHT - TALL) / 2;
-  }
-
   // ---- drawing
 
   @Override
@@ -123,7 +117,7 @@ final class ButtonPage extends MenuPage {
     if (pictures == null) {
       return; // (a moment)
     }
-    drawWindow(canvas);
+    drawTop(canvas);
     for (int i = 0; i < pictures.length; i++) {
       if (pictures[i] != null) {
         painter.drawPicture(
@@ -145,53 +139,38 @@ final class ButtonPage extends MenuPage {
     canvas.drawCircle(x(button), y(button), radius, ring);
   }
 
-  private void drawWindow(Canvas canvas) {
-    float left = left();
-    float top = top();
-    painter.drawPanel(canvas, left, top, left + WIDE, top + TALL,
-        chosen == NONE ? say("TOUCH BUTTONS") : places.name(chosen).toUpperCase(Locale.ROOT));
-    if (chosen == NONE) {
-      painter.setTextColour(Color.WHITE);
-      painter.wrap(canvas, say("Drag a button to where you want it. Tap one to change its size."), layout.width / 2,
-          top + 106, WIDE - 2 * SIDE, 19, 30, Letters.ROUND_X);
-    } else {
-      painter.drawFitted(canvas, painter.din, say("Size"), layout.width / 2, top + 92, 19, WIDE - 2 * SIDE,
-          Letters.ROUND_X, Color.WHITE);
-      drawSlider(canvas);
-    }
+  private void drawTop(Canvas canvas) {
     if (hasWheelRow()) {
-      drawButton(canvas, Held.WHEEL, say(places.wheelStays ? "STAYS IN ITS PLACE" : "COMES TO YOUR THUMB"));
+      drawButton(canvas, Held.WHEEL, say(places.wheelStays ? "WHEEL: FIXED" : "WHEEL: UNDER YOUR THUMB"));
     }
     drawButton(canvas, Held.RESET, say("RESET ALL"));
     drawButton(canvas, Held.DONE, say("DONE"));
-  }
-
-  private void drawSlider(Canvas canvas) {
-    float left = left() + SIDE;
-    float right = left() + WIDE - SIDE;
-    float y = top() + SLIDER_AT;
-    float part = (places.size[chosen] - LEAST_SIZE) / (MOST_SIZE - LEAST_SIZE);
-    float knob = left + KNOB + (right - left - 2 * KNOB) * part;
-    painter.parts.slider(canvas, left, right, y, SLIDER_SCALE, (knob - left) / (right - left));
-    painter.parts.knob(canvas, knob, y, SLIDER_SCALE);
-    painter.drawBold(canvas, Math.round(places.size[chosen] * 100) + "%", knob, y + 6, 15, Letters.ROUND_X);
+    String text = chosen == NONE ? say("Drag a button to move it. Pinch it with two fingers to change its size.")
+                                 : places.name(chosen) + "  " + Math.round(places.size[chosen] * 100) + "%";
+    float top = top() + TALL + 10;
+    float middle = layout.width / 2;
+    painter.parts.value(canvas, middle - TEXT_WIDE / 2, top, middle + TEXT_WIDE / 2, top + TEXT_TALL);
+    painter.drawFitted(canvas, painter.din, text, middle, top + 27, 18, TEXT_WIDE - 40, Letters.ROUND_X, Color.WHITE);
   }
 
   /** Only the mobile version's wheel comes to the thumb. */
   private boolean hasWheelRow() {
-    return chosen == ButtonPlaces.WHEEL && !places.isWindows;
+    return !places.isWindows;
+  }
+
+  private float top() {
+    return places.isWindows ? TOP_WINDOWS : TOP;
   }
 
   private void place(Held button) {
-    float left = left() + SIDE;
-    float right = left() + WIDE - SIDE;
+    float wheel = hasWheelRow() ? WHEEL_WIDE + GAP : 0;
+    float left = (layout.width - wheel - 2 * WIDE - GAP) / 2;
     if (button == Held.WHEEL) {
-      box.set(left, top() + WHEEL_TOP, right, top() + WHEEL_TOP + ROW);
+      box.set(left, top(), left + WHEEL_WIDE, top() + TALL);
       return;
     }
-    float half = (right - left - 16) / 2;
-    float from = button == Held.RESET ? left : right - half;
-    box.set(from, top() + LAST_TOP, from + half, top() + LAST_TOP + ROW);
+    left += wheel + (button == Held.DONE ? WIDE + GAP : 0);
+    box.set(left, top(), left + WIDE, top() + TALL);
   }
 
   private void drawButton(Canvas canvas, Held button, String label) {
@@ -213,18 +192,25 @@ final class ButtonPage extends MenuPage {
       case MotionEvent.ACTION_DOWN:
         held = at(x, y);
         isOnHeld = true;
-        if (held == Held.SLIDER) {
-          slideTo(x);
-        }
+        break;
+      case MotionEvent.ACTION_POINTER_DOWN:
+        startPinch(event);
         break;
       case MotionEvent.ACTION_MOVE:
         if (held == Held.BUTTON) {
           move(x - lastX, y - lastY);
-        } else if (held == Held.SLIDER) {
-          slideTo(x);
+        } else if (held == Held.PINCH) {
+          pinch(event);
         } else if (held != Held.NOTHING) {
           place(held);
           isOnHeld = box.contains(x, y);
+        }
+        break;
+      case MotionEvent.ACTION_POINTER_UP:
+        if (held == Held.PINCH) {
+          held = Held.NOTHING; // the finger that is left doesn't drag it along
+          moveInside();
+          places.save();
         }
         break;
       case MotionEvent.ACTION_UP:
@@ -241,17 +227,39 @@ final class ButtonPage extends MenuPage {
     lastY = y;
   }
 
-  /** The buttons lie over the window, so one of them comes first. */
+  /** Two fingers are for the button that one of them is on, else for the one that lies nearest between them. */
+  private void startPinch(MotionEvent event) {
+    if (event.getPointerCount() != 2 || held != Held.BUTTON && held != Held.NOTHING) {
+      return;
+    }
+    if (held == Held.NOTHING) {
+      int touched = nearest(layout.x(event, 1), layout.y(event, 1), 1);
+      chosen = touched != NONE ? touched
+                               : nearest((layout.x(event, 0) + layout.x(event, 1)) / 2,
+                                     (layout.y(event, 0) + layout.y(event, 1)) / 2, Float.MAX_VALUE);
+    }
+    held = Held.PINCH;
+    sizeForPinch = places.size[chosen] / apart(event);
+  }
+
+  private void pinch(MotionEvent event) {
+    if (event.getPointerCount() >= 2) {
+      float size = Math.max(LEAST_SIZE, Math.min(MOST_SIZE, sizeForPinch * apart(event)));
+      places.size[chosen] = Math.round(size * 100) / 100f;
+    }
+  }
+
+  private float apart(MotionEvent event) {
+    return Math.max(LEAST_PINCH, (float) Math.hypot(
+        layout.x(event, 0) - layout.x(event, 1), layout.y(event, 0) - layout.y(event, 1)));
+  }
+
+  /** The buttons of the game lie over those at the top, so one of them comes first. */
   private Held at(float x, float y) {
-    int touched = nearest(x, y);
+    int touched = nearest(x, y, 1);
     if (touched != NONE) {
       chosen = touched;
       return Held.BUTTON;
-    }
-    box.set(left(), top(), left() + WIDE, top() + TALL);
-    if (!box.contains(x, y)) {
-      chosen = NONE;
-      return Held.NOTHING;
     }
     for (Held button : new Held[] {Held.WHEEL, Held.RESET, Held.DONE}) {
       place(button);
@@ -259,16 +267,17 @@ final class ButtonPage extends MenuPage {
         return button;
       }
     }
-    boolean isAtSlider = chosen != NONE && Math.abs(y - top() - SLIDER_AT) < KNOB * SLIDER_SCALE;
-    return isAtSlider ? Held.SLIDER : Held.NOTHING;
+    chosen = NONE;
+    return Held.NOTHING;
   }
 
-  private int nearest(float x, float y) {
+  /** Of those within reach, in times their own radius. */
+  private int nearest(float x, float y, float reach) {
     int nearest = NONE;
     double least = Double.MAX_VALUE;
     for (int i = 0; i < places.count(); i++) {
       double distance = Math.hypot(x - x(i), y - y(i));
-      if (distance < Math.max(radius(i), LEAST_TOUCH) && distance < least) {
+      if (distance < Math.max(radius(i), LEAST_TOUCH) * reach && distance < least) {
         least = distance;
         nearest = i;
       }
@@ -284,15 +293,16 @@ final class ButtonPage extends MenuPage {
         height());
   }
 
-  private static float within(float value, float least, float most) {
-    return Math.max(Math.min(least, 0), Math.min(Math.max(most, 0), value));
+  /** All of a button that has become too large for where it is. */
+  private void moveInside() {
+    float radius = radius(chosen);
+    float x = Math.max(radius, Math.min(layout.width - radius, x(chosen)));
+    float y = Math.max(radius - layout.above, Math.min(height() - layout.above - radius, y(chosen)));
+    places.move(chosen, x - x(chosen), y - y(chosen), layout.width, height());
   }
 
-  private void slideTo(float x) {
-    float left = left() + SIDE + KNOB;
-    float right = left() + WIDE - SIDE - KNOB;
-    float part = Math.max(0, Math.min(1, (x - left) / (right - left)));
-    places.size[chosen] = Math.round((LEAST_SIZE + (MOST_SIZE - LEAST_SIZE) * part) / SIZE_STEP) * SIZE_STEP;
+  private static float within(float value, float least, float most) {
+    return Math.max(Math.min(least, 0), Math.min(Math.max(most, 0), value));
   }
 
   private void letGo() {
@@ -310,7 +320,7 @@ final class ButtonPage extends MenuPage {
     places.save();
     if (button == Held.DONE) {
       menu.goBack();
-    } else if (button != Held.BUTTON && button != Held.SLIDER) {
+    } else if (button == Held.WHEEL || button == Held.RESET) {
       Sound.make(Sound.SELECT);
     }
   }

@@ -16,14 +16,20 @@ import nl.sasrt.common.PadState;
 public final class PadChoice {
   // A button is a number: 0 to 15 are XInput's bits, then come the triggers and the ways of the sticks. The game's side
   // (host/windows/pad_buttons.h) has the same order, also of the actions.
-  private static final int LEFT_TRIGGER = 16;
-  private static final int RIGHT_TRIGGER = 17;
+  public static final int LEFT_BUMPER = 8;
+  public static final int RIGHT_BUMPER = 9;
+  public static final int LEFT_TRIGGER = 16;
+  public static final int RIGHT_TRIGGER = 17;
   private static final int STICKS = 18;
   private static final int BUTTONS = STICKS + 8;
   /** What the game has for each action. */
   private static final int[] OWN = {RIGHT_TRIGGER, LEFT_TRIGGER, 12, 14, 25, 24, 22, 23, 18, 19, 21, 20, 4};
   public static final int ACTIONS = OWN.length;
   private static final int AS_THE_GAME = -1;
+
+  /** What each button looks like, for those that are there as a picture of an Xbox controller's. */
+  public static final String[] PICTURES = {null, null, null, null, "pad_start", "pad_back", null, null, "pad_lb", "pad_rb",
+      null, null, "pad_a", "pad_b", "pad_x", "pad_y", "pad_lt", "pad_rt"};
 
   private static final int SONY = 0x054c;
   private static final float IS_PRESSED = 0.6f;
@@ -84,7 +90,8 @@ public final class PadChoice {
     return false;
   }
 
-  private int button(int action) {
+  /** By the numbers above. */
+  public int button(int action) {
     return isChanged(action) ? chosen[action] : OWN[action];
   }
 
@@ -140,11 +147,29 @@ public final class PadChoice {
     return ((button - STICKS) % 2 == 0 ? -value : value) > IS_PRESSED;
   }
 
+  /** Which way a button of the D-pad or of a stick goes: 1 is to the right, 0 neither way. */
+  public static int across(int button) {
+    return button < 4 ? new int[] {0, 0, -1, 1}[button]
+                      : button >= STICKS ? new int[] {-1, 1, 0, 0}[(button - STICKS) % 4] : 0;
+  }
+
+  /** 1 is down. */
+  public static int down(int button) {
+    return button < 4 ? new int[] {-1, 1, 0, 0}[button]
+                      : button >= STICKS ? new int[] {0, 0, 1, -1}[(button - STICKS) % 4] : 0;
+  }
+
   // ---- words
 
   public static String actionName(int action) {
     return say(new String[] {"Accelerate", "Brake and drift", "Use item", "Look back", "Stunt up", "Stunt down", "Stunt left",
         "Stunt right", "Steer left", "Steer right", "Aim or fly up", "Aim or fly down", "Pause"}[action]);
+  }
+
+  /** One of PICTURES, or null where a name says more. */
+  public String buttonPicture(int action) {
+    int button = button(action);
+    return isSony || button >= PICTURES.length ? null : PICTURES[button];
   }
 
   /** As it stands on the controller. */
