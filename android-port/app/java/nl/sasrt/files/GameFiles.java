@@ -47,6 +47,11 @@ public final class GameFiles {
     this.context = context;
     folder = context.getExternalFilesDir(null);
     art = new Art(context);
+    try {
+      dropWrongData(); // (up to 1.14 it was copied without a look at this)
+    } catch (IOException e) {
+      // it stays: the game tells what is wrong with it
+    }
   }
 
   // ---- what is there
@@ -59,6 +64,12 @@ public final class GameFiles {
       }
     }
     return null;
+  }
+
+  /** Deletes the list of the game's data when it is of another version, so that it counts as missing; whether it was. */
+  boolean dropWrongData() throws IOException {
+    File list = new File(folder, PcVersion.DATA + Packs.LIST);
+    return list.isFile() && !PcVersion.isRightData(Files.readAllBytes(list.toPath())) && list.delete();
   }
 
   /** Whether the game can start. */
