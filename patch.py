@@ -340,7 +340,7 @@ new file mode 100644
 index 0000000..76c0dd2
 --- /dev/null
 +++ b/android-port/host/turnip/vkturn.cpp
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,353 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// libvkturn.so: Vulkan driver selector with persistent diagnostics.
 +#include <dlfcn.h>
@@ -441,6 +441,17 @@ index 0000000..76c0dd2
 +			LOG("ERROR: vkGetInstanceProcAddr is null");
 +			return 0;
 +		}
++		const auto enumerateInstanceVersion = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
++			find(nullptr, "vkEnumerateInstanceVersion"));
++		uint32_t loaderVersion = VK_API_VERSION_1_0;
++		if (enumerateInstanceVersion)
++		{
++			const VkResult loaderResult = enumerateInstanceVersion(&loaderVersion);
++			LOG("Vulkan loader API: %u.%u.%u (VkResult=%d)", VK_VERSION_MAJOR(loaderVersion),
++				VK_VERSION_MINOR(loaderVersion), VK_VERSION_PATCH(loaderVersion), loaderResult);
++		}
++		else
++			LOG("vkEnumerateInstanceVersion unavailable; assuming Vulkan 1.0 loader interface");
 +		const auto create = reinterpret_cast<PFN_vkCreateInstance>(find(nullptr, "vkCreateInstance"));
 +		if (!create)
 +		{
@@ -450,7 +461,9 @@ index 0000000..76c0dd2
 +
 +		VkApplicationInfo application{};
 +		application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-+		application.apiVersion = VK_API_VERSION_1_3;
++		// Probe with Vulkan 1.0 so the instance request itself does not impose the 1.3 gate.
++		// The physical-device API version is checked separately below.
++		application.apiVersion = VK_API_VERSION_1_0;
 +		VkInstanceCreateInfo info{};
 +		info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 +		info.pApplicationInfo = &application;
@@ -499,6 +512,21 @@ index 0000000..76c0dd2
 +				VK_VERSION_PATCH(properties.apiVersion));
 +			LOG("GPU vendorID=0x%04x deviceID=0x%04x driverVersion=%u",
 +				properties.vendorID, properties.deviceID, properties.driverVersion);
++			const auto ask2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
++				find(instance, "vkGetPhysicalDeviceProperties2"));
++			if (ask2)
++			{
++				VkPhysicalDeviceDriverProperties driver{};
++				driver.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
++				VkPhysicalDeviceProperties2 properties2{};
++				properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
++				properties2.pNext = &driver;
++				ask2(chips[i], &properties2);
++				LOG("Driver properties: driverID=%d name=%.128s info=%.256s",
++					driver.driverID, driver.driverName, driver.driverInfo);
++			}
++			else
++				LOG("vkGetPhysicalDeviceProperties2 unavailable; driver identity properties not queried");
 +			if (properties.apiVersion > version)
 +				version = properties.apiVersion;
 +		}
