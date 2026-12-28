@@ -340,7 +340,7 @@ new file mode 100644
 index 0000000..76c0dd2
 --- /dev/null
 +++ b/android-port/host/turnip/vkturn.cpp
-@@ -0,0 +1,353 @@
+@@ -0,0 +1,389 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// libvkturn.so: Vulkan driver selector with persistent diagnostics.
 +#include <dlfcn.h>
@@ -361,6 +361,7 @@ index 0000000..76c0dd2
 +namespace
 +{
 +	PFN_vkGetInstanceProcAddr chosen;
++	void* selectedLibrary = nullptr;
 +	pthread_once_t once = PTHREAD_ONCE_INIT;
 +	pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 +
@@ -433,7 +434,7 @@ index 0000000..76c0dd2
 +		pthread_mutex_unlock(&log_mutex);
 +	}
 +
-+	// Highest Vulkan API version exposed by the physical devices, or zero on failure.
++	// Safely probes the system driver using Vulkan 1.0 core entry points.
 +	uint32_t Version(PFN_vkGetInstanceProcAddr find)
 +	{
 +		if (!find)
@@ -462,7 +463,7 @@ index 0000000..76c0dd2
 +		VkApplicationInfo application{};
 +		application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 +		// Probe with Vulkan 1.0 so the instance request itself does not impose the 1.3 gate.
-+		// The physical-device API version is checked separately below.
++		// This probe is used only to decide whether the system driver is suitable.
 +		application.apiVersion = VK_API_VERSION_1_0;
 +		VkInstanceCreateInfo info{};
 +		info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -512,21 +513,6 @@ index 0000000..76c0dd2
 +				VK_VERSION_PATCH(properties.apiVersion));
 +			LOG("GPU vendorID=0x%04x deviceID=0x%04x driverVersion=%u",
 +				properties.vendorID, properties.deviceID, properties.driverVersion);
-+			const auto ask2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
-+				find(instance, "vkGetPhysicalDeviceProperties2"));
-+			if (ask2)
-+			{
-+				VkPhysicalDeviceDriverProperties driver{};
-+				driver.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
-+				VkPhysicalDeviceProperties2 properties2{};
-+				properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-+				properties2.pNext = &driver;
-+				ask2(chips[i], &properties2);
-+				LOG("Driver properties: driverID=%d name=%.128s info=%.256s",
-+					driver.driverID, driver.driverName, driver.driverInfo);
-+			}
-+			else
-+				LOG("vkGetPhysicalDeviceProperties2 unavailable; driver identity properties not queried");
 +			if (properties.apiVersion > version)
 +				version = properties.apiVersion;
 +		}
@@ -572,10 +558,11 @@ index 0000000..76c0dd2
 +		LOG("Setting %s = %s", name, text[0] ? text : "(empty)");
 +	}
 +
-+	// Loads a driver from folder; rejects it if it does not expose Vulkan 1.3.
++	// Loads an alternate driver without consulting the system driver's Vulkan version.
++	// The selected driver's real capabilities are left untouched; DXVK will validate them.
 +	PFN_vkGetInstanceProcAddr Load(const char* hooks, const char* folder, const char* name)
 +	{
-+		LOG("Loading Vulkan library: folder=%s library=%s", folder, name);
++		LOG("Loading alternate Vulkan driver: folder=%s library=%s", folder, name);
 +		void* const library = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL,
 +			ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks, folder, name, nullptr, nullptr);
 +		if (!library)
@@ -585,18 +572,12 @@ index 0000000..76c0dd2
 +		}
 +		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
 +		if (!find)
-+		{
++	\t{
 +			LOG("ERROR: vkGetInstanceProcAddr not found in %s: %s", name, dlerror());
 +			return nullptr;
 +		}
-+		const uint32_t version = Version(find);
-+		if (version < VK_API_VERSION_1_3)
-+		{
-+			LOG("ERROR: driver %s rejected; Vulkan 1.3 required, detected %u.%u.%u",
-+				name, VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version), VK_VERSION_PATCH(version));
-+			return nullptr;
-+		}
-+		LOG("Driver %s passed Vulkan 1.3 validation", name);
++		selectedLibrary = library; // Keep the module alive for every function pointer it returns.
++		LOG("Alternate driver %s loaded; host Vulkan version is not used as a gate", name);
 +		return find;
 +	}
 +
@@ -686,14 +667,70 @@ index 0000000..76c0dd2
 +			LOG("ERROR: built-in Turnip unavailable; retaining system driver");
 +		LOG("========== Vulkan driver initialization finished ==========");
 +	}
++
++	VkInstance lastInstance = VK_NULL_HANDLE;
++
++	VkResult VKAPI_CALL TraceCreateInstance(const VkInstanceCreateInfo* info,
++		const VkAllocationCallbacks* allocator, VkInstance* instance)
++	{
++		const auto real = chosen ? reinterpret_cast<PFN_vkCreateInstance>(chosen(nullptr, "vkCreateInstance")) : nullptr;
++		if (!real)
++		{
++			LOG("FATAL: vkCreateInstance dispatch pointer is NULL");
++			return VK_ERROR_INITIALIZATION_FAILED;
++		}
++		const uint32_t api = info && info->pApplicationInfo ? info->pApplicationInfo->apiVersion : VK_API_VERSION_1_0;
++		LOG("CALL vkCreateInstance: requestedAPI=%u.%u.%u layers=%u extensions=%u",
++			VK_VERSION_MAJOR(api), VK_VERSION_MINOR(api), VK_VERSION_PATCH(api),
++			info ? info->enabledLayerCount : 0, info ? info->enabledExtensionCount : 0);
++		const VkResult result = real(info, allocator, instance);
++		if (result == VK_SUCCESS && instance)
++			lastInstance = *instance;
++		LOG("RETURN vkCreateInstance: VkResult=%d instance=%p", result,
++			(result == VK_SUCCESS && instance) ? reinterpret_cast<void*>(*instance) : nullptr);
++		return result;
++	}
++
++	VkResult VKAPI_CALL TraceCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo* info,
++		const VkAllocationCallbacks* allocator, VkDevice* device)
++	{
++		const auto real = chosen && lastInstance
++			? reinterpret_cast<PFN_vkCreateDevice>(chosen(lastInstance, "vkCreateDevice")) : nullptr;
++		if (!real)
++		{
++			LOG("FATAL: vkCreateDevice dispatch pointer is NULL (instance=%p)", lastInstance);
++			return VK_ERROR_INITIALIZATION_FAILED;
++		}
++		LOG("CALL vkCreateDevice: physicalDevice=%p queues=%u extensions=%u",
++			reinterpret_cast<void*>(physicalDevice), info ? info->queueCreateInfoCount : 0,
++			info ? info->enabledExtensionCount : 0);
++		const VkResult result = real(physicalDevice, info, allocator, device);
++		LOG("RETURN vkCreateDevice: VkResult=%d device=%p", result,
++			(result == VK_SUCCESS && device) ? reinterpret_cast<void*>(*device) : nullptr);
++		return result;
++	}
++
 +} // namespace
 +
 +extern "C" __attribute__((visibility("default"))) PFN_vkVoidFunction vkGetInstanceProcAddr(
 +	VkInstance instance, const char* name)
 +{
 +	pthread_once(&once, Choose);
-+	return chosen ? chosen(instance, name) : nullptr;
++	if (!chosen || !name)
++	{
++		LOG("GIPA request rejected: chosen=%d name=%s", chosen != nullptr, name ? name : "(null)");
++		return nullptr;
++	}
++	if (strcmp(name, "vkCreateInstance") == 0)
++		return reinterpret_cast<PFN_vkVoidFunction>(&TraceCreateInstance);
++	if (strcmp(name, "vkCreateDevice") == 0)
++		return reinterpret_cast<PFN_vkVoidFunction>(&TraceCreateDevice);
++	const PFN_vkVoidFunction function = chosen(instance, name);
++	if (!function)
++		LOG("GIPA returned NULL: instance=%p symbol=%s", instance, name);
++	return function;
 +}
+
 diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
 index 175faf2..bba2fec 100644
 --- a/android-port/patches/dxvk.patch
