@@ -40,12 +40,6 @@ void HostShake(int number, float heavy, float light);
 // Waits until a pad is to shake in another way: its number, and each motor in 8 bits (the heavy one first).
 int HostNextShake();
 
-// ---- windows/button_edits.cpp, for the app's screen in which the player moves the touch buttons
-
-// From its own place, in widths and heights of the 16:9 area; size 1 is its own.
-void HostEditButton(int button, float across, float down, float size);
-bool HostButtonArea(int button, float* leftTopRightBottom); // parts of the screen; false: it isn't shown
-
 // ---- the graphics
 
 void HostD3DReport(int frames); // what the calls took since the last time, in the log

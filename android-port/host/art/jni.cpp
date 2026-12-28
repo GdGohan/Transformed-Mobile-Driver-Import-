@@ -62,6 +62,16 @@ extern "C"
 		return Try(env, [&] { art::MakeTestButtons(TextOf(env, ios), TextOf(env, out)); });
 	}
 
+	JNIEXPORT jstring JNICALL Java_nl_sasrt_files_Art_iosButtons(JNIEnv* env, jclass, jstring ios, jstring out)
+	{
+		return Try(env, [&] { art::MakeIosButtonPictures(TextOf(env, ios), TextOf(env, out)); });
+	}
+
+	JNIEXPORT jstring JNICALL Java_nl_sasrt_files_Art_windowsButtons(JNIEnv* env, jclass, jstring data, jstring out)
+	{
+		return Try(env, [&] { art::MakeWindowsButtonPictures(TextOf(env, data), TextOf(env, out)); });
+	}
+
 	JNIEXPORT jlongArray JNICALL Java_nl_sasrt_files_Art_sizes(JNIEnv* env, jclass, jbyteArray toc)
 	{
 		try

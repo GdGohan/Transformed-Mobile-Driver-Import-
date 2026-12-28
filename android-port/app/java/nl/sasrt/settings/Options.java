@@ -27,8 +27,6 @@ public final class Options {
   private static final String CONTROLS_KEY = "touchcontrols";
   /** What tells the game to open everything, and GameActivity to give it another save. */
   public static final String ALL_UNLOCKED = "SART_UNLOCKALL=1";
-  /** Among them with the touch buttons of the Windows version. */
-  public static final String WINDOWS_CONTROLS = "SART_TOUCHMODE=windows";
   /** Among them when the player wants to see how many frames a second there are. */
   public static final String SHOWS_RATE = "SASRT_SHOWFPS=1";
 
@@ -184,6 +182,11 @@ public final class Options {
     return hasWindowsControls() ? "Windows" : "Android/iOS";
   }
 
+  /** Of the touch controls that are chosen. */
+  public ButtonPlaces buttonPlaces() {
+    return new ButtonPlaces(context, hasWindowsControls());
+  }
+
   /** Whether the player moved buttons of the touch controls that are chosen, or changed their size. */
   public boolean hasOwnButtonPlaces() {
     return ButtonPlaces.areChanged(context, hasWindowsControls());
@@ -237,8 +240,8 @@ public final class Options {
       int value = asItComes ? defaults[level][i] : get(level, i);
       text.append(settings[i].variable).append('=').append(value).append(' ');
     }
-    text.append(hasWindowsControls() ? WINDOWS_CONTROLS : "SART_TOUCHMODE=mobile").append(' ');
-    text.append(new ButtonPlaces(context, hasWindowsControls()).environment());
+    text.append("SART_TOUCHMODE=").append(hasWindowsControls() ? "windows" : "mobile").append(' ');
+    text.append(buttonPlaces().environment());
     if (hasQuickStart()) {
       text.append("SART_SKIPINTRO=1 ");
     }

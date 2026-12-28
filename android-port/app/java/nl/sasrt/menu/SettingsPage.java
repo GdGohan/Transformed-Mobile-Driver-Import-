@@ -327,7 +327,7 @@ final class SettingsPage extends MenuPage {
     row.help = say("Drag the buttons to where you want them, and make them larger or smaller. For the touch controls chosen above.");
     row.label = say("Edit");
     row.isChanged = options.hasOwnButtonPlaces();
-    row.open = menu.host::editButtons;
+    row.open = () -> menu.show(MenuView.Page.BUTTONS);
   }
 
   private void fillPadButtonsRow() {

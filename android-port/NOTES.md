@@ -83,7 +83,7 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 | `SART_ONELAP=1` `SART_GIVE=<item>` `SART_HUDTEST=1` | een ronde, een item in de hand, alle meldingen achter elkaar |
 | `SART_TOUCHMODE=mobile\|windows` `SART_LANGUAGE=0..4` `SART_SAVEFILE` | bediening, taal (Engels, Frans, Duits, Italiaans, Spaans), eigen voortgang |
 | `SASRT_TOUCH="start,x,y,x2,y2,seconden;..."` | vingers op het scherm, x en y in duizendsten |
-| `SART_BUTTONS` `SART_WHEELSTAYS=1` `SASRT_EDITBUTTONS=1` | eigen plekken van de touchknoppen, en het scherm daarvoor |
+| `SART_BUTTONS` `SART_WHEELSTAYS=1` | eigen plekken van de touchknoppen (`TouchEdits.h`) |
 | `SASRT_TILT=rechts,achterover` | kantelen in graden, zonder sensor |
 | `SASRT_SIZE=BxH` `SASRT_SHOTS=<seconden>` | maat van het beeld, en hoe vaak er een bewaard wordt |
 | `SASRT_FULLHZ=1` `SART_FRAMECAP=0` `SASRT_PASSTIMES=1` | meten zonder limiet, tijd per tekenronde |
@@ -150,7 +150,10 @@ Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoo
 - **Eigen knoppen** (sinds 1.15, melding #25): Settings, General, "Controller buttons" (`PadPage.java`, `PadChoice.java`), per controller bewaard op maker en product in `shared_prefs/pads.xml`. De omzetting zit in de host (`host/windows/pad_buttons.cpp`), vlak voor XInput, en geldt alleen zolang de speler rijdt: het spel meldt dat bij elke spelstap (`h_PadDrives` in `BehaviourHuman.cpp`). In menu's blijven de knoppen dus gewoon. Wat op de overgang ingedrukt was, telt daar niet als druk: anders kiest gas op A meteen iets in het pauzemenu.
 
 ### Eigen plek voor de touchknoppen
-Sinds 1.15 (melding #23 en #25): Settings, General, "Touch buttons". Het spel laadt dan een race die na 150 stappen stilstaat (`SASRT_EDITBUTTONS=1`, `DeviceTest.cpp`), en `ButtonEditor.java` ligt eroverheen: slepen, 50 tot 200%, en bij de mobiele indeling een stuurwiel dat blijft staan. De knoppen zijn de echte van het spel; dat meldt waar ze staan (`TabletObject::TellPlace`) en verplaatst ze (`TouchEdits.h`, `host/windows/button_edits.cpp`).
+Sinds 1.15 (melding #23 en #25): Settings, General, "Touch buttons" (`ButtonPage.java`, `ButtonPlaces.java`): slepen, 50 tot 200%, en bij de mobiele indeling een stuurwiel dat blijft staan. Het is een pagina van de app over het plaatje van het startscherm; het spel start er niet voor. Een eerste versie laadde een stilstaande race: te traag en te zwaar.
+- De knopplaatjes maakt de app bij de eerste keer openen uit de bestanden van de speler (`MakeIosButtonPictures` en `MakeWindowsButtonPictures` in `host/art/touch_buttons.cpp`, een kwart seconde in de emulator). Tekenen gaat voor beide versies met dezelfde code (`Scene::Draw`).
+- De eigen plekken staan in `ButtonPlaces.java`: mobiel gelijk aan `TouchLayout.h`, Windows afgelezen uit het spel. Verandert `TouchLayout.h`, dan daar ook. Nagekeken door de pagina en een race over elkaar te leggen, met alle knoppen verplaatst en op een andere maat: elke knop valt samen, in beide indelingen (2400x1080).
+- De knop om achterom te kijken staat er niet bij: die toont het spel alleen met de uitgebreide besturing.
 - Per indeling bewaard in `files/buttons_mobile.txt` en `buttons_windows.txt`; het spel krijgt `SART_BUTTONS=<knop>:<opzij>:<omlaag>:<maat>;...` en `SART_WHEELSTAYS=1`. Zonder wijzigingen staat er niets en is alles precies zoals het was.
 - De maten zijn delen van het 16:9-vlak vanaf de eigen plek, dus ze kloppen op elke schermvorm.
 - Het origineel stuurt met de vinger die het meest links begon. Nu eerst met de vinger op het wiel, anders met de meest linkse die niet op een andere knop begon (`ControlTouch_FindSteering`): zo kan het wiel rechts en driften links. Gereden met twee nagebootste vingers (`SASRT_TOUCH`).

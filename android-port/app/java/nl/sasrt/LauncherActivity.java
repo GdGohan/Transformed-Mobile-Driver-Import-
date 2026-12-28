@@ -57,8 +57,6 @@ public class LauncherActivity extends Activity implements MenuView.Host {
   /** The test's race: one of the heaviest tracks, always the same. */
   private static final String TEST_RACE = "SART_AUTORACE=2,1 SART_AUTOHUD=1 SART_SEED=5 SART_SKIPINTRO=1 "
       + "SART_FRAMECAP=0 SASRT_FULLHZ=1 SASRT_SOUND=mute"; // (nothing that lets the chips slow down)
-  /** The race that stands still under the touch buttons while the player moves them. */
-  private static final String BUTTON_RACE = "SART_AUTORACE=0,0 SART_AUTOHUD=1 SART_SEED=5 SART_SKIPINTRO=1 SASRT_SOUND=mute";
   private static final String IS_TESTING = "testing"; // (in the saved state)
 
   final Handler later = new Handler(Looper.getMainLooper());
@@ -338,15 +336,6 @@ public class LauncherActivity extends Activity implements MenuView.Host {
     menu.ask(say("WHICH LEVEL FITS?"),
         say("Let your device drive a race for about a minute. After that you see which level fits it. You can also do this later, at Settings."),
         new String[] {say("START TEST"), say("LATER")}, this::checkBeforeTest);
-  }
-
-  @Override
-  public void editButtons() {
-    if (files.isReady()) {
-      gameStarter.start(options.environment(options.chosenLevel()) + " " + BUTTON_RACE + " " + GameActivity.EDITS_BUTTONS);
-    } else {
-      menu.show(MenuView.Page.FILES);
-    }
   }
 
   @Override

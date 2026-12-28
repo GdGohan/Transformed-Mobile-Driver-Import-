@@ -273,7 +273,7 @@ namespace art
 		}
 
 		// The scene's pictures have to be loaded already: this runs on several threads at once.
-		Picture DrawJob(const IosScene& scene, const Job& job)
+		Picture DrawJob(const Scene& scene, const Job& job)
 		{
 			std::vector<DrawnPicture> visible;
 			std::copy_if(job.drawn.begin(), job.drawn.end(), std::back_inserter(visible),
@@ -312,7 +312,7 @@ namespace art
 			return image;
 		}
 
-		std::vector<OwnedPicture> DrawAll(IosScene& scene, const std::vector<Job>& jobs)
+		std::vector<OwnedPicture> DrawAll(Scene& scene, const std::vector<Job>& jobs)
 		{
 			for (const Job& job : jobs)
 			{
@@ -351,7 +351,7 @@ namespace art
 		class Buttons
 		{
 		public:
-			explicit Buttons(IosScene& scene) : m_scene(scene) {}
+			explicit Buttons(Scene& scene) : m_scene(scene) {}
 
 			std::vector<Job> jobs;
 
@@ -414,6 +414,37 @@ namespace art
 				}
 			}
 
+			// The wheel as it stands there, in one picture.
+			void AddWholeWheel()
+			{
+				const Moments moments = {{PartOf("STEER_DOME"), 80}, {PartOf("STEER_ITEM"), 80}};
+				AddInRing(0, DrawnUnder(PartOf("STEER"), PartOf("ANCHOR_BOTTOMLEFT"), moments), PartOf("STEER_SURROUND"), 368);
+			}
+
+			// One of the Windows version's, once it has come in. Its largest picture is as large as the button.
+			void AddOfWindows(const char* group, double size)
+			{
+				std::vector<Id> all;
+				CollectUnder(PartOf(group), false, 0, all);
+				Moments moments;
+				for (Id object : all)
+				{
+					moments[object] = MomentOf(object, "ANIM_ON_END");
+				}
+				std::vector<DrawnPicture> drawn;
+				m_scene.Draw(PartOf(group), moments, drawn);
+				const auto isLess = [](const DrawnPicture& a, const DrawnPicture& b)
+				{
+					return a.opacity * a.width < b.opacity * b.width;
+				};
+				const auto largest = std::max_element(drawn.begin(), drawn.end(), isLess);
+				if (largest == drawn.end())
+				{
+					Fail("a button is missing in the PC version");
+				}
+				AddInRing(0, drawn, largest->object, size);
+			}
+
 			// The area that the thumb moves in, and apart from it the knob: cut to the square that the Windows
 			// version's has.
 			void AddSteering()
@@ -446,12 +477,12 @@ namespace art
 			}
 
 			// Step 0 is empty, 1 to 10 the dome comes with an item, 11 to 20 it goes red.
-			void AddItem()
+			void AddItem(int steps = 20)
 			{
 				const Id blue = 0x38dc6ad2, red = 0x0d639b0e, plus = 0x8900aa2d;
 				const Id colour = PartOf("WEAPONBUTTON_COLOUR"), behindItem = PartOf("WEAPON_BACK_GROUP");
 				const std::vector<Id> behind = PicturesUnder(behindItem);
-				for (int step = 0; step <= 20; ++step)
+				for (int step = 0; step <= steps; ++step)
 				{
 					const double redness = 215 + std::max(step - 10, 0);
 					const Moments moments = {{PartOf("WEAPON_V2"), 0}, {behindItem, 20},
@@ -578,7 +609,7 @@ namespace art
 				jobs.push_back({name, drawn, x, y, width, width, size / width});
 			}
 
-			IosScene& m_scene;
+			Scene& m_scene;
 		};
 
 		// All pictures on one sheet, as a texture pack of the game's own kind (ST_EmTextureManager.cpp).
@@ -638,6 +669,57 @@ namespace art
 		}
 	} // namespace
 
+	namespace
+	{
+		void SaveAsPng(const Picture& picture, const std::string& path)
+		{
+			Bytes pixels;
+			for (int pixel = 0; pixel < picture.width * picture.height; ++pixel)
+			{
+				const double* const from = &picture.values[4 * size_t(pixel)];
+				for (int c = 0; c < 4; ++c)
+				{
+					const double value = c == 3 || from[3] <= 0 ? from[c] : from[c] / from[3] * 255;
+					pixels.push_back(uint8_t(nearbyint(std::max(0.0, std::min(255.0, value)))));
+				}
+			}
+			SavePng(path, picture.width, picture.height, 4, pixels);
+		}
+	} // namespace
+
+	void MakeIosButtonPictures(const std::string& ios, const std::string& out)
+	{
+		IosScene scene(ios, "ioshud_elements/ioshud_elements_en");
+		Buttons buttons(scene);
+		buttons.AddWholeWheel();
+		buttons.AddRound(kKind_Drift, "ANCHOR_BOTTOMRIGHT", "DRIFT", "DRIFT_SURROUND", 460, 0, 368);
+		buttons.AddItem(0);
+		buttons.AddRound(kKind_Pause, "ANCHOR_TOPRIGHT", "PAUSE", "PAUSE_SURROUND", 20, 0, 180);
+		const char* const kNames[] = {"wheel", "drift", "item", "pause"};
+		const std::vector<OwnedPicture> pictures = DrawAll(scene, buttons.jobs);
+		for (size_t i = 0; i < pictures.size(); ++i)
+		{
+			SaveAsPng(pictures[i].picture, out + "/" + kNames[i] + ".png");
+		}
+	}
+
+	void MakeWindowsButtonPictures(const std::string& data, const std::string& out)
+	{
+		PcScene scene(data, ReadableList(ReadFile(data + "/Frontend.toc")), "hud_elements/hud_elements_en");
+		Buttons buttons(scene);
+		const std::pair<const char*, const char*> kGroups[] = {{"wheel", "TABLET_STEERING"}, {"drift", "TABLET_ACCELERATION"},
+			{"item", "TABLET_WEAPON"}, {"pause", "TABLET_PAUSE"}, {"stunt", "TABLET_STUNT"}};
+		for (const auto& group : kGroups)
+		{
+			buttons.AddOfWindows(group.second, 300);
+		}
+		const std::vector<OwnedPicture> pictures = DrawAll(scene, buttons.jobs);
+		for (size_t i = 0; i < pictures.size(); ++i)
+		{
+			SaveAsPng(pictures[i].picture, out + "/" + kGroups[i].first + ".png");
+		}
+	}
+
 	std::vector<OwnedPicture> MakeButtons(IosScene& hudElements)
 	{
 		Buttons buttons(hudElements);
@@ -680,18 +762,7 @@ namespace art
 		const std::vector<OwnedPicture> pictures = DrawAll(menu, buttons.jobs);
 		for (size_t i = 0; i < pictures.size(); ++i)
 		{
-			const Picture& picture = pictures[i].picture;
-			Bytes pixels;
-			for (int pixel = 0; pixel < picture.width * picture.height; ++pixel)
-			{
-				const double* const from = &picture.values[4 * size_t(pixel)];
-				for (int c = 0; c < 4; ++c)
-				{
-					const double value = c == 3 || from[3] <= 0 ? from[c] : from[c] / from[3] * 255;
-					pixels.push_back(uint8_t(nearbyint(std::max(0.0, std::min(255.0, value)))));
-				}
-			}
-			SavePng(out + "/" + kWanted[i].file + ".png", picture.width, picture.height, 4, pixels);
+			SaveAsPng(pictures[i].picture, out + "/" + kWanted[i].file + ".png");
 		}
 	}
 

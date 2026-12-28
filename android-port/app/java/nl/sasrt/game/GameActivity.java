@@ -37,12 +37,10 @@ import nl.sasrt.files.Art;
 import nl.sasrt.files.GameFiles;
 import nl.sasrt.files.RunLogs;
 import nl.sasrt.files.SaveFile;
-import nl.sasrt.menu.ButtonEditor;
 import nl.sasrt.menu.ExitButton;
 import nl.sasrt.menu.RoundButtons;
 import nl.sasrt.menu.TestBar;
 import nl.sasrt.menu.TestPause;
-import nl.sasrt.settings.ButtonPlaces;
 import nl.sasrt.settings.Options;
 
 /**
@@ -55,8 +53,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   public static final String OPTIONS = "options";
   /** Among the options of the phone's test: the file for what it measures. */
   public static final String TEST_RESULT = "SASRT_TEST=";
-  /** Among them when the player moves the touch buttons (ButtonEditor); in the game a race stands still meanwhile. */
-  public static final String EDITS_BUTTONS = "SASRT_EDITBUTTONS=1";
   /** Another one, for measuring: the screen at its own rate. */
   private static final String FULL_RATE = "SASRT_FULLHZ=1";
   private static final Pattern RESULT_FILE = Pattern.compile(TEST_RESULT + "(\\S+)");
@@ -122,11 +118,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   /** Which of the pad's buttons does what in a race (PadChoice.forGame). */
   static native void padButtons(int slot, int[] buttons);
 
-  /** Of a touch button (ButtonPlaces): moves it, and tells where it is, as parts of the picture. */
-  private static native void editButton(int button, float across, float down, float size);
-
-  private static native boolean buttonArea(int button, float[] leftTopRightBottom);
-
   /** Waits until a pad is to shake in another way: slot << 16 | heavy motor << 8 | light motor, up to 255. */
   static native int nextShake();
 
@@ -162,8 +153,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private void goBack() {
     if (isTest()) {
       pauseTestOrGoOn(false);
-    } else if (editsButtons()) {
-      leave();
     } else {
       back();
     }
@@ -198,16 +187,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     return options != null && options.contains(TEST_RESULT);
   }
 
-  private boolean editsButtons() {
-    String options = getIntent().getStringExtra(OPTIONS);
-    return options != null && options.contains(EDITS_BUTTONS);
-  }
-
-  /** The player doesn't drive now, so no finger, key or pad is for the game. */
-  private boolean isForShow() {
-    return isTest() || editsButtons();
-  }
-
   private void pauseTestOrGoOn(boolean withKeys) {
     if (testPause == null) {
       return; // (its pictures are still being made)
@@ -227,11 +206,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         Log.w("sasrt", "the test's result: " + e);
       }
     }
-    leave();
-  }
-
-  /** Back to the start screen; the game ends. */
-  private void leave() {
     finish();
     view.postDelayed(() -> Process.killProcess(Process.myPid()), 300);
   }
@@ -317,8 +291,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     try {
       if (isTest()) {
         addTestBar(picture);
-      } else if (editsButtons()) {
-        addButtonEditor(picture);
       } else if (allOptions().contains(Options.SHOWS_RATE)) {
         addFrameCounter(picture);
       }
@@ -333,22 +305,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   private void addFrameCounter(FrameLayout picture) throws IOException {
     FrameCounter counter = new FrameCounter(this, GameActivity::frames, pictureHeight(), isTurned);
     picture.addView(counter, counter.place());
-  }
-
-  private void addButtonEditor(FrameLayout picture) throws IOException {
-    Options.chooseWords(this);
-    boolean isWindows = allOptions().contains(Options.WINDOWS_CONTROLS);
-    picture.addView(new ButtonEditor(this, new ButtonPlaces(this, isWindows), new ButtonEditor.Game() {
-      @Override
-      public boolean area(int button, float[] area) {
-        return buttonArea(button, area);
-      }
-
-      @Override
-      public void edit(int button, float across, float down, float size) {
-        editButton(button, across, down, size);
-      }
-    }, this::leave));
   }
 
   private void addTestBar(FrameLayout picture) throws IOException {
@@ -473,10 +429,10 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
   }
 
-  /** The player's own, or one that leaves it alone: when nobody drives, and with everything unlocked. */
+  /** The player's own, or one that leaves it alone: for the device's test, and with everything unlocked. */
   private File saveFolder() throws IOException {
     File own = new File(getFilesDir(), "save");
-    if (isForShow()) {
+    if (isTest()) {
       return made(new File(getFilesDir(), "testsave"));
     }
     String options = getIntent().getStringExtra(OPTIONS);
@@ -512,7 +468,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
   @Override
   public boolean onTouchEvent(MotionEvent event) {
-    if (view == null || isForShow()) {
+    if (view == null || isTest()) {
       return super.onTouchEvent(event);
     }
     int action = event.getActionMasked();
@@ -561,12 +517,6 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         onKeyInTest(code);
       }
       return true;
-    }
-    if (editsButtons()) {
-      if (code == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-        goBack();
-      }
-      return code == KeyEvent.KEYCODE_BACK || super.dispatchKeyEvent(event);
     }
     if (pads.onKey(event)) {
       return true;
@@ -623,7 +573,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   @Override
   public boolean onGenericMotionEvent(MotionEvent event) {
     boolean isPad = (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-    if (!isPad || view == null || isForShow()) {
+    if (!isPad || view == null || isTest()) {
       return super.onGenericMotionEvent(event);
     }
     pads.onMotion(event);

@@ -12,20 +12,48 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Where the player has put the touch buttons of one of the two layouts, and how large they are. In a file of its own, as
- * the player moves them in the game's process (ButtonEditor).
+ * Where the touch buttons of one of the two layouts are: their own places, and what the player made of them
+ * (ButtonPage), which is kept in a file.
  */
 public final class ButtonPlaces {
   // As the game numbers them (TouchEdits.h).
   public static final int WHEEL = 0;
-  public static final int BUTTONS = 6;
+  private static final int BUTTONS = 5;
+  /** Their pictures (Art.touchButtons). */
+  private static final String[] PICTURES = {"wheel", "drift", "item", "pause", "stunt"};
+
+  /** Where a button hangs, in heights of the 16:9 area: from the sides of the screen to its middle, and how large. */
+  private static final class Own {
+    final boolean isRight;
+    final boolean isBottom;
+    final float x;
+    final float y;
+    final float size;
+
+    Own(boolean isRight, boolean isBottom, float x, float y, float size) {
+      this.isRight = isRight;
+      this.isBottom = isBottom;
+      this.x = x;
+      this.y = y;
+      this.size = size;
+    }
+  }
+
+  /** As in the game's TouchLayout.h. */
+  private static final Own[] MOBILE = {new Own(false, true, .211f, .172f, .3453f), new Own(true, true, .2f, .178f, .3453f),
+      new Own(true, true, .414f, .3193f, .1876f), new Own(true, false, .0987f, .0926f, .1773f)};
+  /** Read from the game, which has them in its own files (hudsetup.zml, and the pictures in hud_elements). */
+  private static final Own[] WINDOWS = {new Own(false, true, .182f, .2069f, .2569f),
+      new Own(true, true, .1181f, .1467f, .1278f), new Own(true, true, .2421f, .1467f, .1278f),
+      new Own(false, true, .8905f, .0486f, .1069f), new Own(true, true, .1106f, .2665f, .1176f)};
+  private static final float ASPECT = 16 / 9f; // of the area in which the changes are counted
   private static final String WHEEL_STAYS = "wheelstays";
 
   private final File file;
   public final boolean isWindows;
   /** From the button's own place, in widths and heights of the 16:9 area. */
-  public final float[] across = new float[BUTTONS];
-  public final float[] down = new float[BUTTONS];
+  private final float[] across = new float[BUTTONS];
+  private final float[] down = new float[BUTTONS];
   /** 1: its own size. */
   public final float[] size = new float[BUTTONS];
   /** Of the mobile layout: the wheel doesn't come to the thumb. */
@@ -48,6 +76,55 @@ public final class ButtonPlaces {
   private static File file(Context context, boolean isWindows) {
     return new File(context.getFilesDir(), isWindows ? "buttons_windows.txt" : "buttons_mobile.txt");
   }
+
+  // ---- on a screen, in any measure
+
+  /** How many buttons this layout has. */
+  public int count() {
+    return own().length;
+  }
+
+  private Own[] own() {
+    return isWindows ? WINDOWS : MOBILE;
+  }
+
+  private static float areaHeight(float width, float height) {
+    return Math.min(height, width / ASPECT);
+  }
+
+  public float x(int button, float width, float height) {
+    Own own = own()[button];
+    float high = areaHeight(width, height);
+    return (own.isRight ? width - own.x * high : own.x * high) + across[button] * high * ASPECT;
+  }
+
+  public float y(int button, float width, float height) {
+    Own own = own()[button];
+    float high = areaHeight(width, height);
+    return (own.isBottom ? height - own.y * high : own.y * high) + down[button] * high;
+  }
+
+  /** How large its picture is. */
+  public float pictureSize(int button, float width, float height) {
+    return own()[button].size * size[button] * areaHeight(width, height);
+  }
+
+  /** Of the ring round it: the pictures have a rim that is empty but for its glow. */
+  public float radius(int button, float width, float height) {
+    return pictureSize(button, width, height) / 2 * (isWindows ? .92f : .85f);
+  }
+
+  public void move(int button, float byX, float byY, float width, float height) {
+    float high = areaHeight(width, height);
+    across[button] += byX / (high * ASPECT);
+    down[button] += byY / high;
+  }
+
+  public static String picture(int button) {
+    return PICTURES[button];
+  }
+
+  // ---- what the player changed
 
   /** Whether the player changed anything: otherwise there is no file. */
   static boolean areChanged(Context context, boolean isWindows) {
@@ -122,7 +199,6 @@ public final class ButtonPlaces {
   }
 
   public String name(int button) {
-    return say(new String[] {"Steering wheel", isWindows ? "Drift" : "Drift and stunts", "Item", "Pause", "Stunts",
-        "Look back"}[button]);
+    return say(new String[] {"Steering wheel", isWindows ? "Drift" : "Drift and stunts", "Item", "Pause", "Stunts"}[button]);
   }
 }

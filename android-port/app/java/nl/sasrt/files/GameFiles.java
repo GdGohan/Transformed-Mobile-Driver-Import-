@@ -72,6 +72,11 @@ public final class GameFiles {
     return list.isFile() && !PcVersion.isRightData(Files.readAllBytes(list.toPath())) && list.delete();
   }
 
+  /** Where the pictures of the touch buttons are, of one of the two layouts: made the first time. Null: it can't be done. */
+  public File touchButtons(boolean isWindows) throws IOException {
+    return art.touchButtons(isWindows, new File(folder, "Data"));
+  }
+
   /** Whether the game can start. */
   public boolean isReady() {
     return missing() == null && art.hasMenu() && (art.hasTouch() || art.lacksTouch());

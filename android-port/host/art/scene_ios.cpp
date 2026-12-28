@@ -9,7 +9,6 @@ namespace art
 {
 	namespace
 	{
-		const int kDeepest = 30;
 		const uint32_t kJpegXr = 7;
 
 		std::string KeptName(const std::string& name)
@@ -58,7 +57,7 @@ namespace art
 		return access((folder + "/" + KeptName(name)).c_str(), R_OK) == 0;
 	}
 
-	IosScene::IosScene(const std::string& folder, const std::string& name)
+	IosScene::IosScene(const std::string& folder, const std::string& name) : Scene(kSceneAspect)
 	{
 		const Bytes file = ReadFile(folder + "/" + KeptName(name));
 		const std::vector<Bytes> streams = SplitStreams(file);
@@ -127,116 +126,5 @@ namespace art
 		const Bytes data(start, start + part.size);
 		return part.kind == kJpegXr ? UnpackJpegXr(data, part.width, part.height)
 									: UnpackPvrtc4(data, part.width, part.height);
-	}
-
-	IosScene::State IosScene::StateOf(Id name, double moment) const
-	{
-		const Object& object = ObjectOf(name);
-		const Movement movement = MovementOf(object);
-		const KeyFrame *before = nullptr, *after = nullptr;
-		for (const KeyFrame& frame : movement.frames)
-		{
-			if (frame.time <= moment)
-			{
-				before = &frame;
-			}
-			else if (!after)
-			{
-				after = &frame;
-			}
-		}
-		if (!before)
-		{
-			Fail("a movement of the iOS version is damaged");
-		}
-		if (!after)
-		{
-			after = before;
-		}
-		const double share = after != before ? (moment - before->time) / (double(after->time) - before->time) : 0;
-		const auto between = [&](double KeyFrame::* value)
-		{
-			return before->*value + (after->*value - before->*value) * share;
-		};
-
-		State state;
-		state.width = movement.width;
-		state.height = movement.height;
-		const size_t origin = object.offset + LayoutOf(object.kind).origin;
-		state.originX = ReadFloat(ObjectData(), origin);
-		state.originY = ReadFloat(ObjectData(), origin + 4);
-		state.x = between(&KeyFrame::x);
-		state.y = between(&KeyFrame::y);
-		state.scaleX = between(&KeyFrame::scaleX);
-		state.scaleY = between(&KeyFrame::scaleY);
-		state.rotation = between(&KeyFrame::rotation);
-		state.opacity = before->colour[3] + (double(after->colour[3]) - before->colour[3]) * share;
-		std::copy(before->colour, before->colour + 3, state.colour);
-		return state;
-	}
-
-	void DrawnPicture::Middle(double& x, double& y) const
-	{
-		x = transform[0] * width / 2 + transform[1] * height / 2 + transform[4];
-		y = transform[2] * width / 2 + transform[3] * height / 2 + transform[5];
-	}
-
-	void IosScene::Draw(Id object, const Moments& moments, std::vector<DrawnPicture>& to) const
-	{
-		DrawUnder(object, moments, {1, 0, 0, 1, 0, 0}, 0, to);
-	}
-
-	void IosScene::DrawUnder(Id name, const Moments& moments, const std::array<double, 6>& around, int depth,
-		std::vector<DrawnPicture>& to) const
-	{
-		const auto found = objects.find(name);
-		if (found == objects.end() || depth > kDeepest)
-		{
-			return;
-		}
-		const Object& object = found->second;
-		const bool isPicture = object.kind == "TXTR";
-		if (!isPicture && object.kind != "GROP")
-		{
-			return;
-		}
-		const auto moment = moments.find(name);
-		const State state = StateOf(name, moment == moments.end() ? 0 : moment->second);
-
-		// it turns and grows around its origin; across, everything is a part of the width
-		const double originX = state.originX * kSceneAspect, originY = state.originY;
-		const double cosine = cos(state.rotation), sine = sin(state.rotation);
-		const double own[4] = {cosine * state.scaleX, -sine * state.scaleY, sine * state.scaleX, cosine * state.scaleY};
-		const double ownX = state.x * kSceneAspect + originX - (own[0] * originX + own[1] * originY);
-		const double ownY = state.y + originY - (own[2] * originX + own[3] * originY);
-		const std::array<double, 6> transform = {
-			around[0] * own[0] + around[1] * own[2],
-			around[0] * own[1] + around[1] * own[3],
-			around[2] * own[0] + around[3] * own[2],
-			around[2] * own[1] + around[3] * own[3],
-			around[0] * ownX + around[1] * ownY + around[4],
-			around[2] * ownX + around[3] * ownY + around[5],
-		};
-
-		if (isPicture)
-		{
-			DrawnPicture drawn;
-			drawn.layer = ReadU32(ObjectData(), object.offset + kPictureLayer);
-			drawn.object = name;
-			drawn.picture = ReadU32(ObjectData(), object.offset);
-			drawn.width = state.width * kSceneAspect;
-			drawn.height = state.height;
-			drawn.transform = transform;
-			drawn.opacity = state.opacity;
-			std::copy(state.colour, state.colour + 3, drawn.colour);
-			to.push_back(drawn);
-		}
-		else if (state.opacity != 0)
-		{
-			for (Id child : ChildrenOf(object))
-			{
-				DrawUnder(child, moments, transform, depth + 1, to);
-			}
-		}
 	}
 } // namespace art

@@ -1,6 +1,8 @@
 // Runs what the app makes out of the game's files (host/art) by itself; art_test.py builds this and checks the outcome.
 //   art_test <Data folder> <folder with the .sip files> <folder to write in, with a folder menu>
 //   art_test buttons <folder with the .sip files> <folder to write in>
+//   art_test ios_buttons <folder with the .sip files> <folder to write in>
+//   art_test windows_buttons <Data folder> <folder to write in>
 //   art_test deflate64 <offset> <size> < file > unpacked
 #include "../host/art/art.h"
 #include <chrono>
@@ -36,6 +38,16 @@ int main(int count, char** arguments)
 		if (first == "buttons")
 		{
 			Time("the test's buttons", [&] { art::MakeTestButtons(second, third); });
+			return 0;
+		}
+		if (first == "ios_buttons")
+		{
+			Time("the iOS buttons", [&] { art::MakeIosButtonPictures(second, third); });
+			return 0;
+		}
+		if (first == "windows_buttons")
+		{
+			Time("the Windows buttons", [&] { art::MakeWindowsButtonPictures(second, third); });
 			return 0;
 		}
 		Time("start screen", [&] { art::MakeStartScreen(first, third + "/menu"); });

@@ -27,9 +27,6 @@ public final class MenuView extends View {
     /** Asks the player whether to do the phone's test. */
     void offerTest();
 
-    /** Lets the player move the touch buttons and change their size (ButtonEditor). */
-    void editButtons();
-
     void chooseFolder();
 
     void chooseFile();
@@ -52,7 +49,7 @@ public final class MenuView extends View {
     void saveLog();
   }
 
-  public enum Page { HOME, SETTINGS, PADS, TEST, FILES, CREDITS }
+  public enum Page { HOME, SETTINGS, BUTTONS, PADS, TEST, FILES, CREDITS }
 
   /** How long a page or a question takes to come in, in nanoseconds. */
   private static final float ENTRANCE_TIME = 2.2e8f;
@@ -73,6 +70,7 @@ public final class MenuView extends View {
 
   private final MenuPage homePage;
   private final SettingsPage settingsPage;
+  private final ButtonPage buttonPage;
   private final PadPage padPage;
   private final MenuPage testPage;
   private final MenuPage filesPage;
@@ -99,6 +97,7 @@ public final class MenuView extends View {
     slotMachine = painter.isPlain ? null : new SlotMachine(files.art.menu(), painter.bold);
     homePage = new HomePage(this);
     settingsPage = new SettingsPage(this);
+    buttonPage = new ButtonPage(this);
     padPage = new PadPage(this);
     testPage = new TestPage(this);
     filesPage = new FilesPage(this);
@@ -135,6 +134,9 @@ public final class MenuView extends View {
     items.keptHelp = null;
     settingsPage.showGeneral(false);
     padPage.open();
+    if (next == Page.BUTTONS) {
+      buttonPage.open();
+    }
     items.focus = currentPage().mainItem();
     scroll.position = scroll.start;
     scroll.stop();
@@ -179,12 +181,13 @@ public final class MenuView extends View {
     }
     Page from = page;
     Sound.make(Sound.BACK);
-    if (from == Page.PADS) {
-      if (!padPage.stopWaiting()) {
-        show(Page.SETTINGS);
-        settingsPage.showGeneral(true);
-        items.focus = settingsPage.mainItem();
-      }
+    if (from == Page.PADS && padPage.stopWaiting()) {
+      return true;
+    }
+    if (from == Page.PADS || from == Page.BUTTONS) {
+      show(Page.SETTINGS);
+      settingsPage.showGeneral(true);
+      items.focus = settingsPage.mainItem();
       return true;
     }
     show(from == Page.TEST ? Page.SETTINGS : Page.HOME);
@@ -255,7 +258,11 @@ public final class MenuView extends View {
   @Override
   public boolean onTouchEvent(MotionEvent event) {
     if (layout.unit != 0) {
-      touch.onTouch(event);
+      if (page == Page.BUTTONS && question == null) {
+        buttonPage.onTouch(event);
+      } else {
+        touch.onTouch(event);
+      }
       invalidate();
     }
     return true;
@@ -328,7 +335,9 @@ public final class MenuView extends View {
       items.keepFocusOnAnItem();
     } else {
       items.keepFocusOnAnItem();
-      drawBottom(canvas);
+      if (page != Page.BUTTONS) { // (it has the whole screen)
+        drawBottom(canvas);
+      }
     }
     canvas.restore();
   }
@@ -348,6 +357,8 @@ public final class MenuView extends View {
         return homePage;
       case SETTINGS:
         return settingsPage;
+      case BUTTONS:
+        return buttonPage;
       case PADS:
         return padPage;
       case TEST:
