@@ -49,8 +49,6 @@ namespace TouchLayout
 	// how many shots are left: a badge on the ring's upper right, in the item display's group (there it is under the item on the right)
 	const float kCountX = 1.1258f;
 	const float kCountY = 0.0389f;
-	const float kCountOwnX = 1.1242f;
-	const float kCountOwnY = 0.1750f;
 
 	const float kArrowsWidth = 0.1084f / 0.1574f;  // of their height
 

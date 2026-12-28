@@ -79,6 +79,19 @@ namespace
 		kRow_SteeringAssist = 7,
 		kRow_TiltToggle = 1000
 	};
+
+	// Not in the original. On a phone a game pad that is used is the choice already, whatever this row says
+	// (UserControlOptions::GetActiveAltControl): the row is only there without one, and passes the pad by.
+	bool IsPadUsed()
+	{
+#ifdef __ANDROID__
+		UserManager* const users = GameManager::ms_pSE_RTTI_SINGLETON->m_pUserManager;
+		return users->GetOrAddUser(cFrontEndManager::m_MasterPlayerDevice)->m_controlOptions.GetActiveAltControl() ==
+			UserControlOptions::kAltControl_Pad;
+#else
+		return false;
+#endif
+	}
 }
 
 unsigned int cOptionsController::m_uiSelectedPos;  // 0x00C57760
@@ -95,6 +108,12 @@ cOptionsController::cOptionsController()
 	m_advanced = g_ASNProfile->m_advanced;
 	m_layout = 5;
 	m_controlType = g_ASNProfile->m_altControl;
+#ifdef __ANDROID__
+	if (m_controlType == UserControlOptions::kAltControl_Pad)
+	{
+		m_controlType = UserControlOptions::kAltControl_Touch;
+	}
+#endif
 	m_steeringAssist = static_cast<unsigned int>(g_ASNProfile->m_lastPlayers);
 	m_buttonPosition = static_cast<unsigned int>(g_ASNProfile->m_difficulty2);
 }
@@ -128,7 +147,8 @@ void cOptionsController::SetupMenu()
 {
 	const unsigned int tilt = IsTiltSensorAvailable() ? Hash("CONTROLS_TILT") : 0;
 	const unsigned int touch = IsTouchScreenAvailable() ? Hash("CONTROLS_TOUCH") : 0;
-	if (m_uiSelectedPos == kRow_InGameControls && tilt == 0 && touch == 0)
+	const bool hasChoice = (tilt != 0 || touch != 0) && !IsPadUsed();
+	if (m_uiSelectedPos == kRow_InGameControls && !hasChoice)
 	{
 		m_uiSelectedPos = kRow_InvertFlight;
 	}
@@ -143,13 +163,18 @@ void cOptionsController::SetupMenu()
 		0, Hash("OPTIONS_CONTROLLERTYPE"), 3, static_cast<int>(m_advanced),
 		0, Hash("BUTTON_POS"), 3, static_cast<int>(m_buttonPosition),
 		0, Hash("STEERING_ASSIST"), 3, static_cast<int>(m_steeringAssist));
-	if (tilt == 0 && touch == 0)
+	if (!hasChoice)
 	{
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_InGameControls);
 	}
 	else
 	{
-		::cVerticalMenuHelper::SetThreeOptionTexts(cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu, kRow_InGameControls, 3, Hash("CONTROLS_DEFAULT"), tilt, touch);
+#ifdef __ANDROID__
+		const unsigned int pad = 0; // (a choice without a text is passed by)
+#else
+		const unsigned int pad = Hash("CONTROLS_DEFAULT");
+#endif
+		::cVerticalMenuHelper::SetThreeOptionTexts(cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu, kRow_InGameControls, 3, pad, tilt, touch);
 	}
 	const unsigned int low = Hash("BUTON_POS_LOW");
 	const unsigned int middle = Hash("BUTTON_POS_MIDDLE");
@@ -402,7 +427,11 @@ void cOptionsController::ShowControlRows(int controlType)
 	switch (controlType)
 	{
 	case UserControlOptions::kAltControl_Pad:
+#ifdef __ANDROID__
+		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true); // (it is about Steam)
+#else
 		ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
+#endif
 		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_Vibration);
@@ -573,7 +602,7 @@ void cOptionsController::Update()
 	GetSceneManager()->KillScene(Hash("TILT_CALIBRATION"));
 	SetupMenu();
 	SetupHeaderAndButtons();
-	ShowControlRows(m_controlType);
+	ShowControlRows(IsPadUsed() ? UserControlOptions::kAltControl_Pad : m_controlType);
 	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->m_pTouchListener = this;
 	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->m_pMouseListener = this;
 	m_updateStep = kStep_Input;
@@ -664,7 +693,7 @@ void cOptionsController::PreUpdate()
 		}
 		ShowControllerScreen(static_cast<unsigned int>(PartyManager::GetMemberPadType(pad)));
 		UpdateControlMethod();
-		ShowControlRows(m_controlType);
+		ShowControlRows(IsPadUsed() ? UserControlOptions::kAltControl_Pad : m_controlType);
 		SetupHeaderAndButtons();
 		cFrontEndScene::PlaySound(cFrontEndScene::kSound_LargePaneOn, OutputRouting_Main);
 		m_preUpdateStep = kPreStep_Opening;

@@ -2432,6 +2432,12 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 		}
 #endif
 	}
+#ifdef __ANDROID__
+	else if (TouchMode::IsMobile() && RaceHandler::GetNumLocalHumanRacers() == 1)
+	{
+		altLayout.m_int = 0x500000;  // pause and the item button stay, as in the iOS version
+	}
+#endif
 	::User* const user = racer->m_pUser;
 	if (user->m_controlOptions.m_advanced == 0)
 	{
@@ -2448,8 +2454,6 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 }
 
 #ifdef __ANDROID__
-namespace HUD { void TabletObject_LeaveTouchLayout(unsigned int view); }
-
 // not in the original: from touch to a game pad and back, as the player takes them
 static void RaceHandler_FollowControl()
 {
@@ -2467,10 +2471,6 @@ static void RaceHandler_FollowControl()
 			continue;
 		}
 		RaceHandler_SetControlElements(racer, hud->m_instances[racer->m_view]);
-		if (s_shownControl[racer->m_view] == UserControlOptions::kAltControl_Pad)
-		{
-			HUD::TabletObject_LeaveTouchLayout(racer->m_view);
-		}
 	}
 }
 #endif

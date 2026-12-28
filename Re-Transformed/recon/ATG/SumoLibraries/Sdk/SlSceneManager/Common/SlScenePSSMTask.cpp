@@ -58,6 +58,7 @@ unsigned int g_SlScenePSSMTask_statSplits = 0;
 float g_SlScenePSSMTask_statFarthest = 0.0f;
 unsigned int SlScenePSSMTask::s_quality = 0;
 bool SlScenePSSMTask::s_isOff = false;
+const float SlScenePSSMTask::kWorldBias = 3.0f;
 unsigned int g_SlSceneShaders_statMade = 0;
 unsigned int g_SlSceneShaders_statBroken = 0;
 
@@ -97,12 +98,19 @@ void SlScenePSSMTask::SetLightMatrix(const SlSimdMath::SlMatrix4& matrix)
 
 // Not in the original: with the shadows off the world's split is drawn again only when the light has come to rest, or has
 // turned far from the direction it was drawn with. Where a track goes from one light into another the light turns in
-// every frame, and all that casts a shadow in the whole world would be drawn in each of them.
+// every update of the game, and all that casts a shadow in the whole world would be drawn in each of them. (There are
+// more frames than updates: a light that is the same in two frames need not be at rest.)
 bool SlScenePSSMTask::FollowsLight(const SlSimdMath::SlMatrix4& matrix)
 {
 	const float kFar = 0.94f; // the cosine of 20 degrees
-	const bool isAtRest = memcmp(&m_lightLast, &matrix, sizeof(matrix)) == 0;
-	SlSimdMath::CopyMatrix(m_lightLast, matrix);
+	const unsigned long kRest = 100;
+	const unsigned long time = GetTickCount();
+	if (memcmp(&m_lightLast, &matrix, sizeof(matrix)) != 0)
+	{
+		SlSimdMath::CopyMatrix(m_lightLast, matrix);
+		m_lightTurned = time;
+	}
+	const bool isAtRest = time - m_lightTurned >= kRest;
 	const SlSimdMath::SlVector4& now = matrix.row[2];
 	const SlSimdMath::SlVector4& drawn = m_lightSource.row[2];
 	return !s_isOff || isAtRest || now[0] * drawn[0] + now[1] * drawn[1] + now[2] * drawn[2] < kFar;
@@ -314,6 +322,7 @@ SlScenePSSMTask::SlScenePSSMTask()
 	SlSimdMath::CopyMatrix(m_lightMatrix, g_SlMatrix4_Identity);
 	SlSimdMath::CopyMatrix(m_lightSource, g_SlMatrix4_Identity);
 	SlSimdMath::CopyMatrix(m_lightLast, g_SlMatrix4_Identity);
+	m_lightTurned = 0;
 	m_minModelSize[0] = 0.0f;
 	m_minModelSize[1] = 3.5f;
 	m_minModelSize[2] = 7.0f;
@@ -544,6 +553,10 @@ void SlScenePSSMTask::Process(SlRenderContext& context, SlSceneManager* manager)
 	const float bias = (splits > 3 ? 0.5f : 1.0f) * m_extent / m_reach;
 	cb[16] = -1.25e-5f * bias;
 	cb[17] = 6.25e-5f * bias;
+	if (s_isOff)
+	{
+		cb[17] = kWorldBias / (2.0f * m_viewSpheres[0].W()); // (across the split's view, twice its radius, the depth is 1)
+	}
 	cb[18] = 0.0f;
 	cb[19] = 0.0f;
 	constants->Unlock();

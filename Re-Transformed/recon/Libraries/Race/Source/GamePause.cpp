@@ -1883,7 +1883,16 @@ void PauseHandler::ChangeTiltValue(void* value)
 	HUD::HUDInstance* const hud = RaceHandler::m_pWorld->m_pHUDManager->m_instances[car->m_view];
 	HUD::MsgParam show(0);
 	HUD::MsgParam hide(0);
-	switch (*static_cast<int*>(value))
+	int control = *static_cast<int*>(value);
+#ifdef __ANDROID__
+	// not in the original: a game pad needs no choice (GetActiveAltControl), so between touch and tilt it is passed by
+	if (control == UserControlOptions::kAltControl_Pad)
+	{
+		const bool isTouch = car->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Touch;
+		control = isTouch && IsTiltSensorAvailable() ? UserControlOptions::kAltControl_Tilt : UserControlOptions::kAltControl_Touch;
+	}
+#endif
+	switch (control)
 	{
 	case UserControlOptions::kAltControl_Pad:
 		car->m_pUser->m_controlOptions.m_altControl = UserControlOptions::kAltControl_Pad;
@@ -2033,7 +2042,13 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 		switch (user->m_controlOptions.GetActiveAltControl())
 		{
 		case UserControlOptions::kAltControl_Pad:
+#ifdef __ANDROID__
+			// not in the original: the pad being used is the choice already, and the message is about Steam
+			menu->HideOption(HASH_IN_GAME_CONTROLS);
+			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
+#else
 			ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
+#endif
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 			menu->HideOption(HASH_BUTTON_POS);

@@ -31,7 +31,7 @@ public:
 	int MoveTo(float, float);
 	bool ApplyTouchLayout(float);
 	bool PlaceButton(bool shown, float frames);
-	void ShowItemButton(bool shown, float frames, unsigned int red);
+	void ShowItemButton(bool shown, float frames, unsigned int red, bool hasArrows);
 	void PlaceItemDisplays();
 	void ShowArrows(bool);
 	void PlaceArrow(HUD::ObjectID, unsigned int firstPicture);
