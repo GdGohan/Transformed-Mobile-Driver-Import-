@@ -1,0 +1,88 @@
+name: Compilar APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: windows-latest   # o build só funciona no Windows
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: '1'
+      NDK_VERSION: '29.0.14206865'
+    steps:
+      - name: Manter finais de linha (senão os patches falham)
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v5
+
+      - name: Baixar a branch patcher
+        uses: actions/checkout@v5
+        with:
+          ref: patcher
+          path: _patcher
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - run: pip install numpy
+
+      - name: Aplicar o patch
+        run: python _patcher/patch.py
+
+      - name: Instalar NDK, CMake e SDK
+        run: |
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "ndk;$env:NDK_VERSION" "cmake;3.22.1" "build-tools;36.0.0" "platforms;android-36"
+          if ($LASTEXITCODE) { throw "sdkmanager falhou" }
+          # os scripts procuram o SDK em %LOCALAPPDATA%\Android\Sdk
+          New-Item -ItemType Directory -Force C:\lad\Android | Out-Null
+          New-Item -ItemType Junction -Path C:\lad\Android\Sdk -Target $env:ANDROID_HOME | Out-Null
+
+      - name: Baixar seus arquivos do jogo (repositório privado)
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+          ASSETS_REPO: ${{ secrets.ASSETS_REPO }}
+        run: |
+          $jogo = "$env:RUNNER_TEMP\jogo"
+          New-Item -ItemType Directory -Force "$jogo\pc\Data\sound" | Out-Null
+          gh release download assets -R $env:ASSETS_REPO -p game.ipa -p ASN_App_PcDx9_Final.exe -D $jogo
+          if ($LASTEXITCODE) { throw "Não consegui baixar os arquivos do jogo" }
+          Move-Item "$jogo\ASN_App_PcDx9_Final.exe" "$jogo\pc"
+          # o build só confere se estes existem; o conteúdo não entra no APK
+          foreach ($f in 'Frontend.toc','Frontend.M00','GameAssets.toc','GameData.toc','sound\SoundBanks.pck','sound\StreamsMulti.pck') {
+            New-Item -ItemType File -Force "$jogo\pc\Data\$f" | Out-Null
+          }
+          "SASRT_IPA=$jogo\game.ipa" >> $env:GITHUB_ENV
+          "SASRT_PC=$jogo\pc" >> $env:GITHUB_ENV
+
+      - name: Chave de assinatura (opcional)
+        env:
+          KEY_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if ($env:KEY_B64) {
+            New-Item -ItemType Directory -Force release-key | Out-Null
+            [IO.File]::WriteAllBytes("$PWD\release-key\sasrt.jks", [Convert]::FromBase64String($env:KEY_B64))
+            [IO.File]::WriteAllText("$PWD\release-key\password.txt", $env:KEY_PASS)
+          }
+
+      - name: Compilar
+        working-directory: android-port
+        env:
+          LOCALAPPDATA: C:\lad
+        run: python build.py
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sasrt-apk
+          path: android-port/build/apk/sasrt.apk
+          if-no-files-found: error
