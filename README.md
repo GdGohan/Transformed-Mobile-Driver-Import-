@@ -90,7 +90,7 @@ What makes the difference is mostly lighting in one pass instead of four, shadow
 
 ## Building
 
-See [BUILDING.md](https://github.com/GdGohan/Transformed-Mobile-Driver-Import-/android-port/BUILDING.md). It builds on Windows, and also asks for your own copies of both versions.
+See [BUILDING.md](https://github.com/GdGohan/Transformed-Mobile-Driver-Import-/blob/main/android-port/BUILDING.md). It builds on Windows, and also asks for your own copies of both versions.
 
 | Path | What |
 |---|---|
@@ -110,4 +110,4 @@ See [BUILDING.md](https://github.com/GdGohan/Transformed-Mobile-Driver-Import-/a
 
 ## Licence
 
-GPL 3, see [LICENSE.txt](https://github.com/GdGohan/Transformed-Mobile-Driver-Import-/LICENSE.txt). The libraries have their own licences, which are in the app.
+GPL 3, see [LICENSE.txt](https://github.com/GdGohan/Transformed-Mobile-Driver-Import-/blob/main/LICENSE.txt). The libraries have their own licences, which are in the app.
