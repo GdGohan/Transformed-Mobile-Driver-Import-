@@ -1,0 +1,676 @@
+"""Aplica o Turnip (driver importável) e usa -mcpu=generic (sem LSE). Rodar na raiz do repositório: python patch.py"""
+import subprocess
+import sys
+
+PATCH = r'''diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
+index cf8f37d..5f41f51 100644
+--- a/android-port/app/AndroidManifest.xml
++++ b/android-port/app/AndroidManifest.xml
+@@ -9,7 +9,7 @@
+   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+   <application android:label="Sonic Transformed" android:icon="@mipmap/icon" android:theme="@style/Game" android:appCategory="game" android:allowBackup="false"
+-               android:hasCode="true" android:extractNativeLibs="false" android:largeHeap="false" android:resizeableActivity="false">
++               android:hasCode="true" android:extractNativeLibs="true" android:largeHeap="false" android:resizeableActivity="false">
+     <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config"/>
+     <meta-data android:name="nl.sasrt.updates" android:value="@string/updates"/>
+     <meta-data android:name="nl.sasrt.reports" android:value="@string/reports"/>
+@@ -22,5 +22,8 @@
+     </activity>
+     <activity android:name="nl.sasrt.game.GameActivity" android:process=":game" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
+               android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode"/>
++    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Driver Sonic">
++      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
++    </activity>
+   </application>
+ </manifest>
+diff --git a/android-port/app/java/nl/sasrt/DriverActivity.java b/android-port/app/java/nl/sasrt/DriverActivity.java
+new file mode 100644
+index 0000000..26f8fda
+--- /dev/null
++++ b/android-port/app/java/nl/sasrt/DriverActivity.java
+@@ -0,0 +1,224 @@
++package nl.sasrt;
++
++import android.app.Activity;
++import android.app.ActivityManager;
++import android.app.AlertDialog;
++import android.content.DialogInterface;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Process;
++import android.widget.Toast;
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.nio.charset.Charset;
++import java.util.Locale;
++import java.util.zip.ZipEntry;
++import java.util.zip.ZipInputStream;
++import org.json.JSONObject;
++
++/**
++ * Chooses the graphics driver that libvkturn.so gives (host/turnip), also one out of a .zip as made for AdrenoTools
++ * (meta.json and the libraries). It has an icon of its own and never loads Vulkan, so it still opens when a driver
++ * makes the app crash.
++ */
++public final class DriverActivity extends Activity {
++  private static final int CHOOSE_ZIP = 1;
++  private static final long LARGEST = 256L << 20;
++  private static final Charset UTF8 = Charset.forName("UTF-8");
++  private static final String[] MODES = {"auto", "system", "turnip", "custom"};
++
++  @Override
++  protected void onCreate(Bundle state) {
++    super.onCreate(state);
++    if (state == null) {
++      ask();
++    }
++  }
++
++  private static String say(String english, String portuguese) {
++    return Locale.getDefault().getLanguage().equals("pt") ? portuguese : english;
++  }
++
++  private File folder() {
++    File folder = new File(getFilesDir(), "driver");
++    folder.mkdirs();
++    return folder;
++  }
++
++  private String imported() {
++    String name = read(new File(folder(), "name"));
++    return new File(folder(), "custom/main").isFile() ? name : null;
++  }
++
++  private void ask() {
++    String chosen = read(new File(folder(), "mode"));
++    int now = 0;
++    for (int i = 1; i < MODES.length; i++) {
++      if (MODES[i].equals(chosen)) {
++        now = i;
++      }
++    }
++    final String custom = imported();
++    String[] names = {say("Automatic", "Automático"), say("Device's own driver", "Driver do aparelho"),
++        say("Built-in Turnip", "Turnip embutido"),
++        custom == null ? say("Imported: none yet", "Importado: nenhum") : say("Imported: ", "Importado: ") + custom};
++    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
++        .setTitle(say("Graphics driver (Adreno)", "Driver de vídeo (Adreno)"))
++        .setSingleChoiceItems(names, now, new DialogInterface.OnClickListener() {
++          @Override
++          public void onClick(DialogInterface dialog, int which) {
++            if (which == 3 && custom == null) {
++              dialog.dismiss();
++              chooseZip();
++            } else {
++              dialog.dismiss();
++              use(MODES[which]);
++            }
++          }
++        })
++        .setPositiveButton(say("Import .zip", "Importar .zip"), new DialogInterface.OnClickListener() {
++          @Override
++          public void onClick(DialogInterface dialog, int which) {
++            chooseZip();
++          }
++        })
++        .setNegativeButton(say("Close", "Fechar"), new DialogInterface.OnClickListener() {
++          @Override
++          public void onClick(DialogInterface dialog, int which) {
++            finish();
++          }
++        })
++        .setOnCancelListener(new DialogInterface.OnCancelListener() {
++          @Override
++          public void onCancel(DialogInterface dialog) {
++            finish();
++          }
++        })
++        .show();
++  }
++
++  private void chooseZip() {
++    startActivityForResult(
++        new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CHOOSE_ZIP);
++  }
++
++  @Override
++  protected void onActivityResult(int request, int result, Intent data) {
++    if (request != CHOOSE_ZIP || result != RESULT_OK || data == null || data.getData() == null) {
++      ask();
++      return;
++    }
++    try {
++      importZip(data.getData());
++      use("custom");
++    } catch (Exception e) {
++      Toast.makeText(this, say("Not imported: ", "Não importado: ") + e.getMessage(), Toast.LENGTH_LONG).show();
++      ask();
++    }
++  }
++
++  /** Takes it apart next to the old one, which stays when this one is no good. */
++  private void importZip(Uri uri) throws Exception {
++    File fresh = new File(folder(), "new");
++    delete(fresh);
++    fresh.mkdirs();
++    long total = 0;
++    byte[] buffer = new byte[1 << 16];
++    try (InputStream in = getContentResolver().openInputStream(uri); ZipInputStream zip = new ZipInputStream(in)) {
++      for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
++        String name = new File(entry.getName()).getName(); // (no folders, so nothing lands outside)
++        if (entry.isDirectory() || name.isEmpty() || name.startsWith(".")) {
++          continue;
++        }
++        try (OutputStream out = new FileOutputStream(new File(fresh, name))) {
++          for (int n = zip.read(buffer); n > 0; n = zip.read(buffer)) {
++            total += n;
++            if (total > LARGEST) {
++              throw new IOException(say("too large", "grande demais"));
++            }
++            out.write(buffer, 0, n);
++          }
++        }
++      }
++    }
++    File meta = new File(fresh, "meta.json");
++    if (!meta.isFile()) {
++      throw new IOException(say("there is no meta.json in it", "o zip não tem meta.json"));
++    }
++    JSONObject about = new JSONObject(read(meta));
++    String library = about.getString("libraryName");
++    File driver = new File(fresh, library);
++    if (!library.equals(driver.getName()) || !isArm64(driver)) {
++      throw new IOException(say("no 64 bit driver in it", "não tem um driver ARM64"));
++    }
++    write(new File(fresh, "main"), library);
++    String name = about.optString("name", library);
++    File custom = new File(folder(), "custom");
++    delete(custom);
++    if (!fresh.renameTo(custom)) {
++      throw new IOException(say("could not be saved", "não foi possível salvar"));
++    }
++    write(new File(folder(), "name"), name);
++  }
++
++  private static boolean isArm64(File file) throws IOException {
++    byte[] head = new byte[20];
++    try (InputStream in = new FileInputStream(file)) {
++      return in.read(head) == head.length && head[0] == 0x7f && head[1] == 'E' && head[2] == 'L' && head[3] == 'F'
++          && head[4] == 2 && (head[18] & 0xff) == 183;
++    }
++  }
++
++  /** The app is ended, as a process keeps the driver it began with. */
++  private void use(String mode) {
++    try {
++      write(new File(folder(), "mode"), mode);
++    } catch (IOException e) {
++      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
++      finish();
++      return;
++    }
++    Toast.makeText(getApplicationContext(), say("Saved. Open the game again.", "Salvo. Abra o jogo de novo."),
++        Toast.LENGTH_LONG).show();
++    finishAffinity();
++    ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
++    for (ActivityManager.RunningAppProcessInfo process : manager.getRunningAppProcesses()) {
++      if (process.pid != Process.myPid() && process.uid == Process.myUid()) {
++        Process.killProcess(process.pid);
++      }
++    }
++    Process.killProcess(Process.myPid());
++  }
++
++  private static String read(File file) {
++    try (InputStream in = new FileInputStream(file)) {
++      byte[] bytes = new byte[(int) Math.min(file.length(), 1 << 16)];
++      int length = 0;
++      for (int n = 0; length < bytes.length && (n = in.read(bytes, length, bytes.length - length)) > 0; length += n) {}
++      return new String(bytes, 0, length, UTF8).trim();
++    } catch (IOException e) {
++      return "";
++    }
++  }
++
++  private static void write(File file, String text) throws IOException {
++    try (OutputStream out = new FileOutputStream(file)) {
++      out.write(text.getBytes(UTF8));
++    }
++  }
++
++  private static void delete(File file) {
++    File[] inside = file.listFiles();
++    if (inside != null) {
++      for (File each : inside) {
++        delete(each);
++      }
++    }
++    file.delete();
++  }
++}
+diff --git a/android-port/build.py b/android-port/build.py
+index 8043a4d..7f5d133 100644
+--- a/android-port/build.py
++++ b/android-port/build.py
+@@ -84,6 +84,7 @@ def build():
+     script('shaders listed', 'shader_variants.py')
+     script('shaders made', 'make_shaders.py', 'local')
+     script('graphics layer (DXVK)', 'build_dxvk.py', '-i')
++    script('Turnip and its loader', 'build_turnip.py')
+     script('Android side', 'build_host.py')
+     print(script('the app', 'build_apk.py').strip())
+     print(script('nothing of the game in it', 'check_apk.py').splitlines()[0])
+diff --git a/android-port/host/app/vulkan_version.cpp b/android-port/host/app/vulkan_version.cpp
+index 9c4ba7e..05054db 100644
+--- a/android-port/host/app/vulkan_version.cpp
++++ b/android-port/host/app/vulkan_version.cpp
+@@ -10,7 +10,7 @@ namespace
+ 	// 0 when there is no driver, or when it does not answer.
+ 	uint32_t DriverVersion()
+ 	{
+-		void* const library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
++		void* const library = dlopen("libvkturn.so", RTLD_NOW | RTLD_LOCAL);
+ 		if (!library)
+ 			return 0;
+ 		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
+diff --git a/android-port/host/turnip/CMakeLists.txt b/android-port/host/turnip/CMakeLists.txt
+new file mode 100644
+index 0000000..f7dc350
+--- /dev/null
++++ b/android-port/host/turnip/CMakeLists.txt
+@@ -0,0 +1,7 @@
++cmake_minimum_required(VERSION 3.22)
++project(vkturn C CXX)
++set(CMAKE_CXX_STANDARD 20)
++set(BUILD_SHARED_LIBS OFF)
++add_subdirectory(${ADRENOTOOLS} adrenotools)
++add_library(vkturn SHARED vkturn.cpp)
++target_link_libraries(vkturn adrenotools log dl)
+diff --git a/android-port/host/turnip/LICENSE-Mesa.txt b/android-port/host/turnip/LICENSE-Mesa.txt
+new file mode 100644
+index 0000000..a0efaa9
+--- /dev/null
++++ b/android-port/host/turnip/LICENSE-Mesa.txt
+@@ -0,0 +1,17 @@
++Turnip is part of Mesa (https://gitlab.freedesktop.org/mesa/mesa), under the MIT license.
++This binary was built by K11MCH1 (https://github.com/K11MCH1/AdrenoToolsDrivers, release v26.0.0-rc08).
++
++Copyright (c) the Mesa contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
++files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
++modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
++Software is furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
++Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
++WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
++COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
++OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+diff --git a/android-port/host/turnip/README.md b/android-port/host/turnip/README.md
+new file mode 100644
+index 0000000..916b336
+--- /dev/null
++++ b/android-port/host/turnip/README.md
+@@ -0,0 +1,14 @@
++# Turnip for Adreno chips with an old driver
++
++The game needs Vulkan 1.3. Many Adreno phones stop at 1.1 with their own driver; Mesa's Turnip gives them 1.3 or newer.
++
++`libvkturn.so` stands where `libvulkan.so` was asked for (by DXVK and by `app/vulkan_version.cpp`). It gives the device's
++own driver when that has 1.3. Otherwise, on an Adreno (`/dev/kgsl-3d0`), it loads Turnip through
++[libadrenotools](https://github.com/bylaws/libadrenotools) (BSD 2-Clause), and gives it when Turnip has 1.3 for the chip.
++The icon "Driver" (`app/java/nl/sasrt/DriverActivity.java`) chooses: automatic, the device's own, the built-in Turnip, or
++a driver imported from a .zip in AdrenoTools' form (`meta.json` with `libraryName`, and the libraries). An imported driver
++that does not load falls back to automatic; one that crashes can be changed there, as that screen loads no Vulkan.
++The log tag is `vkturn`.
++
++The libraries have to be unpacked at install (`extractNativeLibs="true"`), as libadrenotools loads them by folder.
++Mali, Xclipse and PowerVR are not touched.
+diff --git a/android-port/host/turnip/vkturn.cpp b/android-port/host/turnip/vkturn.cpp
+new file mode 100644
+index 0000000..76c0dd2
+--- /dev/null
++++ b/android-port/host/turnip/vkturn.cpp
+@@ -0,0 +1,154 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// libvkturn.so: stands where libvulkan.so was asked for. On an Adreno whose own driver is older than Vulkan 1.3 it
++// gives Mesa's Turnip (through libadrenotools), else the device's own driver. DriverActivity.java can choose another,
++// also one imported from a .zip.
++#include <dlfcn.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include <android/log.h>
++#include <adrenotools/driver.h>
++#define VK_NO_PROTOTYPES
++#include <vulkan/vulkan.h>
++
++#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "vkturn", __VA_ARGS__)
++
++namespace
++{
++	PFN_vkGetInstanceProcAddr chosen;
++	pthread_once_t once = PTHREAD_ONCE_INIT;
++
++	// The highest Vulkan version of the chips behind this loader, 0 when there is none.
++	uint32_t Version(PFN_vkGetInstanceProcAddr find)
++	{
++		const auto create = reinterpret_cast<PFN_vkCreateInstance>(find(nullptr, "vkCreateInstance"));
++		VkApplicationInfo application{};
++		application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
++		application.apiVersion = VK_API_VERSION_1_3;
++		VkInstanceCreateInfo info{};
++		info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
++		info.pApplicationInfo = &application;
++		VkInstance instance;
++		if (!create || create(&info, nullptr, &instance) != VK_SUCCESS)
++			return 0;
++		const auto list = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(find(instance, "vkEnumeratePhysicalDevices"));
++		const auto ask =
++			reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(find(instance, "vkGetPhysicalDeviceProperties"));
++		const auto destroy = reinterpret_cast<PFN_vkDestroyInstance>(find(instance, "vkDestroyInstance"));
++		VkPhysicalDevice chips[4];
++		uint32_t count = 4, version = 0;
++		if (list(instance, &count, chips) < 0)
++			count = 0;
++		for (uint32_t i = 0; i < count; i++)
++		{
++			VkPhysicalDeviceProperties properties;
++			ask(chips[i], &properties);
++			if (properties.apiVersion > version)
++				version = properties.apiVersion;
++		}
++		destroy(instance, nullptr);
++		return version;
++	}
++
++	// The first line of a file in the app's files/driver folder (DriverActivity.java writes them), "" without one.
++	// Returns that folder, with the name added, in path.
++	void Setting(const char* name, char (&path)[512], char (&text)[256])
++	{
++		text[0] = 0;
++		char package[256] = {};
++		int file = open("/proc/self/cmdline", O_RDONLY);
++		if (file < 0)
++			return;
++		ssize_t length = read(file, package, sizeof(package) - 1);
++		close(file);
++		if (length <= 0)
++			return;
++		if (char* const colon = strchr(package, ':')) // the game's process is <package>:game
++			*colon = 0;
++		snprintf(path, sizeof(path), "/data/user/%u/%s/files/driver/%s", getuid() / 100000, package, name);
++		file = open(path, O_RDONLY);
++		if (file < 0)
++			return;
++		length = read(file, text, sizeof(text) - 1);
++		close(file);
++		text[length > 0 ? length : 0] = 0;
++		text[strcspn(text, "\r\n")] = 0;
++	}
++
++	// Loads the driver `name` out of `folder` (which ends in a slash); null when it has no Vulkan 1.3 for the chip.
++	PFN_vkGetInstanceProcAddr Load(const char* hooks, const char* folder, const char* name)
++	{
++		void* const library = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks,
++			folder, name, nullptr, nullptr);
++		if (!library)
++			return nullptr;
++		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
++		return find && Version(find) >= VK_API_VERSION_1_3 ? find : nullptr;
++	}
++
++	// The folder of the app's own libraries, with the hooks and the built-in Turnip.
++	bool Libraries(char (&folder)[512])
++	{
++		Dl_info self;
++		if (!dladdr(reinterpret_cast<const void*>(&Libraries), &self) || !self.dli_fname)
++			return false;
++		snprintf(folder, sizeof(folder), "%s", self.dli_fname);
++		char* const slash = strrchr(folder, '/');
++		if (!slash)
++			return false;
++		slash[1] = 0;
++		return true;
++	}
++
++	void Choose()
++	{
++		void* const library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
++		if (library)
++			chosen = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
++		char path[512], mode[256], name[256];
++		Setting("mode", path, mode);
++		char libraries[512];
++		if (!strcmp(mode, "system") || access("/dev/kgsl-3d0", F_OK) != 0 || !Libraries(libraries))
++		{
++			LOG("the device's own driver");
++			return;
++		}
++		if (!strcmp(mode, "custom"))
++		{
++			Setting("custom/main", path, name);
++			char* const slash = strrchr(path, '/');
++			if (name[0] && slash)
++			{
++				slash[1] = 0;
++				if (const auto custom = Load(libraries, path, name))
++				{
++					chosen = custom;
++					LOG("the imported driver %s", name);
++					return;
++				}
++			}
++			LOG("the imported driver does not work here, so as if automatic");
++		}
++		else if (strcmp(mode, "turnip") != 0 && chosen && Version(chosen) >= VK_API_VERSION_1_3)
++		{
++			LOG("the device's own driver");
++			return;
++		}
++		if (const auto turnip = Load(libraries, libraries, "libvulkan_turnip.so"))
++		{
++			chosen = turnip;
++			LOG("the built-in Turnip");
++		}
++		else
++			LOG("Turnip is not possible here, the device's own driver");
++	}
++} // namespace
++
++extern "C" __attribute__((visibility("default"))) PFN_vkVoidFunction vkGetInstanceProcAddr(VkInstance instance,
++	const char* name)
++{
++	pthread_once(&once, Choose);
++	return chosen ? chosen(instance, name) : nullptr;
++}
+diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
+index 175faf2..bba2fec 100644
+--- a/android-port/patches/dxvk.patch
++++ b/android-port/patches/dxvk.patch
+@@ -2868,7 +2868,7 @@ index 9de9003..f5e86b0 100644
+      args.srcOffset = srcRect.offset;
+      args.srcExtent = srcRect.extent;
+ diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
+-index a9d8ffb..a234195 100644
++index a9d8ffb..e1a1145 100644
+ --- a/src/vulkan/vulkan_loader.cpp
+ +++ b/src/vulkan/vulkan_loader.cpp
+ @@ -7,6 +7,10 @@
+@@ -2882,7 +2882,16 @@ index a9d8ffb..a234195 100644
+  namespace dxvk::vk {
+  
+    static std::pair<HMODULE, PFN_vkGetInstanceProcAddr> loadVulkanLibrary() {
+-@@ -83,7 +87,11 @@ namespace dxvk::vk {
++@@ -17,6 +21,8 @@ namespace dxvk::vk {
++ #elif defined(__APPLE__)
++       "libvulkan.1.dylib",
++       "libvulkan.dylib",
+++#elif defined(__ANDROID__)
+++      "libvkturn.so", // the device's own driver, or Turnip (host/turnip)
++ #else
++       "libvulkan.so",
++       "libvulkan.so.1",
++@@ -83,7 +89,11 @@ namespace dxvk::vk {
+    
+    
+    PFN_vkVoidFunction DeviceLoader::sym(const char* name) const {
+diff --git a/android-port/scripts/build_apk.py b/android-port/scripts/build_apk.py
+index b1b69e8..bd7bc05 100644
+--- a/android-port/scripts/build_apk.py
++++ b/android-port/scripts/build_apk.py
+@@ -18,6 +18,7 @@ import typing
+ import zipfile
+ import zlib
+ 
++import build_turnip
+ import own_package
+ import take_out
+ from common import ADB, BUILD, PORT, RE_TRANSFORMED, SDK, TOOLCHAIN, run
+@@ -159,6 +160,8 @@ def licenses():
+     parts = {
+         game: RE_TRANSFORMED / 'LICENSE.txt',
+         'DXVK': PORT / 'third_party/dxvk/LICENSE',
++        'libadrenotools': build_turnip.ADRENOTOOLS / 'LICENSE',
++        'Mesa (Turnip)': PORT / 'host/turnip/LICENSE-Mesa.txt',
+         'jxrlib': PORT / 'host/libraries/jxr/LICENSE',
+         'libarchive': PORT / 'host/libraries/libarchive/COPYING',
+         'liblzma': PORT / 'host/libraries/liblzma/COPYING.0BSD',
+@@ -168,7 +171,7 @@ def licenses():
+ 
+ 
+ def add_contents(apk, own_manifest_data):
+-    """The code, the game's image and the port's own files. The libraries aren't packed: the system maps them as they are."""
++    """The code, the game's image and the port's own files. The libraries are unpacked at install: libadrenotools loads Turnip by folder (host/turnip)."""
+     with zipfile.ZipFile(apk, 'a') as archive:
+         def packed(path, name):
+             archive.write(path, name, zipfile.ZIP_DEFLATED)
+@@ -178,6 +181,8 @@ def add_contents(apk, own_manifest_data):
+             stripped = WORK / library.name
+             must(TOOLCHAIN / 'bin/llvm-strip.exe', '--strip-unneeded', '-o', stripped, library)
+             archive.write(stripped, f'lib/arm64-v8a/{library.name}', zipfile.ZIP_STORED)
++        for name in build_turnip.LIBRARIES:
++            archive.write(build_turnip.OUT / name, f'lib/arm64-v8a/{name}', zipfile.ZIP_DEFLATED)
+         archive.writestr('assets/own_manifest.bin', own_manifest_data, zipfile.ZIP_DEFLATED)
+         packed(APP / 'assets/credits.txt', 'assets/credits.txt')
+         archive.writestr('assets/licenses.txt', licenses(), zipfile.ZIP_DEFLATED)
+diff --git a/android-port/scripts/build_guest.py b/android-port/scripts/build_guest.py
+index 31b8b24..c8a030a 100644
+--- a/android-port/scripts/build_guest.py
++++ b/android-port/scripts/build_guest.py
+@@ -33,7 +33,7 @@ SYSTEM_HEADERS = include(
+     option='-isystem')
+ FLAGS = [
+     # The one target of clang that gives ARM64 code with 4-byte pointers; the game's data and save files count on those.
+-    '--target=arm64_32-apple-watchos9', '-mcpu=generic+lse', '-mno-outline',
++    '--target=arm64_32-apple-watchos9', '-mcpu=generic', '-mno-outline',
+     '-std=c++17', '-O2', '-g0', '-DNDEBUG',
+     # as Microsoft's compiler does it
+     '-fms-extensions', '-fms-volatile', '-fshort-wchar', '-fdelayed-template-parsing', '-fno-exceptions',
+diff --git a/android-port/scripts/build_turnip.py b/android-port/scripts/build_turnip.py
+new file mode 100644
+index 0000000..c27797e
+--- /dev/null
++++ b/android-port/scripts/build_turnip.py
+@@ -0,0 +1,57 @@
++"""Builds build/turnip: libvkturn.so and libadrenotools' hooks, and fetches Mesa's Turnip (host/turnip/README.md).
++Needs git and the SDK's CMake package (which brings ninja).
++
++usage: python scripts/build_turnip.py
++"""
++import hashlib
++import shutil
++import sys
++import urllib.request
++import zipfile
++
++from common import BUILD, NDK, PORT, SDK, TOOLCHAIN, run
++
++ADRENOTOOLS = PORT / 'third_party/libadrenotools'
++ADRENOTOOLS_COMMIT = '8fae8ce254dfc1344527e05301e43f37dea2df80'
++DRIVER = 'https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/v26.0.0-rc08/Turnip_v26.0.0_R8.zip'
++DRIVER_SHA256 = 'e634db0f929e2205e95511c769071817d0390180ec72c8e690bc76375e813715'
++IN_ZIP = 'vulkan.ad07xx.so'  # (for Adreno 6xx too)
++OUT = BUILD / 'turnip'
++LIBRARIES = ('libvkturn.so', 'libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', 'libgsl_alloc_hook.so',
++             'libvulkan_turnip.so')
++
++
++def must(*command):
++    result = run(*command)
++    if result.returncode:
++        sys.exit(f'{command[0]}: {result.stdout[-3000:]}{result.stderr[-3000:]}')
++
++
++def main():
++    if not ADRENOTOOLS.exists():
++        must('git', 'clone', 'https://github.com/bylaws/libadrenotools', ADRENOTOOLS)
++        must('git', '-C', ADRENOTOOLS, 'checkout', ADRENOTOOLS_COMMIT)
++        must('git', '-C', ADRENOTOOLS, 'submodule', 'update', '--init')
++    cmake = sorted((SDK / 'cmake').iterdir())[-1] / 'bin'
++    work = OUT / 'cmake'
++    must(cmake / 'cmake.exe', '-S', PORT / 'host/turnip', '-B', work, '-G', 'Ninja',
++         f'-DCMAKE_MAKE_PROGRAM={cmake / "ninja.exe"}',
++         f'-DCMAKE_TOOLCHAIN_FILE={NDK / "build/cmake/android.toolchain.cmake"}', '-DANDROID_ABI=arm64-v8a',
++         '-DANDROID_PLATFORM=android-30', '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=Release',
++         f'-DADRENOTOOLS={ADRENOTOOLS.as_posix()}')
++    must(cmake / 'cmake.exe', '--build', work)
++    for name in LIBRARIES[:-1]:
++        built = next(work.rglob(name))
++        must(TOOLCHAIN / 'bin/llvm-strip.exe', '--strip-unneeded', '-o', OUT / name, built)
++    package = OUT / 'turnip.zip'
++    if not package.exists():
++        urllib.request.urlretrieve(DRIVER, package)
++    if hashlib.sha256(package.read_bytes()).hexdigest() != DRIVER_SHA256:
++        sys.exit(f'{package} is not the expected driver')
++    with zipfile.ZipFile(package) as archive, archive.open(IN_ZIP) as source, open(OUT / LIBRARIES[-1], 'wb') as target:
++        shutil.copyfileobj(source, target)
++    print('Turnip and its loader ok')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/android-port/scripts/check_apk.py b/android-port/scripts/check_apk.py
+index e90fcc7..11c7d8c 100644
+--- a/android-port/scripts/check_apk.py
++++ b/android-port/scripts/check_apk.py
+@@ -21,7 +21,7 @@ from common import BUILD
+ BELONGS = re.compile(
+     r'AndroidManifest\.xml|classes\.dex|resources\.arsc|META-INF/[\w./-]+'
+     r'|res/(xml|drawable|mipmap-anydpi-v26)/[\w-]+\.xml|res/drawable-nodpi-v4/own_icon\.png'
+-    r'|lib/arm64-v8a/(libsasrt|libdxvk_d3d9)\.so'
++    r'|lib/arm64-v8a/(libsasrt|libdxvk_d3d9|libvkturn|libhook_impl|libmain_hook|libfile_redirect_hook|libgsl_alloc_hook|libvulkan_turnip)\.so'
+     r'|assets/(own_manifest\.bin|licenses\.txt|credits\.txt|game\.macho|game\.macho\.map|holes\.bin|signatures/[0-9a-f]{64}|own/shaders/[0-9a-f]{16}\.cso)')
+ MADE_BY_THE_APP = ('touch_ios.tex', 'hud_ios.bin', 'intro_ios.bin', 'pause_ios.bin', 'music/Data/sound/SoundBanks.pck',
+                    'music/Data/sound/StreamsMulti.pck', 'music/Data/sound/books.bin')
+'''
+
+
+def git_apply(*options):
+    data = PATCH.replace('\r\n', '\n').encode('utf-8')
+    return subprocess.run(['git', 'apply', '--whitespace=nowarn', *options, '-'], input=data, capture_output=True)
+
+
+def main():
+    if git_apply('--reverse', '--check').returncode == 0:
+        print('patch já estava aplicado')
+        return
+    result = git_apply()
+    if result.returncode:
+        sys.exit('o patch não aplicou:\n' + result.stderr.decode(errors='replace'))
+    print('patch aplicado')
+
+
+if __name__ == '__main__':
+    main()
