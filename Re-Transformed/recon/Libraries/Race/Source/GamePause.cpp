@@ -1910,16 +1910,7 @@ void PauseHandler::ChangeTiltValue(void* value)
 	HUD::HUDInstance* const hud = RaceHandler::m_pWorld->m_pHUDManager->m_instances[car->m_view];
 	HUD::MsgParam show(0);
 	HUD::MsgParam hide(0);
-	int control = *static_cast<int*>(value);
-#ifdef __ANDROID__
-	// not in the original: a game pad needs no choice (GetActiveAltControl), so between touch and tilt it is passed by
-	if (control == UserControlOptions::kAltControl_Pad)
-	{
-		const bool isTouch = car->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Touch;
-		control = isTouch && IsTiltSensorAvailable() ? UserControlOptions::kAltControl_Tilt : UserControlOptions::kAltControl_Touch;
-	}
-#endif
-	switch (control)
+	switch (*static_cast<int*>(value))
 	{
 	case UserControlOptions::kAltControl_Pad:
 		car->m_pUser->m_controlOptions.m_altControl = UserControlOptions::kAltControl_Pad;
@@ -2069,14 +2060,20 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 		{
 			menu->HideOption(HASH_IN_GAME_CONTROLS);
 		}
+#ifdef __ANDROID__
+		// not in the original: all of this is chosen in the app
+		menu->HideOption(HASH_IN_GAME_CONTROLS);
+		menu->HideOption(HASH_RUMBLE);
+		menu->HideOption(HASH_OPTIONS_CONTROLLERTYPE);
+		menu->HideOption(HASH_BUTTON_POS);
+#endif
 		const unsigned int controllers = Hash("CONTROLLER_OPTIONS\\CONTROLLERS_GROUP");
 		ToolSceneManager()->HideObject(controllers, true);
 		switch (user->m_controlOptions.GetActiveAltControl())
 		{
 		case UserControlOptions::kAltControl_Pad:
 #ifdef __ANDROID__
-			// not in the original: the pad being used is the choice already, and the message is about Steam
-			menu->HideOption(HASH_IN_GAME_CONTROLS);
+			// not in the original: the message is about Steam
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
 #else
 			ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
@@ -2092,9 +2089,6 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 			ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 			menu->HideOption(HASH_RUMBLE);
-#ifdef __ANDROID__
-			menu->HideOption(HASH_OPTIONS_CONTROLLERTYPE);  // not in the original: its button is chosen in the app
-#endif
 			return;
 		case UserControlOptions::kAltControl_Touch:
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
@@ -2102,9 +2096,6 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 			menu->HideOption(HASH_RUMBLE);
 			menu->HideOption(HASH_BUTTON_POS);
-#ifdef __ANDROID__
-			menu->HideOption(HASH_OPTIONS_CONTROLLERTYPE);
-#endif
 			return;
 		}
 		return;

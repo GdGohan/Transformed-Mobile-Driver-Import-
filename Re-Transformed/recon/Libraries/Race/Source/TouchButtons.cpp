@@ -320,7 +320,7 @@ namespace HUD
 		{
 			return false;
 		}
-		TouchLayout::SetTilt(tilt, player->m_pUser->m_controlOptions.m_buttonPosition);
+		TouchLayout::IsTilt() = tilt;
 		const unsigned int group = g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn];
 		if (TouchLayout::IsLeftOut(m_eObjectID))
 		{

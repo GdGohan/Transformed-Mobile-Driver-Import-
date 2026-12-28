@@ -447,17 +447,27 @@ void User::UpdateTutorials()
 	}
 }
 
+#ifdef __ANDROID__
+// The player chooses it in the app (SART_TILT). It leaves that out as long as it doesn't know: up to its version 1.14 it was
+// chosen here, and is in the player's progress.
+bool UserControlOptions::IsTiltChosen() const
+{
+	static const char* const s_chosen = getenv("SART_TILT");
+	const bool isWanted = s_chosen != 0 ? *s_chosen == '1' : m_altControl == kAltControl_Tilt;
+	return (isWanted || SeApp::ms_pSingleton->FindCommandLineArg("tilt") != 0) && IsTiltSensorAvailable();
+}
+#endif
+
 int UserControlOptions::GetActiveAltControl()
 {
 #ifdef __ANDROID__
-	// Not in the original (there it is an option): the game pad when it is in use (FollowControl), else the touch screen. The
-	// option can still ask for tilt; with more players on the screen each has a pad.
+	// Not in the original (there it is an option): the game pad when it is in use (FollowControl), else what is chosen in the
+	// app; with more players on the screen each has a pad.
 	if (s_isPadInUse || (RaceHandler::m_pWorld != 0 && RaceHandler::GetNumLocalHumanRacers() > 1))
 	{
 		return kAltControl_Pad;
 	}
-	const bool tilt = m_altControl == kAltControl_Tilt || SeApp::ms_pSingleton->FindCommandLineArg("tilt") != 0;
-	if (tilt && IsTiltSensorAvailable())
+	if (IsTiltChosen())
 	{
 		h_WantTilt();
 		return kAltControl_Tilt;

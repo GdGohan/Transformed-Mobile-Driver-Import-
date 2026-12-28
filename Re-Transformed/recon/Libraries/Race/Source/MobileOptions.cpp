@@ -79,17 +79,18 @@ namespace
 			Hash("CONTROLS_MENU\\TOP_BUTTON"), Hash("CONTROLS_MENU\\TOP_BUTTON_GROUP"), Hash("CONTROLS_MENU\\TITLE_TEXT"), {} }
 	};
 
-	// The tiles under the pages: the pages' own, and outside the pause also the credits and all options' defaults.
+	// The tiles under the pages: the sound, the way of steering in use, and outside the pause also the credits and all options'
+	// defaults. (The original has both ways of steering, to choose from; here that is done in the app.)
 	enum Tile
 	{
 		Tile_Audio = Page_Audio,
 		Tile_Tilt = Page_Tilt,
 		Tile_Touch = Page_Touch,
 		Tile_Credits,
-		Tile_Reset,
-		Tile_Count,
-		Tile_CountInPause = Tile_Credits
+		Tile_Reset
 	};
+	const int kTilesInPause = 2;
+	const int kTilesOutside = 4;
 
 	struct TileLook
 	{
@@ -98,7 +99,7 @@ namespace
 		unsigned int m_textScene; // one of the file that has the text
 	};
 
-	const TileLook kTiles[Tile_Count] = {
+	const TileLook kTiles[] = {
 		{ "MenuIcon_Audio.tga", "PAUSE_AUDIO", kTilesScene },
 		{ "MenuIcon_Tilt.tga", "PAUSE_TILT", kTilesScene },
 		{ "MenuIcon_Touch.tga", "PAUSE_TOUCH", kTilesScene },
@@ -165,25 +166,15 @@ namespace
 	const unsigned int kToggleNo = 0x91A08944; // the key frames with NO and with YES in red
 	const unsigned int kToggleYes = 0xBB9AFC3D;
 
-	// and those with one of three choices between two arrows
-	enum Choice
-	{
-		Choice_SteeringAssist,
-		Choice_ButtonPosition,
-		Choice_Count
-	};
-	const int kChoiceLast = 2;
-
-	const char* const kChoiceTexts[Choice_Count][kChoiceLast + 1] = {
-		{ "OFF", "LOW", "HIGH" },
-		{ "LOW", "MEDIUM", "HIGH" }
-	};
+	// and the help with steering: one of three choices between two arrows
+	const int kAssistLast = 2;
+	const char* const kAssistTexts[kAssistLast + 1] = { "OFF", "LOW", "HIGH" };
 	const unsigned int kNextStart = 0xB2CFFEEE; // the key frames of a text making room for the next one, and for the one before
 	const unsigned int kNextEnd = 0x87C12992;
 	const unsigned int kPreviousStart = 0x768CB0BE;
 	const unsigned int kPreviousEnd = 0x3194ED3B;
 
-	// What a touch area is for: these and the number of the tile, row or choice.
+	// What a touch area is for: these and the number of the tile or row.
 	enum Area
 	{
 		Area_Back = 0x10,
@@ -238,12 +229,18 @@ namespace
 		// the page of the way of steering in use
 		Page GetControlPage() const
 		{
-			return m_pUser->m_controlOptions.m_altControl == UserControlOptions::kAltControl_Tilt ? Page_Tilt : Page_Touch;
+			return m_pUser->m_controlOptions.IsTiltChosen() ? Page_Tilt : Page_Touch;
 		}
 
 		int GetTileCount() const
 		{
-			return m_inPause ? Tile_CountInPause : Tile_Count;
+			return m_inPause ? kTilesInPause : kTilesOutside;
+		}
+
+		Tile GetTile(int place) const
+		{
+			const Tile tiles[kTilesOutside] = { Tile_Audio, static_cast<Tile>(GetControlPage()), Tile_Credits, Tile_Reset };
+			return tiles[place];
 		}
 
 		void Leave(MobileOptions::Exit exit);
@@ -270,9 +267,8 @@ namespace
 		void ShowSettings();
 		bool GetToggle(Toggle toggle) const;
 		void SetToggle(Toggle toggle, bool on);
-		int GetChoice(Choice choice) const;
-		void StepChoice(Choice choice, int step);
-		void ShowChoiceText(Choice choice, int text, int value);
+		void StepAssist(int step);
+		void ShowAssistText(int text, int value);
 
 		void UseTouch();
 
@@ -350,35 +346,26 @@ namespace
 
 	void Options::ShowTiles()
 	{
-		const Page inUse = GetControlPage();
-		const Page selected = m_page == Page_Settings ? inUse : m_page;
-		for (int tile = 0; tile < kSceneTiles; ++tile)
+		const Page selected = m_page == Page_Settings ? GetControlPage() : m_page;
+		for (int place = 0; place < kSceneTiles; ++place)
 		{
-			const unsigned int group = NumberedObject("IN_GAME_MENUBAR\\GROUP_%d", tile);
-			if (tile >= GetTileCount())
+			const unsigned int group = NumberedObject("IN_GAME_MENUBAR\\GROUP_%d", place);
+			if (place >= GetTileCount())
 			{
 				ToolSceneManager()->HideObject(group, true);
 				continue;
 			}
-			MobilePauseScenes::Place(group, kTileMiddle + (tile - (GetTileCount() - 1) * 0.5f) * kTileWidth, kTileY);
-			const unsigned int look = tile == selected ? kTileSelected : kTileUnselected;
+			const Tile tile = GetTile(place);
+			MobilePauseScenes::Place(group, kTileMiddle + (place - (GetTileCount() - 1) * 0.5f) * kTileWidth, kTileY);
+			const unsigned int look = static_cast<int>(tile) == selected ? kTileSelected : kTileUnselected;
 			Play(group, look, look, true);
-			ToolSceneManager()->SetNewTexture(NumberedObject("IN_GAME_MENUBAR\\FULL_SIZE_TEXTURE_%d", tile), Hash(kTiles[tile].m_icon), kIconScene);
-			ToolSceneManager()->ChangeTextObjectString(NumberedObject("IN_GAME_MENUBAR\\TEXT_%d", tile), Hash(kTiles[tile].m_text), kTiles[tile].m_textScene);
-			ToolSceneManager()->HideObject(NumberedObject("IN_GAME_MENUBAR\\DIFF_COMPLETE_%d", tile), true);
-			const unsigned int tick = NumberedObject("IN_GAME_MENUBAR\\SELECTED_ICON_%d", tile);
-			if (tile == inUse)
-			{
-				ToolSceneManager()->ShowObject(tick, true);
-			}
-			else
-			{
-				ToolSceneManager()->HideObject(tick, true);
-			}
+			ToolSceneManager()->SetNewTexture(NumberedObject("IN_GAME_MENUBAR\\FULL_SIZE_TEXTURE_%d", place), Hash(kTiles[tile].m_icon), kIconScene);
+			ToolSceneManager()->ChangeTextObjectString(NumberedObject("IN_GAME_MENUBAR\\TEXT_%d", place), Hash(kTiles[tile].m_text), kTiles[tile].m_textScene);
+			ToolSceneManager()->HideObject(NumberedObject("IN_GAME_MENUBAR\\DIFF_COMPLETE_%d", place), true);
+			ToolSceneManager()->HideObject(NumberedObject("IN_GAME_MENUBAR\\SELECTED_ICON_%d", place), true); // (the way in use)
 		}
 	}
 
-	// A tile of a way of steering switches to it at once.
 	void Options::TileReleased(Tile tile)
 	{
 		if (tile == Tile_Credits)
@@ -399,12 +386,6 @@ namespace
 			return;
 		}
 		PlaySound(cFrontEndScene::kSound_Navigate);
-		if (page != Page_Audio)
-		{
-			const bool tilt = page == Page_Tilt;
-			m_pUser->m_controlOptions.m_altControl = tilt ? UserControlOptions::kAltControl_Tilt : UserControlOptions::kAltControl_Touch;
-			m_pUser->m_controlOptions.m_tiltOn = tilt;
-		}
 		ShowPage(page, false);
 	}
 
@@ -425,9 +406,8 @@ namespace
 		if (answer != 0)
 		{
 			g_ASNProfile->InitialiseOptions();
-			// (the original forgot these two; the profile's names for them are wrong guesses)
+			// (the original forgot this one; the profile's name for it is a wrong guess)
 			self->m_pUser->m_controlOptions.m_pilotAid = g_ASNProfile->m_lastPlayers;
-			self->m_pUser->m_controlOptions.m_buttonPosition = g_ASNProfile->m_difficulty2;
 			self->LoadVolumes();
 			self->Save();
 			self->ShowPage(self->GetControlPage(), false);
@@ -560,17 +540,14 @@ namespace
 	{
 		const bool tilt = GetControlPage() == Page_Tilt;
 		SceneManager* const scenes = ToolSceneManager();
-		// (the buttons' height is a setting for tilting only)
-		scenes->SetToKeyframe(Hash("CONTROLS_MENU\\OPTION_BARS"), tilt ? Hash("5_OPTIONS") : Hash("4_OPTIONS"), true);
+		// (the fifth is the buttons' height when tilting, which the player changes in the app here)
+		scenes->SetToKeyframe(Hash("CONTROLS_MENU\\OPTION_BARS"), Hash("4_OPTIONS"), true);
 		scenes->SetNewTexture(Hash("CONTROLS_MENU\\INFO_ICON"), Hash(kTiles[tilt ? Tile_Tilt : Tile_Touch].m_icon));
 		for (int toggle = 0; toggle < Toggle_Count; ++toggle)
 		{
 			scenes->SetToKeyframe(kToggles[toggle].m_group, GetToggle(static_cast<Toggle>(toggle)) ? kToggleYes : kToggleNo, true);
 		}
-		for (int choice = 0; choice < Choice_Count; ++choice)
-		{
-			ShowChoiceText(static_cast<Choice>(choice), 1, GetChoice(static_cast<Choice>(choice)));
-		}
+		ShowAssistText(1, static_cast<int>(m_pUser->m_controlOptions.m_pilotAid));
 	}
 
 	// The rows' meaning is the iOS version's. (m_invertFlight 0 is YES, there and in the Windows version; m_invertStunts 0 is
@@ -612,41 +589,25 @@ namespace
 		Play(kToggles[toggle].m_group, on ? kToggleNo : kToggleYes, on ? kToggleYes : kToggleNo, true);
 	}
 
-	// (the buttons' height counts down in the Windows version: 0 is high, 2 is low)
-	int Options::GetChoice(Choice choice) const
-	{
-		const UserControlOptions& options = m_pUser->m_controlOptions;
-		return choice == Choice_SteeringAssist ? static_cast<int>(options.m_pilotAid) : kChoiceLast - static_cast<int>(options.m_buttonPosition);
-	}
-
 	// The row has two texts: the shown one goes to the side and fades, the new one comes from the other side.
-	void Options::StepChoice(Choice choice, int step)
+	void Options::StepAssist(int step)
 	{
-		const int shown = GetChoice(choice);
+		const int shown = static_cast<int>(m_pUser->m_controlOptions.m_pilotAid);
 		const int wanted = shown + step;
-		if (wanted < 0 || wanted > kChoiceLast)
+		if (wanted < 0 || wanted > kAssistLast)
 		{
 			return;
 		}
-		if (choice == Choice_SteeringAssist)
-		{
-			m_pUser->m_controlOptions.m_pilotAid = wanted;
-		}
-		else
-		{
-			m_pUser->m_controlOptions.m_buttonPosition = kChoiceLast - wanted;
-		}
+		m_pUser->m_controlOptions.m_pilotAid = wanted;
 		PlaySound(cFrontEndScene::kSound_Navigate);
-		ShowChoiceText(choice, 1, shown);
-		ShowChoiceText(choice, 2, wanted);
-		Play(NumberedObject("CONTROLS_MENU\\TOGGLE_TEXT_GROUP_%d", choice + 1), step > 0 ? kNextStart : kPreviousStart, step > 0 ? kNextEnd : kPreviousEnd, true);
+		ShowAssistText(1, shown);
+		ShowAssistText(2, wanted);
+		Play(Hash("CONTROLS_MENU\\TOGGLE_TEXT_GROUP_1"), step > 0 ? kNextStart : kPreviousStart, step > 0 ? kNextEnd : kPreviousEnd, true);
 	}
 
-	void Options::ShowChoiceText(Choice choice, int text, int value)
+	void Options::ShowAssistText(int text, int value)
 	{
-		char name[64];
-		sprintf_s(name, sizeof(name), "CONTROLS_MENU\\TEXT_TOGGLE_%d_%d", text, choice + 1);
-		ToolSceneManager()->ChangeTextObjectString(Hash(name), Hash(kChoiceTexts[choice][value]));
+		ToolSceneManager()->ChangeTextObjectString(NumberedObject("CONTROLS_MENU\\TEXT_TOGGLE_%d_1", text), Hash(kAssistTexts[value]));
 	}
 
 	void Options::UseTouch()
@@ -672,12 +633,8 @@ namespace
 				MobilePauseScenes::AddArea(kToggles[toggle].m_yes, Area_Yes + toggle);
 				MobilePauseScenes::AddArea(kToggles[toggle].m_no, Area_No + toggle);
 			}
-			const int choices = GetControlPage() == Page_Tilt ? Choice_Count : Choice_ButtonPosition;
-			for (int choice = 0; choice < choices; ++choice)
-			{
-				MobilePauseScenes::AddArea(NumberedObject("CONTROLS_MENU\\BUTTON_LEFT_POINTERAREA_%d", choice + 1), Area_Previous + choice);
-				MobilePauseScenes::AddArea(NumberedObject("CONTROLS_MENU\\BUTTON_RIGHT_POINTERAREA_%d", choice + 1), Area_Next + choice);
-			}
+			MobilePauseScenes::AddArea(Hash("CONTROLS_MENU\\BUTTON_LEFT_POINTERAREA_1"), Area_Previous);
+			MobilePauseScenes::AddArea(Hash("CONTROLS_MENU\\BUTTON_RIGHT_POINTERAREA_1"), Area_Next);
 		}
 		MobilePauseScenes::StartTouch(this);
 	}
@@ -703,10 +660,10 @@ namespace
 			m_heldVolume = number;
 			break;
 		case Area_Previous:
-			Play(NumberedObject("CONTROLS_MENU\\LEFT_TOGGLE_BUTTON_%d", number + 1), kPressStart, kPressEnd, true);
+			Play(Hash("CONTROLS_MENU\\LEFT_TOGGLE_BUTTON_1"), kPressStart, kPressEnd, true);
 			break;
 		case Area_Next:
-			Play(NumberedObject("CONTROLS_MENU\\RIGHT_TOGGLE_BUTTON_%d", number + 1), kPressStart, kPressEnd, true);
+			Play(Hash("CONTROLS_MENU\\RIGHT_TOGGLE_BUTTON_1"), kPressStart, kPressEnd, true);
 			break;
 		}
 	}
@@ -732,10 +689,10 @@ namespace
 			}
 			break;
 		case Area_Previous:
-			Play(NumberedObject("CONTROLS_MENU\\LEFT_TOGGLE_BUTTON_%d", number + 1), kPressEnd, kPressStart, true);
+			Play(Hash("CONTROLS_MENU\\LEFT_TOGGLE_BUTTON_1"), kPressEnd, kPressStart, true);
 			break;
 		case Area_Next:
-			Play(NumberedObject("CONTROLS_MENU\\RIGHT_TOGGLE_BUTTON_%d", number + 1), kPressEnd, kPressStart, true);
+			Play(Hash("CONTROLS_MENU\\RIGHT_TOGGLE_BUTTON_1"), kPressEnd, kPressStart, true);
 			break;
 		}
 	}
@@ -761,7 +718,7 @@ namespace
 			PageButtonReleased();
 			break;
 		case Area_Tile:
-			TileReleased(static_cast<Tile>(number));
+			TileReleased(GetTile(number));
 			break;
 		case Area_Yes:
 			SetToggle(static_cast<Toggle>(number), true);
@@ -770,11 +727,11 @@ namespace
 			SetToggle(static_cast<Toggle>(number), false);
 			break;
 		case Area_Previous:
-			StepChoice(static_cast<Choice>(number), -1);
+			StepAssist(-1);
 			TouchMenu_AreaReleasedOutside(area);
 			break;
 		case Area_Next:
-			StepChoice(static_cast<Choice>(number), 1);
+			StepAssist(1);
 			TouchMenu_AreaReleasedOutside(area);
 			break;
 		default:
