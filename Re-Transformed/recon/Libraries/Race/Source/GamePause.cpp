@@ -4,6 +4,7 @@
 #include "Libraries/Race/Source/RacingGame/CameraManager.h"
 #include "ToolSceneManager.h"
 #include "PauseHandler.h"
+#include "TouchEdits.h"
 #include "PauseMenu.h"
 #include "PauseMenuPopupCallback.h"
 #include "Libraries/Race/Source/RacingGame/RaceHandler.h"
@@ -709,7 +710,15 @@ void PauseHandler::ShowControllerConfig(Racer* racer)
 		}
 	}
 	const char* config;
-	if (user != 0 && user->m_controlOptions.m_advanced != 0)  // not in the original: the test of the user
+	bool isAdvanced = user != 0 && user->m_controlOptions.m_advanced != 0;  // not in the original: the test of the user
+#ifdef __ANDROID__
+	// all that it adds to the touch controls is the button to look back, and that is chosen in the app
+	if (user != 0 && user->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
+	{
+		isAdvanced = TouchEdits::HasLookBack();
+	}
+#endif
+	if (isAdvanced)
 	{
 		EmSumoToolManager::ms_pSE_RTTI_SINGLETON->GetSceneManager()->PlayObjectAnimByHash(pointers, Hash("ADVANCED_CONFIG"), Hash("ADVANCED_CONFIG"), PLAYBACK_LINEAR, true);
 		config = "ADVANCED_CONFIG";
@@ -1939,7 +1948,12 @@ void PauseHandler::ChangeTiltValue(void* value)
 		}
 		break;
 	}
-	if (car->m_pUser->m_controlOptions.m_advanced != 0 && car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
+#ifdef __ANDROID__
+	const bool hasLookBack = TouchEdits::HasLookBack();  // not in the original (RaceHandler_SetControlElements)
+#else
+	const bool hasLookBack = car->m_pUser->m_controlOptions.m_advanced != 0;
+#endif
+	if (hasLookBack && car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
 	{
 		if (car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
 		{
@@ -2078,6 +2092,9 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 			ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 			menu->HideOption(HASH_RUMBLE);
+#ifdef __ANDROID__
+			menu->HideOption(HASH_OPTIONS_CONTROLLERTYPE);  // not in the original: its button is chosen in the app
+#endif
 			return;
 		case UserControlOptions::kAltControl_Touch:
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
@@ -2085,6 +2102,9 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 			menu->HideOption(HASH_RUMBLE);
 			menu->HideOption(HASH_BUTTON_POS);
+#ifdef __ANDROID__
+			menu->HideOption(HASH_OPTIONS_CONTROLLERTYPE);
+#endif
 			return;
 		}
 		return;

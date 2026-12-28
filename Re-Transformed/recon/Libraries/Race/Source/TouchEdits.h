@@ -2,6 +2,7 @@
 // Not in the original: where the player wants the touch buttons and how large, chosen on a page of the app (Android). It
 // goes for the buttons of the iOS version (TouchLayout.h) and for those of the Windows version (TabletObject.cpp).
 //   SART_BUTTONS=<button>:<across>:<down>:<size>;...   only those that were changed
+//   SART_LOOKBACK=1                                    the Windows version's button to look back is there
 //   SART_WHEELSTAYS=1                                  the iOS version's wheel doesn't come to the thumb
 #include "HUDObjectID.h"
 #include <stdio.h>
@@ -18,6 +19,7 @@ namespace TouchEdits
 		kButton_Item,
 		kButton_Pause,
 		kButton_Stunt,
+		kButton_LookBack,
 		kButton_Count
 	};
 
@@ -69,6 +71,12 @@ namespace TouchEdits
 		return s_value != 0 && *s_value == '1';
 	}
 
+	inline bool HasLookBack()
+	{
+		static const char* const s_value = getenv("SART_LOOKBACK");
+		return s_value != 0 && *s_value == '1';
+	}
+
 	// the button that a HUD object is, or that it belongs to: the item's picture and arrows go with the item button
 	inline Button Of(int object)
 	{
@@ -78,6 +86,7 @@ namespace TouchEdits
 		case HUD::HUD_OBJ_TABLET_ACCELERATION: return kButton_Drift;
 		case HUD::HUD_OBJ_TABLET_PAUSE: return kButton_Pause;
 		case HUD::HUD_OBJ_TABLET_STUNT: return kButton_Stunt;
+		case HUD::HUD_OBJ_TABLET_REAR_VIEW: return kButton_LookBack;
 		case HUD::HUD_OBJ_TABLET_WEAPON: case HUD::HUD_OBJ_WEAPON_V2: case HUD::HUD_OBJ_STARBAR_V2:
 		case HUD::HUD_OBJ_TABLET_WEAPON_FORWARD: case HUD::HUD_OBJ_TABLET_WEAPON_BACKWARD:
 			return kButton_Item;

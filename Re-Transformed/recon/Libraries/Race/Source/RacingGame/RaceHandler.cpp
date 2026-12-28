@@ -38,6 +38,7 @@
 #include "Libraries/Race/Source/StateMachine.h"
 #include "Track.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
+#include "Libraries/Race/Source/TouchEdits.h"
 #include "Libraries/Race/Source/User.h"
 #include "Libraries/Water/Common/WaterManager.h"
 #include "Libraries/Race/Source/WeaponManager.h"
@@ -2433,7 +2434,13 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 #endif
 	}
 	::User* const user = racer->m_pUser;
-	if (user->m_controlOptions.m_advanced == 0)
+#ifdef __ANDROID__
+	// (chosen on the app's page for the touch buttons, instead of by "advanced" in the options)
+	const bool hasLookBack = user->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad && TouchEdits::HasLookBack();
+#else
+	const bool hasLookBack = user->m_controlOptions.m_advanced != 0;
+#endif
+	if (!hasLookBack)
 	{
 		layout.m_int |= 0x80000;
 	}

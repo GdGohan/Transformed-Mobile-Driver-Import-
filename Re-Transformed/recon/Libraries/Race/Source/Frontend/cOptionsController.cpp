@@ -32,6 +32,7 @@
 #include "Libraries/Race/Source/RacingGame/UIDataFunctions.h"
 #include "SlInput/Common/SlInput.h"
 #include "Libraries/Race/Source/SceneHelper.h"
+#include "Libraries/Race/Source/TouchEdits.h"
 #include "SlInput/PcDx9/SlInput_Platform.h"
 #include "Libraries/Race/Source/RaceNetworkManager.h"
 #include "Libraries/Race/Source/VehicleAudioTweaks.h"
@@ -193,7 +194,14 @@ void cOptionsController::UpdateControlMethod()
 	unsigned int pointers = Hash("CONTROLLER_OPTIONS\\POINTERS_360");
 	const unsigned int title = Hash("CONTROLLER_OPTIONS\\TITLE_DEFAULT");
 	const unsigned int position = Hash("CONTROLLER_OPTIONS\\TITLE_POS");
-	const unsigned int config = (m_advanced ? Hash("ADVANCED_CONFIG") : Hash("DEFAULT_CONFIG"));
+	bool isAdvanced = m_advanced != 0;
+#ifdef __ANDROID__
+	if (m_controlType != UserControlOptions::kAltControl_Pad)
+	{
+		isAdvanced = TouchEdits::HasLookBack();  // (PauseHandler::ShowControllerConfig)
+	}
+#endif
+	const unsigned int config = (isAdvanced ? Hash("ADVANCED_CONFIG") : Hash("DEFAULT_CONFIG"));
 	if (m_controlType == UserControlOptions::kAltControl_Touch)
 	{
 		pointers = Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH");
@@ -202,7 +210,7 @@ void cOptionsController::UpdateControlMethod()
 	{
 		pointers = Hash("CONTROLLER_OPTIONS\\POINTERS_TILT");
 	}
-	if (m_advanced)
+	if (isAdvanced)
 	{
 		ToolSceneManager()->PlayObjectAnimByHash(pointers, config, config, PLAYBACK_LINEAR, true);
 		ToolSceneManager()->ChangeTextObjectString(title, Hash("ADVANCED_CONFIG"));
@@ -445,7 +453,12 @@ void cOptionsController::ShowControlRows(int controlType)
 		ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 		ShowButtonPosition();
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_Vibration);
+#ifdef __ANDROID__
+		// not in the original: its button (to look back) is chosen in the app
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_ControllerType);
+#else
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_ControllerType);
+#endif
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_ButtonPos);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_SteeringAssist);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(1001);
@@ -456,7 +469,12 @@ void cOptionsController::ShowControlRows(int controlType)
 		ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_Vibration);
+#ifdef __ANDROID__
+		// not in the original: its button (to look back) is chosen in the app
+		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_ControllerType);
+#else
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_ControllerType);
+#endif
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_ButtonPos);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_SteeringAssist);
 		break;
