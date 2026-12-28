@@ -258,6 +258,11 @@ JAVA(void, padButtons)(JNIEnv* env, jclass, jint number, jintArray buttons)
 	HostPadButtons(number, values);
 }
 
+JAVA(void, padKind)(JNIEnv*, jclass, jint number, jint maker, jint product, jint motors)
+{
+	Log("pad %d is a %04x:%04x with %d motors", number, maker, product, motors);
+}
+
 JAVA(jint, nextShake)(JNIEnv*, jclass)
 {
 	return HostNextShake();

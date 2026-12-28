@@ -118,6 +118,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   /** Which of the pad's buttons does what in a race (PadChoice.forGame). */
   static native void padButtons(int slot, int[] buttons);
 
+  /** For the log: which controller it is, and how many motors Android knows of it. */
+  static native void padKind(int slot, int maker, int product, int motors);
+
   /** Waits until a pad is to shake in another way: slot << 16 | heavy motor << 8 | light motor, up to 255. */
   static native int nextShake();
 

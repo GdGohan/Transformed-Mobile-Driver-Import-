@@ -9,6 +9,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import java.util.Locale;
+import nl.sasrt.common.PadMotors;
 import nl.sasrt.common.PadState;
 import nl.sasrt.settings.PadChoice;
 import nl.sasrt.sound.Sound;
@@ -20,6 +21,8 @@ final class PadPage extends MenuPage {
   private static final float ROW_HEIGHT = 48;
   private static final float ROW_STEP = 56;
   private static final int NONE = -1;
+  private static final int STRONG = 200; // of 255
+  private static final int SHAKE_TIME = 600; // milliseconds
 
   // the pictures of the controller, and where its buttons are on them: x, y and how large, in the pictures' own points
   private static final float FRONT_AT = 285;
@@ -179,10 +182,19 @@ final class PadPage extends MenuPage {
     if (shown != NONE) {
       drawMark(canvas, middle, choice.button(shown), 0xff46d7ff);
     }
-    button(canvas, left + 24, 552, right - 24, 606, say("RESET TO DEFAULT"), false,
+    button(canvas, left + 18, 552, middle - 6, 606, say("RESET TO DEFAULT"), false,
         say("All buttons of this controller as the game has them"), () -> {
           choice.restore();
           menu.invalidate();
+        });
+    InputDevice pad = InputDevice.getDevice(device);
+    boolean canShake = pad != null && PadMotors.count(pad) > 0;
+    button(canvas, middle + 6, 552, right - 18, 606, say(canShake ? "TEST VIBRATION" : "NO VIBRATION"), false,
+        say(canShake ? "Shakes the controller for a moment"
+            : "Android can't make this controller vibrate. By cable it sometimes can."), () -> {
+          if (canShake) {
+            PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME);
+          }
         });
   }
 

@@ -2,18 +2,14 @@ package nl.sasrt.game;
 
 import android.content.Context;
 import android.hardware.input.InputManager;
-import android.os.Build;
-import android.os.CombinedVibration;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.os.VibratorManager;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import java.util.ArrayList;
 import java.util.List;
+import nl.sasrt.common.PadMotors;
 import nl.sasrt.common.PadState;
 import nl.sasrt.settings.PadChoice;
 
@@ -74,34 +70,8 @@ final class GamePads {
   /** heavy, light: how strong its motors go from now on, 0 to 255. */
   private void shake(int slot, int heavy, int light) {
     InputDevice device = slot < pads.size() ? InputDevice.getDevice(pads.get(slot).device) : null;
-    if (device == null) {
-      return;
-    }
-    if (Build.VERSION.SDK_INT >= 31) {
-      VibratorManager motors = device.getVibratorManager();
-      int[] ids = motors.getVibratorIds(); // the heavy one first
-      if (ids.length >= 2) {
-        if (heavy == 0 && light == 0) {
-          motors.cancel();
-          return;
-        }
-        CombinedVibration.ParallelCombination both = CombinedVibration.startParallel();
-        if (heavy > 0) {
-          both.addVibrator(ids[0], VibrationEffect.createOneShot(LONGEST_SHAKE, heavy));
-        }
-        if (light > 0) {
-          both.addVibrator(ids[1], VibrationEffect.createOneShot(LONGEST_SHAKE, light));
-        }
-        motors.vibrate(both.combine());
-        return;
-      }
-    }
-    Vibrator motor = device.getVibrator();
-    int strength = Math.max(heavy, light);
-    if (strength == 0) {
-      motor.cancel();
-    } else if (motor.hasVibrator()) {
-      motor.vibrate(VibrationEffect.createOneShot(LONGEST_SHAKE, strength));
+    if (device != null) {
+      PadMotors.shake(device, heavy, light, LONGEST_SHAKE);
     }
   }
 
@@ -156,6 +126,7 @@ final class GamePads {
     pad.descriptor = descriptor;
     if (device != null && context != null) {
       GameActivity.padButtons(pads.indexOf(pad), new PadChoice(context, device).forGame());
+      GameActivity.padKind(pads.indexOf(pad), device.getVendorId(), device.getProductId(), PadMotors.count(device));
     }
     return pad;
   }

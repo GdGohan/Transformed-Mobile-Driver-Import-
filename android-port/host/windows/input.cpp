@@ -301,8 +301,10 @@ int HostNextShake()
 			if (g_shakesTold[i] != g_shakesWanted[i])
 			{
 				g_shakesTold[i] = g_shakesWanted[i];
-				if (IsPadLogged())
+				static bool s_hasShaken;
+				if (IsPadLogged() || !s_hasShaken)
 				{
+					s_hasShaken = true; // (the first time always: whether the game asks for it at all)
 					Log("pad %d shakes: %d %d", i, g_shakesTold[i] >> 8, g_shakesTold[i] & 0xff);
 				}
 				return i << 16 | g_shakesTold[i];
