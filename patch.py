@@ -340,122 +340,286 @@ new file mode 100644
 index 0000000..76c0dd2
 --- /dev/null
 +++ b/android-port/host/turnip/vkturn.cpp
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,325 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
-+// libvkturn.so: stands where libvulkan.so was asked for. On an Adreno whose own driver is older than Vulkan 1.3 it
-+// gives Mesa's Turnip (through libadrenotools), else the device's own driver. DriverActivity.java can choose another,
-+// also one imported from a .zip.
++// libvkturn.so: Vulkan driver selector with persistent diagnostics.
 +#include <dlfcn.h>
 +#include <fcntl.h>
 +#include <pthread.h>
 +#include <stdio.h>
 +#include <string.h>
 +#include <unistd.h>
++#include <stdarg.h>
++#include <time.h>
++#include <errno.h>
++#include <sys/stat.h>
 +#include <android/log.h>
 +#include <adrenotools/driver.h>
 +#define VK_NO_PROTOTYPES
 +#include <vulkan/vulkan.h>
 +
-+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "vkturn", __VA_ARGS__)
-+
 +namespace
 +{
 +	PFN_vkGetInstanceProcAddr chosen;
 +	pthread_once_t once = PTHREAD_ONCE_INIT;
++	pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 +
-+	// The highest Vulkan version of the chips behind this loader, 0 when there is none.
++	// Writes to Logcat and to Android/data/<package>/files/driver/vkturn.log.
++	void LOG(const char* format, ...)
++	{
++		char message[2048];
++		va_list args;
++		va_start(args, format);
++		vsnprintf(message, sizeof(message), format, args);
++		va_end(args);
++
++		__android_log_print(ANDROID_LOG_INFO, "vkturn", "%s", message);
++		pthread_mutex_lock(&log_mutex);
++
++		char package[256] = {};
++		int cmdline = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
++		if (cmdline >= 0)
++		{
++			ssize_t length = read(cmdline, package, sizeof(package) - 1);
++			close(cmdline);
++			if (length > 0)
++			{
++				if (char* colon = strchr(package, ':'))
++					*colon = 0;
++
++				char directory[768];
++				snprintf(directory, sizeof(directory), "/storage/emulated/%u/Android/data/%s/files/driver",
++					getuid() / 100000, package);
++
++				if (mkdir(directory, 0700) == 0 || errno == EEXIST)
++				{
++					char path[832];
++					snprintf(path, sizeof(path), "%s/vkturn.log", directory);
++					int file = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
++					if (file >= 0)
++					{
++						struct timespec now;
++						struct tm local;
++						char timestamp[64];
++						if (clock_gettime(CLOCK_REALTIME, &now) == 0 &&
++							localtime_r(&now.tv_sec, &local) &&
++							strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", &local) > 0)
++						{
++							char line[2304];
++							int size = snprintf(line, sizeof(line), "[%s.%03ld] %s\n",
++								timestamp, now.tv_nsec / 1000000, message);
++							if (size > 0)
++							{
++								size_t remaining = (size_t)size < sizeof(line) ? (size_t)size : sizeof(line) - 1;
++								const char* cursor = line;
++								while (remaining)
++								{
++									ssize_t written = write(file, cursor, remaining);
++									if (written < 0 && errno == EINTR)
++										continue;
++									if (written <= 0)
++										break;
++									cursor += written;
++									remaining -= (size_t)written;
++								}
++								fsync(file);
++							}
++						}
++						close(file);
++					}
++				}
++			}
++		}
++		pthread_mutex_unlock(&log_mutex);
++	}
++
++	// Highest Vulkan API version exposed by the physical devices, or zero on failure.
 +	uint32_t Version(PFN_vkGetInstanceProcAddr find)
 +	{
++		if (!find)
++		{
++			LOG("ERROR: vkGetInstanceProcAddr is null");
++			return 0;
++		}
 +		const auto create = reinterpret_cast<PFN_vkCreateInstance>(find(nullptr, "vkCreateInstance"));
++		if (!create)
++		{
++			LOG("ERROR: vkCreateInstance symbol not found");
++			return 0;
++		}
++
 +		VkApplicationInfo application{};
 +		application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 +		application.apiVersion = VK_API_VERSION_1_3;
 +		VkInstanceCreateInfo info{};
 +		info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 +		info.pApplicationInfo = &application;
-+		VkInstance instance;
-+		if (!create || create(&info, nullptr, &instance) != VK_SUCCESS)
++
++		VkInstance instance = VK_NULL_HANDLE;
++		VkResult result = create(&info, nullptr, &instance);
++		if (result != VK_SUCCESS)
++		{
++			LOG("ERROR: vkCreateInstance failed: VkResult=%d", result);
 +			return 0;
++		}
++		LOG("Vulkan instance created for driver-version probe");
++
 +		const auto list = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(find(instance, "vkEnumeratePhysicalDevices"));
-+		const auto ask =
-+			reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(find(instance, "vkGetPhysicalDeviceProperties"));
++		const auto ask = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(find(instance, "vkGetPhysicalDeviceProperties"));
 +		const auto destroy = reinterpret_cast<PFN_vkDestroyInstance>(find(instance, "vkDestroyInstance"));
-+		VkPhysicalDevice chips[4];
-+		uint32_t count = 4, version = 0;
-+		if (list(instance, &count, chips) < 0)
++		if (!list || !ask || !destroy)
++		{
++			LOG("ERROR: required Vulkan instance functions are missing (enumerate=%d properties=%d destroy=%d)",
++				list != nullptr, ask != nullptr, destroy != nullptr);
++			if (destroy)
++				destroy(instance, nullptr);
++			return 0;
++		}
++
++		VkPhysicalDevice chips[4] = {};
++		uint32_t count = 4;
++		uint32_t version = 0;
++		result = list(instance, &count, chips);
++		if (result != VK_SUCCESS && result != VK_INCOMPLETE)
++		{
++			LOG("ERROR: vkEnumeratePhysicalDevices failed: VkResult=%d", result);
 +			count = 0;
++		}
++		if (count > 4)
++			count = 4;
++
 +		for (uint32_t i = 0; i < count; i++)
 +		{
-+			VkPhysicalDeviceProperties properties;
++			VkPhysicalDeviceProperties properties{};
 +			ask(chips[i], &properties);
++			LOG("GPU: %s", properties.deviceName);
++			LOG("GPU Vulkan API: %u.%u.%u",
++				VK_VERSION_MAJOR(properties.apiVersion),
++				VK_VERSION_MINOR(properties.apiVersion),
++				VK_VERSION_PATCH(properties.apiVersion));
++			LOG("GPU vendorID=0x%04x deviceID=0x%04x driverVersion=%u",
++				properties.vendorID, properties.deviceID, properties.driverVersion);
 +			if (properties.apiVersion > version)
 +				version = properties.apiVersion;
 +		}
 +		destroy(instance, nullptr);
++		LOG("Detected maximum physical-device Vulkan API: %u.%u.%u",
++			VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version), VK_VERSION_PATCH(version));
 +		return version;
 +	}
 +
-+	// The first line of a file in the app's files/driver folder (DriverActivity.java writes them), "" without one.
-+	// Returns that folder, with the name added, in path.
++	// Reads a setting from the app's files/driver folder.
 +	void Setting(const char* name, char (&path)[512], char (&text)[256])
 +	{
 +		text[0] = 0;
 +		char package[256] = {};
-+		int file = open("/proc/self/cmdline", O_RDONLY);
++		int file = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
 +		if (file < 0)
++		{
++			LOG("ERROR: cannot open /proc/self/cmdline: errno=%d", errno);
 +			return;
++		}
 +		ssize_t length = read(file, package, sizeof(package) - 1);
 +		close(file);
 +		if (length <= 0)
++		{
++			LOG("ERROR: cannot read process package name");
 +			return;
-+		if (char* const colon = strchr(package, ':')) // the game's process is <package>:game
++		}
++		if (char* const colon = strchr(package, ':'))
 +			*colon = 0;
-+		snprintf(path, sizeof(path), "/data/user/%u/%s/files/driver/%s", getuid() / 100000, package, name);
-+		file = open(path, O_RDONLY);
++
++		snprintf(path, sizeof(path), "/data/user/%u/%s/files/driver/%s",
++			getuid() / 100000, package, name);
++		file = open(path, O_RDONLY | O_CLOEXEC);
 +		if (file < 0)
++		{
++			LOG("Setting not found: %s (errno=%d)", name, errno);
 +			return;
++		}
 +		length = read(file, text, sizeof(text) - 1);
 +		close(file);
 +		text[length > 0 ? length : 0] = 0;
 +		text[strcspn(text, "\r\n")] = 0;
++		LOG("Setting %s = %s", name, text[0] ? text : "(empty)");
 +	}
 +
-+	// Loads the driver `name` out of `folder` (which ends in a slash); null when it has no Vulkan 1.3 for the chip.
++	// Loads a driver from folder; rejects it if it does not expose Vulkan 1.3.
 +	PFN_vkGetInstanceProcAddr Load(const char* hooks, const char* folder, const char* name)
 +	{
-+		void* const library = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks,
-+			folder, name, nullptr, nullptr);
++		LOG("Loading Vulkan library: folder=%s library=%s", folder, name);
++		void* const library = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL,
++			ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks, folder, name, nullptr, nullptr);
 +		if (!library)
++		{
++			LOG("ERROR: adrenotools_open_libvulkan failed for %s", name);
 +			return nullptr;
++		}
 +		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
-+		return find && Version(find) >= VK_API_VERSION_1_3 ? find : nullptr;
++		if (!find)
++		{
++			LOG("ERROR: vkGetInstanceProcAddr not found in %s: %s", name, dlerror());
++			return nullptr;
++		}
++		const uint32_t version = Version(find);
++		if (version < VK_API_VERSION_1_3)
++		{
++			LOG("ERROR: driver %s rejected; Vulkan 1.3 required, detected %u.%u.%u",
++				name, VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version), VK_VERSION_PATCH(version));
++			return nullptr;
++		}
++		LOG("Driver %s passed Vulkan 1.3 validation", name);
++		return find;
 +	}
 +
-+	// The folder of the app's own libraries, with the hooks and the built-in Turnip.
++	// Folder containing this app's native libraries.
 +	bool Libraries(char (&folder)[512])
 +	{
-+		Dl_info self;
++		Dl_info self{};
 +		if (!dladdr(reinterpret_cast<const void*>(&Libraries), &self) || !self.dli_fname)
++		{
++			LOG("ERROR: dladdr could not locate libvkturn.so");
 +			return false;
++		}
 +		snprintf(folder, sizeof(folder), "%s", self.dli_fname);
 +		char* const slash = strrchr(folder, '/');
 +		if (!slash)
++		{
++			LOG("ERROR: invalid native library path: %s", folder);
 +			return false;
++		}
 +		slash[1] = 0;
++		LOG("Native driver directory: %s", folder);
 +		return true;
 +	}
 +
 +	void Choose()
 +	{
++		LOG("========== Vulkan driver initialization ==========");
 +		void* const library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
 +		if (library)
-+			chosen = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
-+		char path[512], mode[256], name[256];
-+		Setting("mode", path, mode);
-+		char libraries[512];
-+		if (!strcmp(mode, "system") || access("/dev/kgsl-3d0", F_OK) != 0 || !Libraries(libraries))
 +		{
-+			LOG("the device's own driver");
++			chosen = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
++			LOG("System Vulkan loader opened");
++			if (!chosen)
++				LOG("ERROR: system vkGetInstanceProcAddr not found: %s", dlerror());
++		}
++		else
++			LOG("ERROR: cannot open system libvulkan.so: %s", dlerror());
++
++		char path[512] = {};
++		char mode[256] = {};
++		char name[256] = {};
++		Setting("mode", path, mode);
++		LOG("Selected mode: %s", mode[0] ? mode : "auto");
++
++		char libraries[512] = {};
++		const bool kgsl = access("/dev/kgsl-3d0", F_OK) == 0;
++		LOG("KGSL device: %s", kgsl ? "available" : "unavailable");
++
++		if (!strcmp(mode, "system") || !kgsl || !Libraries(libraries))
++		{
++			LOG("Selected system Vulkan driver (Turnip bypassed)");
 +			return;
 +		}
 +		if (!strcmp(mode, "custom"))
@@ -468,29 +632,36 @@ index 0000000..76c0dd2
 +				if (const auto custom = Load(libraries, path, name))
 +				{
 +					chosen = custom;
-+					LOG("the imported driver %s", name);
++					LOG("Selected imported driver: %s", name);
 +					return;
 +				}
 +			}
-+			LOG("the imported driver does not work here, so as if automatic");
++			LOG("Imported driver unavailable or incompatible; continuing with automatic selection");
 +		}
-+		else if (strcmp(mode, "turnip") != 0 && chosen && Version(chosen) >= VK_API_VERSION_1_3)
++		else if (strcmp(mode, "turnip") != 0 && chosen)
 +		{
-+			LOG("the device's own driver");
-+			return;
++			const uint32_t systemVersion = Version(chosen);
++			if (systemVersion >= VK_API_VERSION_1_3)
++			{
++				LOG("Selected system Vulkan driver (supports Vulkan 1.3)");
++				return;
++			}
++			LOG("System Vulkan driver does not expose Vulkan 1.3; trying Turnip");
 +		}
++
 +		if (const auto turnip = Load(libraries, libraries, "libvulkan_turnip.so"))
 +		{
 +			chosen = turnip;
-+			LOG("the built-in Turnip");
++			LOG("Selected built-in Turnip");
 +		}
 +		else
-+			LOG("Turnip is not possible here, the device's own driver");
++			LOG("ERROR: built-in Turnip unavailable; retaining system driver");
++		LOG("========== Vulkan driver initialization finished ==========");
 +	}
 +} // namespace
 +
-+extern "C" __attribute__((visibility("default"))) PFN_vkVoidFunction vkGetInstanceProcAddr(VkInstance instance,
-+	const char* name)
++extern "C" __attribute__((visibility("default"))) PFN_vkVoidFunction vkGetInstanceProcAddr(
++	VkInstance instance, const char* name)
 +{
 +	pthread_once(&once, Choose);
 +	return chosen ? chosen(instance, name) : nullptr;
