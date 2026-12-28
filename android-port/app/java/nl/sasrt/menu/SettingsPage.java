@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.RectF;
 import android.view.HapticFeedbackConstants;
 import java.util.Locale;
+import nl.sasrt.common.PadMotors;
 import nl.sasrt.settings.DeviceTest;
 import nl.sasrt.settings.FrameRates;
 import nl.sasrt.settings.LanguageChoice;
@@ -28,10 +29,11 @@ final class SettingsPage extends MenuPage {
   private static final int CONTROLS = 2;
   private static final int TOUCH_BUTTONS = 3;
   private static final int PAD_BUTTONS = 4;
-  private static final int QUICK_START = 5;
-  private static final int SHOW_RATE = 6;
-  private static final int UNLOCK_ALL = 7;
-  private static final int GENERAL_COUNT = 8;
+  private static final int SHAKING = 5;
+  private static final int QUICK_START = 6;
+  private static final int SHOW_RATE = 7;
+  private static final int UNLOCK_ALL = 8;
+  private static final int GENERAL_COUNT = 9;
 
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
@@ -40,6 +42,7 @@ final class SettingsPage extends MenuPage {
   private static final float LEVEL_STEP = 84.4f;
   private static final float ROW_HEIGHT = 48;
   private static final float ROW_STEP = 56;
+  private static final float KNOB = 38; // half of a slider's knob
 
   /** Goes one value back (-1) or further (1); false when there is none. */
   private interface Step {
@@ -55,6 +58,8 @@ final class SettingsPage extends MenuPage {
     boolean canGoHigher;
     boolean isChanged;
     Step step;
+    /** At which part (0 to 1) of its slider it is; less than 0: it has none. */
+    float part = -1;
     /** Instead of values: what a press opens. */
     Runnable open;
   }
@@ -256,6 +261,7 @@ final class SettingsPage extends MenuPage {
       }
       drawRow(canvas, left, top, right, top + ROW_HEIGHT);
       row.open = null;
+      row.part = -1;
       top += ROW_STEP;
     }
     drawEdge(canvas);
@@ -287,6 +293,8 @@ final class SettingsPage extends MenuPage {
       fillTouchButtonsRow();
     } else if (number == PAD_BUTTONS) {
       fillPadButtonsRow();
+    } else if (number == SHAKING) {
+      fillShakingRow();
     } else if (number == QUICK_START) {
       fillQuickStartRow();
     } else if (number == SHOW_RATE) {
@@ -335,6 +343,46 @@ final class SettingsPage extends MenuPage {
     row.help = say("Choose which button of your controller does what in a race.");
     row.label = say("Edit");
     row.open = () -> menu.show(MenuView.Page.PADS);
+  }
+
+  private void fillShakingRow() {
+    int percent = options.shakeStrength();
+    row.name = say("Vibration strength");
+    row.help = say("How strongly your controller vibrates. 100% is the same as on PC.");
+    row.label = percent == 0 ? say("Off") : percent + "%";
+    row.part = percent / (float) Options.MOST_SHAKE;
+    row.isChanged = percent != 100;
+    row.canGoLower = percent > 0;
+    row.canGoHigher = percent < Options.MOST_SHAKE;
+    row.step = way -> {
+      boolean isDone = setShaking(options.shakeStrength() + way * Options.SHAKE_STEP);
+      if (isDone) {
+        PadMotors.tryOut(options.shakeStrength());
+      }
+      return isDone;
+    };
+  }
+
+  /** Whether that changed it. */
+  private boolean setShaking(int percent) {
+    int wanted = Math.max(0, Math.min(Options.MOST_SHAKE, percent));
+    if (wanted == options.shakeStrength()) {
+      return false;
+    }
+    options.setShakeStrength(wanted);
+    return true;
+  }
+
+  private void addSlider(MenuItem item, float from, float to) {
+    item.slideFrom = from;
+    item.slideTo = to;
+    item.slide = part -> {
+      if (setShaking((int) Math.round(part * Options.MOST_SHAKE / Options.SHAKE_STEP) * Options.SHAKE_STEP)) {
+        menu.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        menu.invalidate();
+      }
+    };
+    item.slid = () -> PadMotors.tryOut(options.shakeStrength());
   }
 
   private void fillQuickStartRow() {
@@ -449,6 +497,12 @@ final class SettingsPage extends MenuPage {
     if (row.open == null) {
       addSteps(item, row.step, middle, right);
     }
+    float lineFrom = middle + 60; // of a slider
+    float lineTo = right - 64;
+    float knob = lineFrom + KNOB + (lineTo - lineFrom - 2 * KNOB) * row.part;
+    if (row.part >= 0) {
+      addSlider(item, lineFrom + KNOB, lineTo - KNOB);
+    }
     if (bottom < menu.scroll.list.top || top > menu.scroll.list.bottom) {
       return;
     }
@@ -466,6 +520,12 @@ final class SettingsPage extends MenuPage {
     if (row.open == null) {
       painter.parts.arrow(canvas, middle + 30, y, -1, row.canGoLower);
       painter.parts.arrow(canvas, right - 34, y, 1, row.canGoHigher);
+    }
+    if (row.part >= 0) { // as the game's own sliders
+      painter.parts.slider(canvas, lineFrom, lineTo, y, 1.1f, (knob - lineFrom) / (lineTo - lineFrom));
+      painter.parts.knob(canvas, knob, y, 1.1f);
+      painter.drawBold(canvas, row.label, knob, y + 5.5f, 15.5f, Letters.ROUND_X);
+      return;
     }
     painter.parts.value(canvas, middle + 54, top + 6, right - 58, bottom - 6);
     painter.drawFitted(canvas, painter.din, row.label, (middle + 54 + right - 58) / 2, y + 6, 17, right - middle - 140,

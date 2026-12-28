@@ -33,6 +33,7 @@ public final class Options {
   private static final String QUICK_START_KEY = "quickstart";
   private static final String UNLOCK_ALL_KEY = "unlockall";
   private static final String SHOW_RATE_KEY = "showfps";
+  private static final String SHAKE_KEY = "shake";
   private static final String TEST_OFFERED_KEY = "asked";
 
   public final Setting[] settings;
@@ -222,6 +223,20 @@ public final class Options {
     store.edit().putBoolean(SHOW_RATE_KEY, on).apply();
   }
 
+  // ---- how strong a controller shakes
+
+  public static final int SHAKE_STEP = 10;
+  public static final int MOST_SHAKE = 200;
+
+  /** A percentage of what the game asks for; 0: not at all. */
+  public int shakeStrength() {
+    return store.getInt(SHAKE_KEY, 100);
+  }
+
+  public void setShakeStrength(int percent) {
+    store.edit().putInt(SHAKE_KEY, percent).apply();
+  }
+
   // ---- for the game
 
   /** The settings as the game takes them, with this level as the player has it. */
@@ -250,6 +265,9 @@ public final class Options {
     }
     if (showsRate()) {
       text.append(SHOWS_RATE).append(' ');
+    }
+    if (shakeStrength() != 100) {
+      text.append("SASRT_SHAKE=").append(shakeStrength()).append(' '); // (host/windows/input.cpp)
     }
     text.append("SART_LANGUAGE=").append(gameLanguage.language());
     return text.toString();

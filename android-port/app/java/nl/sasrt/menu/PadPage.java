@@ -23,8 +23,6 @@ final class PadPage extends MenuPage {
   private static final float ROW_HEIGHT = 48;
   private static final float ROW_STEP = 56;
   private static final int NONE = -1;
-  private static final int STRONG = 200; // of 255
-  private static final int SHAKE_TIME = 600; // milliseconds
 
   // the pictures of the controller, and where its buttons are on them: x, y and how large, in the pictures' own points
   private static final float FRONT_AT = 285;
@@ -198,7 +196,7 @@ final class PadPage extends MenuPage {
         });
     if (canShake) {
       button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false,
-          say("Shakes the controller for a moment"), () -> PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME));
+          say("Shakes the controller for a moment"), () -> PadMotors.tryOut(pad, menu.options.shakeStrength()));
       return;
     }
     // it can't: the button is grey, and says why

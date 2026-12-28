@@ -269,6 +269,14 @@ namespace
 	std::mutex g_shakeLock;
 	std::condition_variable g_shakeChanged;
 	int g_shakesWanted[kPads], g_shakesTold[kPads]; // the heavy motor << 8 | the light one
+
+	// what the player made of the strength in the launcher (Options.shakeStrength): 1 is as on PC
+	float ShakeShare()
+	{
+		static const char* const s_percent = getenv("SASRT_SHAKE");
+		static const float s_share = s_percent != nullptr ? float(atof(s_percent)) / 100 : 1.0f;
+		return s_share;
+	}
 } // namespace
 
 void HostShake(int number, float heavy, float light)
@@ -276,7 +284,7 @@ void HostShake(int number, float heavy, float light)
 	// In 32 steps: each other one takes a message to the pad, and nobody feels the difference.
 	const auto level = [](float strength)
 	{
-		return int(lroundf(std::clamp(strength, 0.0f, 1.0f) * 31)) * 255 / 31;
+		return int(lroundf(std::clamp(strength * ShakeShare(), 0.0f, 1.0f) * 31)) * 255 / 31;
 	};
 	const int wanted = level(heavy) << 8 | level(light);
 	{

@@ -9,6 +9,9 @@ import android.view.InputDevice;
 
 /** What a controller shakes with. Android doesn't know the motors of every controller; then it has none here. */
 public final class PadMotors {
+  private static final int TRIAL_STRENGTH = 127; // of 255
+  private static final int TRIAL_TIME = 600; // milliseconds
+
   private PadMotors() {
   }
 
@@ -17,6 +20,21 @@ public final class PadMotors {
       return device.getVibratorManager().getVibratorIds().length;
     }
     return device.getVibrator().hasVibrator() ? 1 : 0;
+  }
+
+  /** Lets every controller that can shake for a moment, as strong as chosen (a percentage: Options.shakeStrength). */
+  public static void tryOut(int percent) {
+    for (int number : InputDevice.getDeviceIds()) {
+      InputDevice device = InputDevice.getDevice(number);
+      if (device != null && !device.isVirtual() && device.supportsSource(InputDevice.SOURCE_GAMEPAD) && count(device) > 0) {
+        tryOut(device, percent);
+      }
+    }
+  }
+
+  public static void tryOut(InputDevice device, int percent) {
+    int strength = Math.min(255, TRIAL_STRENGTH * percent / 100);
+    shake(device, strength, strength, TRIAL_TIME);
   }
 
   /** heavy, light: how strong its motors go from now on, 0 to 255, for at most this many milliseconds. */
