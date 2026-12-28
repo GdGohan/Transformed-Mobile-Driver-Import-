@@ -18,7 +18,7 @@ To play you need your own copy of both versions:
 ## What it does
 
 - **Full resolution at 60 fps.** The default level runs at the screen's own resolution with the PC version's graphics. See [Performance](#performance).
-- **The touch controls of the iOS version.** Automatic throttle, a steering wheel under the left thumb, one button for drifting and stunts, and an item button to tap or swipe. Steering by tilting the device works too.
+- **The touch controls of the iOS version.** Automatic throttle, a steering wheel under the left thumb, one button for drifting and stunts, and an item button to tap or swipe. Steering by tilting the device works too: choose it in the settings of the app.
 - **Or those of the Windows version.** One setting switches the buttons, the race screen, the pause menu and the options together.
 - **Controllers.** Connect one at any moment and the game switches to it, with the race screen of the PC version; touch the screen in a race and your touch buttons are back. It shakes too, as on PC, and you can choose which button does what, for each controller.
 - **Touch buttons where you want them.** Drag them over the screen, and pinch them to change their size.
@@ -56,7 +56,7 @@ What you chose is never changed, and may go afterwards.
 | Items | tap; swipe up or down to throw forwards or backwards | tap; steer up or down |
 | Pause | button top right, or Android's back | button, or Android's back |
 
-The pause menu and the main menu have the option pages of the mobile version: sound, tilting and touch, with settings for each way of steering.
+The pause menu and the main menu have the option pages of the mobile version: sound, and the way of steering that you chose in the app.
 *Inverted flight* and *inverted stunts* mean the same in every menu; the Windows version's stunt setting said the opposite of what it did.
 
 ## Picture levels

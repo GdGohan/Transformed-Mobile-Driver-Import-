@@ -310,16 +310,13 @@ final class SettingsPage extends MenuPage {
   }
 
   private void fillControlsRow() {
-    boolean isWindows = options.hasWindowsControls();
-    boolean isOnlyWindows = menu.files.art.lacksTouch();
     row.name = say("Touch controls");
-    row.help = isOnlyWindows
-        ? say(FilesPage.NO_TOUCH)
-        : say("The buttons, race screen and pause menu of the mobile game, or those of the Windows version. With a controller you always get the Windows ones.");
+    row.help = say(menu.files.art.lacksTouch() ? FilesPage.NO_TOUCH
+        : "The buttons, race screen and pause menu of the mobile game or of the Windows version, or steering by tilting your device. A controller always gets the Windows ones.");
     row.label = options.controlsLabel();
-    row.canGoLower = isWindows && !isOnlyWindows;
-    row.canGoHigher = !isWindows;
-    row.step = this::stepControls;
+    row.canGoLower = options.canStepControls(-1);
+    row.canGoHigher = options.canStepControls(1);
+    row.step = options::stepControls;
   }
 
   private void fillTouchButtonsRow() {
@@ -366,15 +363,6 @@ final class SettingsPage extends MenuPage {
     row.canGoLower = isOn;
     row.canGoHigher = !isOn;
     row.step = this::stepUnlockAll;
-  }
-
-  private boolean stepControls(int way) {
-    boolean toWindows = way > 0;
-    if (toWindows == options.hasWindowsControls() || menu.files.art.lacksTouch()) {
-      return false;
-    }
-    options.setWindowsControls(toWindows);
-    return true;
   }
 
   private boolean stepQuickStart(int way) {

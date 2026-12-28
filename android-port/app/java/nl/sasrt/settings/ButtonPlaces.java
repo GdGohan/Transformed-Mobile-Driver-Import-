@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Where the touch buttons of one of the two layouts are: their own places, and what the player made of them
+ * Where the touch buttons of one of the layouts are: their own places, and what the player made of them
  * (ButtonPage), which is kept in a file.
  */
 public final class ButtonPlaces {
@@ -47,17 +47,23 @@ public final class ButtonPlaces {
   /** As in the game's TouchLayout.h. */
   private static final Own[] MOBILE = {new Own(LEFT, true, .211f, .172f, .3453f), new Own(RIGHT, true, .2f, .178f, .3453f),
       new Own(RIGHT, true, .414f, .3193f, .1876f), new Own(RIGHT, false, .0987f, .0926f, .1773f)};
+  /** The same when the player steers by tilting the device; the wheel isn't there. */
+  private static final Own[] TILT = {MOBILE[WHEEL], MOBILE[1], new Own(LEFT, true, .1411f, .1958f, .1876f), MOBILE[3]};
   /** Read from the game, which has them in its own files (hudsetup.zml, and the pictures in hud_elements). */
   private static final Own[] WINDOWS = {new Own(LEFT, true, .182f, .2069f, .2569f),
       new Own(RIGHT, true, .1181f, .1467f, .1278f), new Own(RIGHT, true, .2421f, .1467f, .1278f),
       new Own(MIDDLE, true, .0016f, .0486f, .1069f), new Own(RIGHT, true, .1106f, .2665f, .1176f),
       new Own(RIGHT, true, .2204f, .2583f, .1069f)};
+  /** Its item button is two when tilting, to throw forward and back; the other one goes along with this one. */
+  private static final Own[] WINDOWS_TILT = {WINDOWS[WHEEL], WINDOWS[1], new Own(LEFT, true, .1112f, .2407f, .1278f),
+      WINDOWS[3], WINDOWS[4], WINDOWS[LOOK_BACK]};
   private static final float ASPECT = 16 / 9f; // of the area in which the changes are counted
   private static final String WHEEL_STAYS = "wheelstays";
   private static final String LOOKS_BACK = "looksback";
 
   private final File file;
   public final boolean isWindows;
+  public final boolean isTilt;
   /** From the button's own place, in widths and heights of the 16:9 area. */
   private final float[] across = new float[BUTTONS];
   private final float[] down = new float[BUTTONS];
@@ -68,9 +74,11 @@ public final class ButtonPlaces {
   /** Of the Windows layout: it has its button to look back. */
   public boolean looksBack;
 
-  public ButtonPlaces(Context context, boolean isWindows) {
+  public ButtonPlaces(Context context, boolean isWindows, boolean isTilt) {
     this.isWindows = isWindows;
-    file = file(context, isWindows);
+    this.isTilt = isTilt;
+    file = new File(context.getFilesDir(),
+        isTilt ? "buttons_tilt.txt" : isWindows ? "buttons_windows.txt" : "buttons_mobile.txt");
     restore();
     try {
       if (file.exists()) {
@@ -82,13 +90,14 @@ public final class ButtonPlaces {
     }
   }
 
-  private static File file(Context context, boolean isWindows) {
-    return new File(context.getFilesDir(), isWindows ? "buttons_windows.txt" : "buttons_mobile.txt");
-  }
-
   // ---- on a screen, in any measure
 
-  /** How many buttons this layout has now. */
+  /** The first button there is. */
+  public int first() {
+    return isTilt ? WHEEL + 1 : WHEEL;
+  }
+
+  /** And after which number they end now. */
   public int count() {
     return isWindows && !looksBack ? LOOK_BACK : mostCount();
   }
@@ -99,6 +108,9 @@ public final class ButtonPlaces {
   }
 
   private Own[] own() {
+    if (isTilt) {
+      return isWindows ? WINDOWS_TILT : TILT;
+    }
     return isWindows ? WINDOWS : MOBILE;
   }
 
@@ -141,11 +153,6 @@ public final class ButtonPlaces {
 
   // ---- what the player changed
 
-  /** Whether the player changed anything: otherwise there is no file. */
-  static boolean areChanged(Context context, boolean isWindows) {
-    return file(context, isWindows).exists();
-  }
-
   private void read(List<String> lines) {
     for (String line : lines) {
       if (line.equals(WHEEL_STAYS)) {
@@ -178,7 +185,8 @@ public final class ButtonPlaces {
     return across[button] != 0 || down[button] != 0 || size[button] != 1;
   }
 
-  private boolean isChanged() {
+  /** Whether the player changed anything. */
+  boolean isChanged() {
     for (int i = 0; i < BUTTONS; i++) {
       if (isChanged(i)) {
         return true;

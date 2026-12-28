@@ -2,8 +2,13 @@ package nl.sasrt.settings;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.util.Log;
 import android.view.Display;
 import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import nl.sasrt.common.Words;
@@ -25,6 +30,9 @@ public final class Options {
   /** Up to version 1.12: the number of the level, when there was none under Low. */
   private static final String OLD_LEVEL_KEY = "level";
   private static final String CONTROLS_KEY = "touchcontrols";
+  private static final String TILT_KEY = "tilt";
+  /** Tells the game whether to steer by tilting. Without it the game goes by what was chosen there up to version 1.14. */
+  private static final String TILT = "SART_TILT=";
   /** What tells the game to open everything, and GameActivity to give it another save. */
   public static final String ALL_UNLOCKED = "SART_UNLOCKALL=1";
   /** Among them when the player wants to see how many frames a second there are. */
@@ -167,30 +175,91 @@ public final class Options {
     return get(level, SettingList.RESOLUTION) == frameRates.bestResolution(test, level);
   }
 
-  // ---- the touch controls: with the buttons, race screen and pause menu of the mobile (iOS) version, or of the
-  // Windows version
+  // ---- the touch controls: with the buttons, race screen and pause menu of the mobile (iOS) version or of the Windows
+  // version, or steering by tilting the device, with those of the mobile version
 
-  /** Also when the player's iOS version is one of which the app can't make them. */
-  public boolean hasWindowsControls() {
-    return art.lacksTouch() || store.getBoolean(CONTROLS_KEY, false);
+  public enum Controls { MOBILE, WINDOWS, TILT }
+
+  public Controls controls() {
+    if (hasTiltSensor() && store.getBoolean(TILT_KEY, oldTilt(context).exists())) {
+      return Controls.TILT;
+    }
+    return art.lacksTouch() || store.getBoolean(CONTROLS_KEY, false) ? Controls.WINDOWS : Controls.MOBILE;
   }
 
-  public void setWindowsControls(boolean windows) {
-    store.edit().putBoolean(CONTROLS_KEY, windows).apply();
+  private Controls controlsBeside(int way) {
+    List<Controls> all = new ArrayList<>(List.of(Controls.values()));
+    if (art.lacksTouch()) {
+      all.remove(Controls.MOBILE);
+    }
+    if (!hasTiltSensor()) {
+      all.remove(Controls.TILT);
+    }
+    int index = all.indexOf(controls()) + way;
+    return index >= 0 && index < all.size() ? all.get(index) : null;
+  }
+
+  public boolean canStepControls(int way) {
+    return controlsBeside(way) != null;
+  }
+
+  /** False at the end. */
+  public boolean stepControls(int way) {
+    Controls chosen = controlsBeside(way);
+    if (chosen == null) {
+      return false;
+    }
+    store.edit().putBoolean(TILT_KEY, chosen == Controls.TILT).putBoolean(CONTROLS_KEY, chosen == Controls.WINDOWS).apply();
+    return true;
   }
 
   public String controlsLabel() {
-    return hasWindowsControls() ? "Windows" : "Android/iOS";
+    switch (controls()) {
+      case WINDOWS:
+        return "Windows";
+      case TILT:
+        return Words.say("Tilt");
+      default:
+        return "Android/iOS";
+    }
+  }
+
+  private boolean hasTiltSensor() {
+    SensorManager sensors = context.getSystemService(SensorManager.class);
+    return sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) != null
+        || sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
+  }
+
+  /** There when the player steers by tilting, chosen in the game's own menu: it had that choice up to version 1.14. */
+  private static File oldTilt(Context context) {
+    return new File(context.getFilesDir(), "tilts");
+  }
+
+  /** From the game, which steers by tilting now; it is another process than the start screen, so this is a file. */
+  public static void noteTilt(Context context, String environment) {
+    if (environment.contains(TILT)) {
+      return;
+    }
+    try {
+      oldTilt(context).createNewFile();
+    } catch (IOException e) {
+      Log.w("sasrt", "steering by tilting: " + e);
+    }
+  }
+
+  /** Also with a player's iOS version of which the app can't make the mobile buttons, race screen and pause menu. */
+  private boolean looksLikeWindows() {
+    return art.lacksTouch() || controls() == Controls.WINDOWS;
   }
 
   /** Of the touch controls that are chosen. */
   public ButtonPlaces buttonPlaces() {
-    return new ButtonPlaces(context, hasWindowsControls());
+    return new ButtonPlaces(context, looksLikeWindows(), controls() == Controls.TILT);
   }
 
   /** Whether the player moved buttons of the touch controls that are chosen, or changed their size. */
   public boolean hasOwnButtonPlaces() {
-    return ButtonPlaces.areChanged(context, hasWindowsControls());
+    return buttonPlaces().isChanged();
   }
 
   // ---- the quick start: straight to the title screen, without the logos and the movie before it
@@ -255,7 +324,10 @@ public final class Options {
       int value = asItComes ? defaults[level][i] : get(level, i);
       text.append(settings[i].variable).append('=').append(value).append(' ');
     }
-    text.append("SART_TOUCHMODE=").append(hasWindowsControls() ? "windows" : "mobile").append(' ');
+    text.append("SART_TOUCHMODE=").append(looksLikeWindows() ? "windows" : "mobile").append(' ');
+    if (store.contains(TILT_KEY) || oldTilt(context).exists()) {
+      text.append(TILT).append(controls() == Controls.TILT ? 1 : 0).append(' ');
+    }
     text.append(buttonPlaces().environment());
     if (hasQuickStart()) {
       text.append("SART_SKIPINTRO=1 ");

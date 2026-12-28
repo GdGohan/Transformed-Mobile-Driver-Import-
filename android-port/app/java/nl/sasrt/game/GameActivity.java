@@ -248,6 +248,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     if (tilting() != isHeld) {
       isHeld = !isHeld;
       if (isHeld) {
+        Options.noteTilt(this, getIntent().getStringExtra(OPTIONS));
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);
       } else {
         Lying.ask(this);

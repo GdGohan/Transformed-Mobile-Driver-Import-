@@ -119,7 +119,7 @@ final class ButtonPage extends MenuPage {
       return; // (a moment)
     }
     drawTop(canvas);
-    for (int i = 0; i < places.count(); i++) {
+    for (int i = places.first(); i < places.count(); i++) {
       if (pictures[i] != null) {
         painter.drawPicture(
             canvas, pictures[i], x(i), y(i), places.pictureSize(i, layout.width, height()), 255);
@@ -141,7 +141,9 @@ final class ButtonPage extends MenuPage {
   }
 
   private void drawTop(Canvas canvas) {
-    drawSetting(canvas);
+    if (hasSetting()) {
+      drawSetting(canvas);
+    }
     drawButton(canvas, Held.RESET, say("RESET ALL"));
     drawButton(canvas, Held.DONE, say("DONE"));
     String text = chosen == NONE ? say("Drag a button to move it. Pinch it with two fingers to change its size.")
@@ -168,6 +170,11 @@ final class ButtonPage extends MenuPage {
         STATE_WIDE - 16, Letters.ROUND_X, Color.WHITE);
   }
 
+  /** Tilting has neither the wheel nor that button. */
+  private boolean hasSetting() {
+    return !places.isTilt;
+  }
+
   private boolean isSettingOn() {
     return places.isWindows ? places.looksBack : places.wheelStays;
   }
@@ -177,7 +184,7 @@ final class ButtonPage extends MenuPage {
   }
 
   private void place(Held button) {
-    float setting = SETTING_WIDE + GAP;
+    float setting = hasSetting() ? SETTING_WIDE + GAP : 0;
     float left = (layout.width - setting - 2 * WIDE - GAP) / 2;
     if (button == Held.SETTING) {
       box.set(left, top(), left + SETTING_WIDE, top() + TALL);
@@ -277,7 +284,7 @@ final class ButtonPage extends MenuPage {
     }
     for (Held button : new Held[] {Held.SETTING, Held.RESET, Held.DONE}) {
       place(button);
-      if (box.contains(x, y)) {
+      if (box.contains(x, y) && (button != Held.SETTING || hasSetting())) {
         return button;
       }
     }
@@ -289,7 +296,7 @@ final class ButtonPage extends MenuPage {
   private int nearest(float x, float y, float reach) {
     int nearest = NONE;
     double least = Double.MAX_VALUE;
-    for (int i = 0; i < places.count(); i++) {
+    for (int i = places.first(); i < places.count(); i++) {
       double distance = Math.hypot(x - x(i), y - y(i));
       if (distance < Math.max(radius(i), LEAST_TOUCH) * reach && distance < least) {
         least = distance;
