@@ -117,7 +117,7 @@ public:
 	int m_altControl; // +0x1FEC
 	int m_lastPlayers; // +0x1FF0
 	int m_difficulty2; // +0x1FF4
-	unsigned char m_unknown1FF8; // +0x1FF8
+	unsigned char m_vibrationKept; // +0x1FF8 (nothing in the original) m_userFlags is the player's own choice (OnLoad)
 	unsigned char m_userFlags; // +0x1FF9
 	unsigned char m_invertFlight; // +0x1FFA
 	unsigned char m_advanced; // +0x1FFB

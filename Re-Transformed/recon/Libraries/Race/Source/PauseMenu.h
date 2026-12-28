@@ -49,6 +49,7 @@ public:
 	bool UpdateTiltCalibration();  // 0x00723B60
 	void CallExit(unsigned int);  // 0x00723C40
 	void HideOption(unsigned int);  // 0x00723CA0
+	bool IsOptionShown(unsigned int) const;  // not in the original
 	void Hibernate();  // 0x00723CE0
 	void SetHelperText(unsigned int);  // 0x00723DB0
 	unsigned int GetValue(unsigned int) const;  // 0x007251D0

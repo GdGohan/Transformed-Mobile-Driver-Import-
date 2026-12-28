@@ -782,6 +782,15 @@ void cASNProfile::OnLoad()
 	}
 	SumoPlatform* const platform = SumoPlatform::GetInstance();
 	const int communication = m_communication != 0;
+#ifdef __ANDROID__
+	// The app's versions up to 1.14 could not shake a game pad, and switched it off by themselves (PauseHandler::
+	// OnControllerOptionExit): what they saved is no choice of the player's.
+	if (m_vibrationKept != 1)
+	{
+		m_vibrationKept = 1;
+		m_userFlags = 1;
+	}
+#endif
 	platform->m_userManager.GetMasterUser()
 		->SetAllowedCommunication(communication);
 	SoundInputMgr* const microphone = SoundInputMgr::Instance();
@@ -852,7 +861,7 @@ void cASNProfile::InitialiseOptions()
 	m_brightness = 75;
 	m_invertStunts = 0;
 	m_flightAssist = 0;
-	m_unknown1FF8 = 0;
+	m_vibrationKept = 1;
 	m_userFlags = 1;
 	m_invertFlight = 0;
 	m_advanced = 0;

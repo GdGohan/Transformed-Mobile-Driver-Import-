@@ -17,6 +17,7 @@
 #include "Racer.h"
 #include "CarRaceStats.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SceneManager.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
 #include "SeCore/Common/SeClockManager.h"
 #include "User.h"
 #include "GenHashTable_HUDHashes.h"
@@ -38,6 +39,10 @@ namespace
 	const unsigned int kStringSize = 64;
 	const unsigned int kKeyframe_Hidden = HUDHash_OFF;
 	const unsigned int kKeyframe_Shown = HUDHash_ON;
+#ifdef __ANDROID__
+	const unsigned int kFifthMarker = 0x7F8C9605;  // HUD_1PLAYER_P1\PLAYER_5
+	const float kBesidePlace = 0.1f;  // from its own place in the iOS version's screen, which is that of the racer's place
+#endif
 }
 
 int g_HUDVersusBarFaces[5] = { 405, 410, 411, 412, 413 };  // 0x00B75EBC
@@ -268,6 +273,13 @@ namespace HUD
 				EmSumoToolManager::ms_pSE_RTTI_SINGLETON->GetSceneManager()->SetToKeyframe(g_HUDObjectNames[g_HUDVersusBarMarkers[i]].m_hashes[m_viewColumn], kKeyframe_Hidden, true);
 			}
 		}
+#ifdef __ANDROID__
+		// not in the original: the iOS version's bar has a fifth marker, which the game doesn't know
+		if (HudOverlay::Has(kFifthMarker))
+		{
+			ToolSceneManager()->HideObject(kFifthMarker, true);
+		}
+#endif
 		Racer* const racer = RaceHandler::GetCarForViewport(m_viewColumn);
 		::User* const user = racer != 0 ? racer->m_pUser : 0;
 		if (user == 0)
@@ -306,6 +318,14 @@ namespace HUD
 			float x = 0.0f;
 			float y = 0.0f;
 			GameDatabase::m_HUDSetup->m_tablet.GetVersusOffset(&x, &y);
+#ifdef __ANDROID__
+			// not in the original: the iOS version's bar lies along the top. That shift would take it off the screen, as it does there
+			if (HudOverlay::Has(g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn]))
+			{
+				x = kBesidePlace;
+				y = 0.0f;
+			}
+#endif
 			const float offsetY = m_baseY + y;
 			const float offsetX = m_baseX + x;
 			SetObjectOverride2(m_eObjectID, offsetX, offsetY);

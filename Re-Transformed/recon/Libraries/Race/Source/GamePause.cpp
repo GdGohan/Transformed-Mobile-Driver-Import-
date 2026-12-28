@@ -404,6 +404,19 @@ void PauseMenu::CallExit(unsigned int option)
 	}
 }
 
+// not in the original
+bool PauseMenu::IsOptionShown(unsigned int hash) const
+{
+	for (unsigned int i = 0; i < m_numOptions; ++i)
+	{
+		if (m_options[i].m_hash == hash)
+		{
+			return m_options[i].m_visible != 0;
+		}
+	}
+	return false;
+}
+
 void PauseMenu::HideOption(unsigned int hash)
 {
 	for (unsigned int i = 0; i < m_numOptions; ++i)
@@ -1537,9 +1550,14 @@ void PauseHandler::OnControllerOptionExit(PauseMenu* menu, unsigned int stage)
 			// (its row says ON for 0; the original kept the opposite of what it showed)
 			g_ASNProfile->m_invertFlight = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_FLIGHT)->m_value == 0;
 			g_ASNProfile->m_invertStunts = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_STUNTS)->m_value != 0;
-			g_ASNProfile->m_userFlags = menu->GetOptionFromHash(HASH_RUMBLE)->m_value != 0;
-			g_ASNProfile->m_flightAssist = menu->GetOptionFromHash(HASH_FLIGHT_ASSIST)->m_value != 0;
-			g_ASNProfile->m_advanced = menu->GetOptionFromHash(HASH_OPTIONS_CONTROLLERTYPE)->m_value != 0;
+			// not in the original: the tests of what is hidden (OnControllerOptionInit). Such a row has no value, and leaving the page
+			// by touch switched the vibration of a game pad off
+			const UserControlOptions& options = car->m_pUser->m_controlOptions;
+			g_ASNProfile->m_userFlags = menu->IsOptionShown(HASH_RUMBLE) ? menu->GetOptionFromHash(HASH_RUMBLE)->m_value != 0 : options.m_rumble != 0;
+			g_ASNProfile->m_flightAssist = menu->IsOptionShown(HASH_FLIGHT_ASSIST) ? menu->GetOptionFromHash(HASH_FLIGHT_ASSIST)->m_value != 0 :
+				options.m_flightAssist != 0;
+			g_ASNProfile->m_advanced = menu->IsOptionShown(HASH_OPTIONS_CONTROLLERTYPE) ?
+				menu->GetOptionFromHash(HASH_OPTIONS_CONTROLLERTYPE)->m_value != 0 : options.m_advanced != 0;
 			if (car->GetGamepad() != 0 && car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
 			{
 				car->GetGamepad()->m_advancedControls = g_ASNProfile->m_advanced;

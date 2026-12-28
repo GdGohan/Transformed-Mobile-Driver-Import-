@@ -2276,6 +2276,7 @@ void HUD::HUDInstance::ShowPadParts()
 	ShowElements(m_enabled & kParts);
 	const HUD::MsgParam own[2] = { HUD::MsgParam(0.0f), HUD::MsgParam(0.0f) };
 	HandleMessage(HUD::HUD_MSG_MINIMAP_SET_MARKER_SCALE, own, 2);
+	m_elements[HUDElement_VersusBar]->Reset();  // (from where touch had it to its own place)
 }
 #endif
 
