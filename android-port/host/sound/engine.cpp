@@ -358,6 +358,16 @@ namespace sound
 			});
 	}
 
+	void Engine::SetShaker(int player, bool isOn)
+	{
+		Do([=] { m_shakers[player].isOn = isOn; });
+	}
+
+	void Engine::SetShakerListener(int player, int listener)
+	{
+		Do([=] { m_shakers[player].listener = listener; });
+	}
+
 	// ---- what the game hears back
 
 	bool Engine::TakeCallback(Callback& callback)
@@ -475,6 +485,7 @@ namespace sound
 		{
 			Mix(*m_voices[i], out);
 		}
+		ShakeControllers();
 		RemoveWhatIsOver();
 		m_auxiliaryBuses.Process(out);
 		m_statistics.peak = std::max(m_statistics.peak, m_limiter.Process(out));

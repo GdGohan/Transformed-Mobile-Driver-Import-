@@ -27,10 +27,10 @@ namespace sound
 		kMusicPlaylist = 13, // plays segments in turn
 		kAttenuation = 14,
 		kDialogueEvent = 15,
-		kMotionBus = 16, // 16, 17: shaking a controller, which isn't played
-		kMotionObject = 17,
+		kMotionBus = 16,
+		kMotionObject = 17, // shakes a controller
 		kSharedEffect = 18,
-		kOwnEffect = 19,    // of a single object; the only effects that are played are shared ones, on a bus
+		kOwnEffect = 19,    // of a single object; of these only the ways to shake a controller count
 		kAuxiliaryBus = 20, // game objects send a part of their sound to it, for an echo
 	};
 
@@ -286,7 +286,7 @@ namespace sound
 		BelowThreshold belowThreshold = BelowThreshold::kPlayOn;
 		ComeBack comeBack = ComeBack::kFromStart;
 
-		Source source;                  // kSound
+		Source source;                  // kSound, kMotionObject: the id is that of a Shake
 		RandomChoice random;            // kRandomContainer
 		SwitchChoice choice;            // kSwitchContainer, kMusicSwitch
 		std::vector<BlendLayer> layers; // kBlendContainer
@@ -341,6 +341,23 @@ namespace sound
 	{
 		uint32_t plugin; // which effect
 		std::vector<uint8_t> settings;
+	};
+
+	// How a controller shakes; "motion generator".
+	struct Shake
+	{
+		static const uint32_t kPlugin = 0x1950005;
+
+		float period = 0; // seconds: so long is a motor's curve
+		// Instead of one period, it can last for these together, in seconds.
+		bool isByEnvelope = false;
+		float attack = 0, decay = 0, sustain = 0, release = 0;
+		float sustainLevel = 1; // from the decay on
+		Curve motors[2];        // the heavy and the light one: how strong, 0 to 1, by the seconds in the period
+
+		float Length() const { return isByEnvelope ? attack + decay + sustain + release : period; }
+
+		float StrengthOf(int motor, float seconds) const;
 	};
 
 	struct Attenuation

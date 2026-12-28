@@ -5,7 +5,11 @@
 #include "run.h"
 #include "user.h"
 #include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <mutex>
 #include <stdlib.h>
+#include <unistd.h>
 
 namespace
 {
@@ -162,16 +166,33 @@ namespace
 		return 0;
 	}
 
-	// (the pad's motors: not used)
-	u32 U_XInputSetState(u32 number, void*)
-	{
-		return number < kPads && g_pads[number].isThere ? 0 : kNoSuchPad;
-	}
-
 	int h_PadThere(u32 number)
 	{
 		std::lock_guard<std::mutex> hold(g_userLock);
 		return number < kPads && g_pads[number].isThere;
+	}
+
+	// XINPUT_VIBRATION
+	struct PadMotors
+	{
+		u16 heavy, light;
+	};
+
+	// (The game only stops them with this; it shakes a pad by events of its sound.)
+	u32 U_XInputSetState(u32 number, const PadMotors* motors)
+	{
+		if (number >= kPads || !h_PadThere(number))
+		{
+			return kNoSuchPad;
+		}
+		HostShake(int(number), motors->heavy / 65535.0f, motors->light / 65535.0f);
+		return 0;
+	}
+
+	bool IsPadLogged()
+	{
+		static const bool s_isLogged = getenv("SASRT_PADLOG") != nullptr;
+		return s_isLogged;
 	}
 
 	int16_t StickValue(float part)
@@ -195,6 +216,54 @@ namespace
 	};
 	EXPORTS(input);
 } // namespace
+
+namespace
+{
+	std::mutex g_shakeLock;
+	std::condition_variable g_shakeChanged;
+	int g_shakesWanted[kPads], g_shakesTold[kPads]; // the heavy motor << 8 | the light one
+} // namespace
+
+void HostShake(int number, float heavy, float light)
+{
+	// In 32 steps: each other one takes a message to the pad, and nobody feels the difference.
+	const auto level = [](float strength)
+	{
+		return int(lroundf(std::clamp(strength, 0.0f, 1.0f) * 31)) * 255 / 31;
+	};
+	const int wanted = level(heavy) << 8 | level(light);
+	{
+		std::lock_guard<std::mutex> hold(g_shakeLock);
+		if (g_shakesWanted[number] == wanted)
+		{
+			return;
+		}
+		g_shakesWanted[number] = wanted;
+	}
+	g_shakeChanged.notify_one();
+}
+
+int HostNextShake()
+{
+	usleep(16000); // a frame: what changes meanwhile goes to the pad as one message
+	std::unique_lock<std::mutex> hold(g_shakeLock);
+	while (true)
+	{
+		for (int i = 0; i < kPads; ++i)
+		{
+			if (g_shakesTold[i] != g_shakesWanted[i])
+			{
+				g_shakesTold[i] = g_shakesWanted[i];
+				if (IsPadLogged())
+				{
+					Log("pad %d shakes: %d %d", i, g_shakesTold[i] >> 8, g_shakesTold[i] & 0xff);
+				}
+				return i << 16 | g_shakesTold[i];
+			}
+		}
+		g_shakeChanged.wait(hold);
+	}
+}
 
 void HostTouch(const int* idXYFlags, int count)
 {
@@ -257,8 +326,7 @@ void HostPad(int number, int buttons, const float* triggersAndSticks)
 		buttons = 0;
 	}
 	const float* const values = triggersAndSticks;
-	static const bool isLogged = getenv("SASRT_PADLOG") != nullptr;
-	if (isLogged)
+	if (IsPadLogged())
 	{
 		Log("pad %d: buttons %x, %.2f %.2f, %.2f %.2f %.2f %.2f", number, buttons, values[0], values[1], values[2],
 			values[3], values[4], values[5]);

@@ -122,6 +122,13 @@ namespace sound
 				apply(*music);
 			}
 		}
+		for (const std::unique_ptr<Shaking>& shaking : m_shakings)
+		{
+			if (IsMeant(action, by, *shaking->playing, shaking->node))
+			{
+				shaking->pauses = std::max(0, shaking->pauses + (isPause ? 1 : -1));
+			}
+		}
 		if (Bus* const bus = action.isTargetBus ? m_library.FindBus(action.target) : nullptr)
 		{
 			bus->isPaused = isPause;
@@ -146,6 +153,13 @@ namespace sound
 				}
 			}
 			StopVoice(*voice, fade);
+		}
+		for (const std::unique_ptr<Shaking>& shaking : m_shakings)
+		{
+			if (isMeant(*shaking->playing, shaking->node))
+			{
+				StopShaking(*shaking, fade);
+			}
 		}
 		for (const std::unique_ptr<ActiveContainer>& container : m_containers)
 		{

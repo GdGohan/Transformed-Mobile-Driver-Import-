@@ -250,3 +250,8 @@ JAVA(void, pad)(JNIEnv*, jclass, jint number, jint buttons, jfloat leftTrigger, 
 	const float values[6] = {leftTrigger, rightTrigger, leftX, leftY, rightX, rightY};
 	HostPad(number, buttons, values);
 }
+
+JAVA(jint, nextShake)(JNIEnv*, jclass)
+{
+	return HostNextShake();
+}

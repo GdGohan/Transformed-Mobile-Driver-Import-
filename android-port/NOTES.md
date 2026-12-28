@@ -141,6 +141,11 @@ Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoo
 - Mobiel heeft de waarden van iOS, Windows die van de pc (`RacerHoverSetup`): vol sturen bij 25 of 22 graden, en het beeld draait voor 60% of helemaal terug. De rest van die lijst is gelijk. Uit de iOS-app 2.0.4: de constructor op `0x2a49f0`, waarvan `0x3be5cc` bij kantelen nummer 7 kiest; iPhone en iPad hebben dezelfde.
 - Bevestigd op de Galaxy A57 met 1.10; het voelt daar iets vertraagd. Het beeld draait in het origineel met een veer (stijfheid 15 op pc en iOS): na 0,4 s halverwege, na 1 s bijna klaar. Het sturen heeft geen veer. Reageert dat ergens te laat: `tilt.cpp` neemt Androids zwaartekrachtsensor, die gefilterd kan zijn; pc en iOS nemen de ruwe versnellingsmeter.
 
+### Controllers
+- **Trekkers** (`GamePads.java`): niet elke controller meldt ze hetzelfde. Kent Android hem niet, dan heten de assen van de trekkers als die van een stick: op Z en RZ (zoals een Xbox) of op RX en RY (zoals een PS4 zonder eigen indeling). Tot en met 1.14 gaf zo'n controller geen gas. Het eerste dat van een trekker binnenkomt is bijna -1, van een stick ongeveer 0; daaraan ziet de app welke het zijn. Controllers met L2 en R2 als gewone knop deden het ook niet.
+- **Trillen** gaat in dit spel via de geluidsmotor: een gebeurtenis (`Play_Rumble_Level_2`) speelt een trilobject uit de bank, met voor elke motor een lijn van sterkte over de tijd (`engine_shake.cpp`). Twaalf stuks, allemaal gelezen. Aanname: alleen de drie korte (`Play_Short_...`) gebruiken aanzet en uitloop, want alleen daar staat de duur op die manier; op een pc is dat niet nagevoeld. De speler moet zelf rijden: `SART_AUTORACE` alleen is een auto van de computer en trilt nooit (met `SART_AUTOEVENT=pp,0` wel).
+- `test/pad_test.py` bootst vier soorten controllers na met `uinput` van Android. `SASRT_PADLOG=1` zet knoppen en trillen in de log. Op een echte controller nog niet geprobeerd.
+
 ### Terug-knop van Android
 Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt binnen als eigen toets, niet als Escape van een toetsenbord.
 
@@ -304,7 +309,9 @@ Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app h
 - Save (`SaveFile.java`): `ast_save.bin`, altijd 600064 bytes, dezelfde vorm als op de pc (Steam: `userdata/<nummer>/212480/remote`). Kop: som, versie 2, som van de gegevens, lengte. De vervangen save blijft als `save_before.bin`.
 
 ### Beelden per seconde
-De launcher biedt 60 aan, elke snellere stand die het scherm zelf heeft (144, 165, 240), en 90, 120 of 144 als die precies in zo'n stand passen (`SettingList.frameRates`). Een tempo dat niet in de Hz past hapert. Standaard 60.
+De launcher biedt 30 en 60 aan, elke snellere stand die het scherm zelf heeft (144, 165, 240), en 90, 120 of 144 als die precies in zo'n stand passen (`SettingList.frameRates`). Een tempo dat niet in de Hz past hapert. Standaard 60.
+
+30 staat sinds 1.15 in de lijst (vraag van een speler met een Mali-G52). De beeldgrens van Re-Transformed kon het al; het spel zelf blijft op 60 stappen per seconde lopen. Het advies van de apparaattest rekent met wat het toestel kan, niet met die grens.
 
 ### Alles ontgrendelen
 Algemeen, "Unlock everything" (`SART_UNLOCKALL=1`): personages met hun onderdelen, banen, gespiegelde banen, cups, modi, World Tour en de moeilijkheid Expert staan open (`guest/src/UnlockEverything.cpp`, aangeroepen door `cASNProfile` na het laden). Sterren, trofeeen en tijden blijven zoals verdiend. Losse extra's van Steam blijven dicht. Het spel zou de open lijst als verdiend opslaan; daarom krijgt het dan een eigen map `save_unlocked`, de eerste keer een kopie van `save` (`GameActivity.saveFolder`). De echte voortgang blijft zo onaangeraakt.

@@ -115,6 +115,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   static native void pad(int slot, int buttons, float leftTrigger, float rightTrigger, float leftX, float leftY,
       float rightX, float rightY);
 
+  /** Waits until a pad is to shake in another way: slot << 16 | heavy motor << 8 | light motor, up to 255. */
+  static native int nextShake();
+
   // ---- coming and going
 
   @Override
