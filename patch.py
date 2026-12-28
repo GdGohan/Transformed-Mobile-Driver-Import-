@@ -654,6 +654,19 @@ index e90fcc7..11c7d8c 100644
      r'|assets/(own_manifest\.bin|licenses\.txt|credits\.txt|game\.macho|game\.macho\.map|holes\.bin|signatures/[0-9a-f]{64}|own/shaders/[0-9a-f]{16}\.cso)')
  MADE_BY_THE_APP = ('touch_ios.tex', 'hud_ios.bin', 'intro_ios.bin', 'pause_ios.bin', 'music/Data/sound/SoundBanks.pck',
                     'music/Data/sound/StreamsMulti.pck', 'music/Data/sound/books.bin')
+diff --git a/android-port/app/java/nl/sasrt/VideoDriver.java b/android-port/app/java/nl/sasrt/VideoDriver.java
+--- a/android-port/app/java/nl/sasrt/VideoDriver.java
++++ b/android-port/app/java/nl/sasrt/VideoDriver.java
+@@ -5,6 +5,6 @@ import android.content.pm.PackageManager;
+-/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.3). */
++/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.1). */
+ final class VideoDriver {
+-  /** As Vulkan writes its versions: 1.3.0. */
+-  private static final int NEEDED = 1 << 22 | 3 << 12;
++  /** As Vulkan writes its versions: 1.1.0. */
++  private static final int NEEDED = 1 << 22 | 1 << 12;
+ 
+   static {
 '''
 
 
