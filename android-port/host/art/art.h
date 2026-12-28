@@ -35,7 +35,7 @@ namespace art
 	void MakeTestButtons(const std::string& ios, const std::string& out);
 
 	// Makes the touch buttons as pictures in out, for the page on which the player moves them: wheel.png, drift.png,
-	// item.png and pause.png, and of the Windows version also stunt.png.
+	// item.png and pause.png, and of the Windows version also stunt.png and lookback.png.
 	void MakeIosButtonPictures(const std::string& ios, const std::string& out);
 	void MakeWindowsButtonPictures(const std::string& data, const std::string& out);
 

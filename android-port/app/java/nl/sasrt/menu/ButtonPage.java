@@ -22,7 +22,7 @@ final class ButtonPage extends MenuPage {
   private static final float TOP = 16;
   private static final float TOP_WINDOWS = 84; // (the pause button of that layout is above it)
   private static final float WIDE = 240;
-  private static final float WHEEL_WIDE = 350;
+  private static final float SETTING_WIDE = 350;
   private static final float STATE_WIDE = 84; // of it: whether it is on
   private static final float TALL = 54;
   private static final float GAP = 14;
@@ -36,7 +36,7 @@ final class ButtonPage extends MenuPage {
   private static final int NONE = -1;
 
   /** What a finger is on. */
-  private enum Held { NOTHING, BUTTON, PINCH, WHEEL, RESET, DONE }
+  private enum Held { NOTHING, BUTTON, PINCH, SETTING, RESET, DONE }
 
   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF box = new RectF();
@@ -68,7 +68,7 @@ final class ButtonPage extends MenuPage {
     }
     pictures = null;
     picturesAreForWindows = places.isWindows;
-    int count = places.count();
+    int count = places.mostCount();
     new Thread(() -> {
       Bitmap[] loaded = loadPictures(count);
       menu.post(() -> {
@@ -119,7 +119,7 @@ final class ButtonPage extends MenuPage {
       return; // (a moment)
     }
     drawTop(canvas);
-    for (int i = 0; i < pictures.length; i++) {
+    for (int i = 0; i < places.count(); i++) {
       if (pictures[i] != null) {
         painter.drawPicture(
             canvas, pictures[i], x(i), y(i), places.pictureSize(i, layout.width, height()), 255);
@@ -141,9 +141,7 @@ final class ButtonPage extends MenuPage {
   }
 
   private void drawTop(Canvas canvas) {
-    if (hasWheelRow()) {
-      drawWheelRow(canvas);
-    }
+    drawSetting(canvas);
     drawButton(canvas, Held.RESET, say("RESET ALL"));
     drawButton(canvas, Held.DONE, say("DONE"));
     String text = chosen == NONE ? say("Drag a button to move it. Pinch it with two fingers to change its size.")
@@ -154,22 +152,24 @@ final class ButtonPage extends MenuPage {
     painter.drawFitted(canvas, painter.din, text, middle, top + 27, 18, TEXT_WIDE - 40, Letters.ROUND_X, Color.WHITE);
   }
 
-  /** A setting, so it looks like one: what it is, and in a bar whether it is on. */
-  private void drawWheelRow(Canvas canvas) {
-    place(Held.WHEEL);
-    painter.drawButton(canvas, box, false, held == Held.WHEEL && isOnHeld);
+  /**
+   * What there is to choose for this layout, with whether it is on in a bar. The Windows version's wheel always stays in
+   * place; it has a button to look back that the mobile version lacks.
+   */
+  private void drawSetting(Canvas canvas) {
+    place(Held.SETTING);
+    painter.drawButton(canvas, box, false, held == Held.SETTING && isOnHeld);
     float middle = box.centerY() + 6.5f;
     float state = box.right - 10 - STATE_WIDE;
     painter.parts.value(canvas, state, box.top + 9, state + STATE_WIDE, box.bottom - 9);
-    painter.drawFitted(canvas, painter.bold, say("FIXED JOYSTICK"), (box.left + state) / 2, middle, 17,
+    painter.drawFitted(canvas, painter.bold, say(places.isWindows ? "LOOK BACK BUTTON" : "FIXED JOYSTICK"), (box.left + state) / 2, middle, 17,
         state - box.left - 28, Letters.ROUND_X, Color.WHITE);
-    painter.drawFitted(canvas, painter.din, say(places.wheelStays ? "On" : "Off"), state + STATE_WIDE / 2, middle, 18,
+    painter.drawFitted(canvas, painter.din, say(isSettingOn() ? "On" : "Off"), state + STATE_WIDE / 2, middle, 18,
         STATE_WIDE - 16, Letters.ROUND_X, Color.WHITE);
   }
 
-  /** Only the mobile version's wheel comes to the thumb. */
-  private boolean hasWheelRow() {
-    return !places.isWindows;
+  private boolean isSettingOn() {
+    return places.isWindows ? places.looksBack : places.wheelStays;
   }
 
   private float top() {
@@ -177,13 +177,13 @@ final class ButtonPage extends MenuPage {
   }
 
   private void place(Held button) {
-    float wheel = hasWheelRow() ? WHEEL_WIDE + GAP : 0;
-    float left = (layout.width - wheel - 2 * WIDE - GAP) / 2;
-    if (button == Held.WHEEL) {
-      box.set(left, top(), left + WHEEL_WIDE, top() + TALL);
+    float setting = SETTING_WIDE + GAP;
+    float left = (layout.width - setting - 2 * WIDE - GAP) / 2;
+    if (button == Held.SETTING) {
+      box.set(left, top(), left + SETTING_WIDE, top() + TALL);
       return;
     }
-    left += wheel + (button == Held.DONE ? WIDE + GAP : 0);
+    left += setting + (button == Held.DONE ? WIDE + GAP : 0);
     box.set(left, top(), left + WIDE, top() + TALL);
   }
 
@@ -275,9 +275,9 @@ final class ButtonPage extends MenuPage {
       chosen = touched;
       return Held.BUTTON;
     }
-    for (Held button : new Held[] {Held.WHEEL, Held.RESET, Held.DONE}) {
+    for (Held button : new Held[] {Held.SETTING, Held.RESET, Held.DONE}) {
       place(button);
-      if (box.contains(x, y) && (button != Held.WHEEL || hasWheelRow())) {
+      if (box.contains(x, y)) {
         return button;
       }
     }
@@ -325,7 +325,10 @@ final class ButtonPage extends MenuPage {
     if (button == Held.NOTHING || !isOnHeld) {
       return;
     }
-    if (button == Held.WHEEL) {
+    if (button == Held.SETTING && places.isWindows) {
+      places.looksBack = !places.looksBack;
+      chosen = NONE;
+    } else if (button == Held.SETTING) {
       places.wheelStays = !places.wheelStays;
     } else if (button == Held.RESET) {
       places.restore();
@@ -334,7 +337,7 @@ final class ButtonPage extends MenuPage {
     places.save();
     if (button == Held.DONE) {
       menu.goBack();
-    } else if (button == Held.WHEEL || button == Held.RESET) {
+    } else if (button == Held.SETTING || button == Held.RESET) {
       Sound.make(Sound.SELECT);
     }
   }

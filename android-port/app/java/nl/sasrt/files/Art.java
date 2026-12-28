@@ -33,7 +33,7 @@ public final class Art {
   /** A folder; the number goes up when they are made in another way. */
   private static final String TEST_BUTTONS = "testbuttons.1";
   private static final String IOS_BUTTONS = "touchbuttons_ios.1";
-  private static final String WINDOWS_BUTTONS = "touchbuttons_windows.1";
+  private static final String WINDOWS_BUTTONS = "touchbuttons_windows.2";
   /** Another iOS version, whose files are not as this app expects them. */
   private static final String TOUCH_LACKS = "touch_lacks";
   private static final String[] TOUCH_FILES = {"touch_ios.tex", "hud_ios.bin", "intro_ios.bin", "pause_ios.bin"};

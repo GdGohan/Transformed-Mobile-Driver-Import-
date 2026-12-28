@@ -18,9 +18,10 @@ import java.util.Locale;
 public final class ButtonPlaces {
   // As the game numbers them (TouchEdits.h).
   public static final int WHEEL = 0;
-  private static final int BUTTONS = 5;
+  private static final int LOOK_BACK = 5;
+  private static final int BUTTONS = 6;
   /** Their pictures (Art.touchButtons). */
-  private static final String[] PICTURES = {"wheel", "drift", "item", "pause", "stunt"};
+  private static final String[] PICTURES = {"wheel", "drift", "item", "pause", "stunt", "lookback"};
 
   private static final int LEFT = -1;
   private static final int MIDDLE = 0;
@@ -49,9 +50,11 @@ public final class ButtonPlaces {
   /** Read from the game, which has them in its own files (hudsetup.zml, and the pictures in hud_elements). */
   private static final Own[] WINDOWS = {new Own(LEFT, true, .182f, .2069f, .2569f),
       new Own(RIGHT, true, .1181f, .1467f, .1278f), new Own(RIGHT, true, .2421f, .1467f, .1278f),
-      new Own(MIDDLE, true, .0016f, .0486f, .1069f), new Own(RIGHT, true, .1106f, .2665f, .1176f)};
+      new Own(MIDDLE, true, .0016f, .0486f, .1069f), new Own(RIGHT, true, .1106f, .2665f, .1176f),
+      new Own(RIGHT, true, .2204f, .2583f, .1069f)};
   private static final float ASPECT = 16 / 9f; // of the area in which the changes are counted
   private static final String WHEEL_STAYS = "wheelstays";
+  private static final String LOOKS_BACK = "looksback";
 
   private final File file;
   public final boolean isWindows;
@@ -62,6 +65,8 @@ public final class ButtonPlaces {
   public final float[] size = new float[BUTTONS];
   /** Of the mobile layout: the wheel doesn't come to the thumb. */
   public boolean wheelStays;
+  /** Of the Windows layout: it has its button to look back. */
+  public boolean looksBack;
 
   public ButtonPlaces(Context context, boolean isWindows) {
     this.isWindows = isWindows;
@@ -83,8 +88,13 @@ public final class ButtonPlaces {
 
   // ---- on a screen, in any measure
 
-  /** How many buttons this layout has. */
+  /** How many buttons this layout has now. */
   public int count() {
+    return isWindows && !looksBack ? LOOK_BACK : mostCount();
+  }
+
+  /** And at most: the last one can be left out. */
+  public int mostCount() {
     return own().length;
   }
 
@@ -142,6 +152,10 @@ public final class ButtonPlaces {
         wheelStays = true;
         continue;
       }
+      if (line.equals(LOOKS_BACK)) {
+        looksBack = true;
+        continue;
+      }
       String[] parts = line.split(":");
       int button = Integer.parseInt(parts[0]);
       if (button >= 0 && button < BUTTONS && parts.length == 4) {
@@ -157,6 +171,7 @@ public final class ButtonPlaces {
     Arrays.fill(down, 0);
     Arrays.fill(size, 1);
     wheelStays = false;
+    looksBack = false;
   }
 
   private boolean isChanged(int button) {
@@ -169,7 +184,7 @@ public final class ButtonPlaces {
         return true;
       }
     }
-    return wheelStays;
+    return wheelStays || looksBack;
   }
 
   /** "button:across:down:size" of each that was changed. */
@@ -185,7 +200,7 @@ public final class ButtonPlaces {
   }
 
   public void save() {
-    String text = text("\n") + (wheelStays ? "\n" + WHEEL_STAYS : "");
+    String text = text("\n") + (wheelStays ? "\n" + WHEEL_STAYS : "") + (looksBack ? "\n" + LOOKS_BACK : "");
     try {
       if (isChanged()) {
         Files.write(file.toPath(), text.trim().getBytes());
@@ -200,10 +215,11 @@ public final class ButtonPlaces {
   /** For the game; ends with a space when there is anything. */
   String environment() {
     String places = text(";");
-    return (places.isEmpty() ? "" : "SART_BUTTONS=" + places + " ") + (wheelStays ? "SART_WHEELSTAYS=1 " : "");
+    return (places.isEmpty() ? "" : "SART_BUTTONS=" + places + " ") + (wheelStays ? "SART_WHEELSTAYS=1 " : "")
+        + (looksBack ? "SART_LOOKBACK=1 " : "");
   }
 
   public String name(int button) {
-    return say(new String[] {"Steering wheel", isWindows ? "Drift" : "Drift and stunts", "Item", "Pause", "Stunts"}[button]);
+    return say(new String[] {"Steering wheel", isWindows ? "Drift" : "Drift and stunts", "Item", "Pause", "Stunts", "Look back"}[button]);
   }
 }

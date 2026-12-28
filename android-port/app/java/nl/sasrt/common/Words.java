@@ -272,6 +272,7 @@ public final class Words {
     {"Back", "Terug", "Retour", "Zurück", "Indietro", "Atrás"},
     // the touch buttons and the controllers
     {"Drag a button to move it. Pinch it with two fingers to change its size.", "Sleep een knop om hem te verplaatsen. Knijp met twee vingers voor de grootte.", "Fais glisser un bouton pour le déplacer. Pince-le avec deux doigts pour changer sa taille.", "Zieh eine Taste, um sie zu verschieben. Ändere die Größe mit zwei Fingern.", "Trascina un pulsante per spostarlo. Pizzicalo con due dita per cambiarne la dimensione.", "Arrastra un botón para moverlo. Pellízcalo con dos dedos para cambiar su tamaño."},
+    {"LOOK BACK BUTTON", "KNOP ACHTEROM KIJKEN", "BOUTON REGARD ARRIÈRE", "TASTE BLICK ZURÜCK", "PULSANTE GUARDA INDIETRO", "BOTÓN MIRAR ATRÁS"},
     {"FIXED JOYSTICK", "VASTE JOYSTICK", "JOYSTICK FIXE", "FESTER JOYSTICK", "JOYSTICK FISSO", "JOYSTICK FIJO"},
     {"RESET ALL", "ALLES TERUGZETTEN", "TOUT RÉTABLIR", "ALLES ZURÜCKSETZEN", "RIPRISTINA TUTTO", "RESTABLECER TODO"},
     {"DONE", "KLAAR", "TERMINÉ", "FERTIG", "FATTO", "LISTO"},
@@ -295,7 +296,7 @@ public final class Words {
     {"Edit", "Aanpassen", "Modifier", "Anpassen", "Modifica", "Editar"},
     {"Controller buttons", "Controllerknoppen", "Boutons de la manette", "Controller-Tasten", "Pulsanti del controller", "Botones del mando"},
     {"Choose which button of your controller does what in a race.", "Kies welke knop van je controller wat doet in een race.", "Choisis ce que fait chaque bouton de ta manette en course.", "Wähle, welche Taste deines Controllers im Rennen was macht.", "Scegli cosa fa ogni pulsante del controller in gara.", "Elige qué hace cada botón de tu mando en carrera."},
-    {"Vibration strength", "Trilsterkte", "Force des vibrations", "Vibrationsstärke", "Forza della vibrazione", "Fuerza de la vibración"},
+    {"VIBRATION", "TRILLEN", "VIBRATION", "VIBRATION", "VIBRAZIONE", "VIBRACIÓN"},
     {"How strongly your controller vibrates. 100% is the same as on PC.", "Hoe sterk je controller trilt. 100% is hetzelfde als op de pc.", "L'intensité des vibrations de ta manette. 100 % est comme sur PC.", "Wie stark dein Controller vibriert. 100 % ist wie auf dem PC.", "Quanto forte vibra il tuo controller. 100% è come su PC.", "Con qué fuerza vibra tu mando. 100 % es igual que en PC."},
     {"TEST VIBRATION", "TRILLEN TESTEN", "TESTER VIBRATION", "VIBRATION TESTEN", "PROVA VIBRAZIONE", "PROBAR VIBRACIÓN"},
     {"NO VIBRATION", "TRILT NIET", "PAS DE VIBRATION", "KEINE VIBRATION", "NESSUNA VIBRAZIONE", "SIN VIBRACIÓN"},

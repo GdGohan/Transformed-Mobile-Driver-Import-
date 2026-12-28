@@ -7,12 +7,14 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import java.util.Locale;
 import nl.sasrt.common.PadMotors;
 import nl.sasrt.common.PadState;
+import nl.sasrt.settings.Options;
 import nl.sasrt.settings.PadChoice;
 import nl.sasrt.sound.Sound;
 
@@ -22,12 +24,13 @@ final class PadPage extends MenuPage {
   private static final float BOTTOM = 624;
   private static final float ROW_HEIGHT = 48;
   private static final float ROW_STEP = 56;
+  private static final float KNOB = 38; // half of the slider's knob
   private static final int NONE = -1;
 
   // the pictures of the controller, and where its buttons are on them: x, y and how large, in the pictures' own points
-  private static final float FRONT_AT = 285;
-  private static final float TOP_AT = 471;
-  private static final float PICTURE_SCALE = .82f;
+  private static final float FRONT_AT = 274;
+  private static final float TOP_AT = 436;
+  private static final float PICTURE_SCALE = .72f;
   private static final float STICK_WAY = 24; // from a stick's middle, and the D-pad's
   private static final float[][] FRONT = {{136, 146, 37}, {136, 146, 37}, {136, 146, 37}, {136, 146, 37}, {242, 78, 12},
       {155, 78, 12}, {78, 74, 30}, {256, 146, 30}, null, null, null, null, {316, 109, 15}, {348, 77, 15}, {285, 76, 15},
@@ -189,6 +192,16 @@ final class PadPage extends MenuPage {
     }
     InputDevice pad = InputDevice.getDevice(device);
     boolean canShake = pad != null && PadMotors.count(pad) > 0;
+    // what goes for a controller that can't is grey, and says why
+    String why = say("Android can't make this controller vibrate. Try connecting it with a cable.");
+    Runnable tellWhy = () -> menu.ask(say("NO VIBRATION"), why, new String[] {say("OK")});
+    if (!canShake) {
+      canvas.saveLayer(left + 8, 500, right - 8, 550, grey);
+    }
+    drawStrength(canvas, left + 18, 506, right - 18, 546, canShake, canShake ? null : why, tellWhy);
+    if (!canShake) {
+      canvas.restore();
+    }
     button(canvas, left + 18, 552, middle - 6, 606, say("RESET TO DEFAULT"), false,
         say("All buttons of this controller as the game has them"), () -> {
           choice.restore();
@@ -199,12 +212,57 @@ final class PadPage extends MenuPage {
           say("Shakes the controller for a moment"), () -> PadMotors.tryOut(pad, menu.options.shakeStrength()));
       return;
     }
-    // it can't: the button is grey, and says why
-    String why = say("Android can't make this controller vibrate. Try connecting it with a cable.");
     canvas.saveLayer(middle, 544, right - 10, 614, grey);
     button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false, why,
-        () -> menu.ask(say("NO VIBRATION"), why, new String[] {say("OK")}));
+        tellWhy);
     canvas.restore();
+  }
+
+  /** How strongly it shakes, with the game's own slider. */
+  private void drawStrength(Canvas canvas, float left, float top, float right, float bottom, boolean canShake, String why,
+      Runnable tellWhy) {
+    int percent = menu.options.shakeStrength();
+    float y = (top + bottom) / 2;
+    float lineFrom = left + 126;
+    float knob = lineFrom + KNOB + (right - lineFrom - 2 * KNOB) * percent / Options.MOST_SHAKE;
+    String help = canShake ? say("How strongly your controller vibrates. 100% is the same as on PC.") : why;
+    MenuItem item = items.add(left, top, right, bottom, help, canShake ? null : tellWhy);
+    if (canShake) {
+      addSlider(item, lineFrom + KNOB, right - KNOB);
+    }
+    if (items.isAimed(item)) {
+      painter.drawEdge(canvas, item.area);
+    }
+    painter.drawFitted(canvas, painter.bold, say("VIBRATION"), left + 4, y + 5.5f, 15.5f, 112, Letters.FROM_X, Color.WHITE);
+    painter.parts.slider(canvas, lineFrom, right, y, 1.1f, (knob - lineFrom) / (right - lineFrom));
+    painter.parts.knob(canvas, knob, y, 1.1f);
+    painter.drawBold(canvas, percent == 0 ? say("Off") : percent + "%", knob, y + 5.5f, 15.5f, Letters.ROUND_X);
+  }
+
+  private void addSlider(MenuItem item, float from, float to) {
+    Options options = menu.options;
+    item.slideFrom = from;
+    item.slideTo = to;
+    item.slide = part -> setStrength((int) Math.round(part * Options.MOST_SHAKE / Options.SHAKE_STEP) * Options.SHAKE_STEP);
+    item.slid = () -> PadMotors.tryOut(options.shakeStrength());
+    item.higherFrom = Float.MAX_VALUE; // (no arrows: only a controller goes by steps)
+    item.step = way -> {
+      if (setStrength(options.shakeStrength() + way * Options.SHAKE_STEP)) {
+        PadMotors.tryOut(options.shakeStrength());
+      }
+    };
+  }
+
+  /** Whether that changed it. */
+  private boolean setStrength(int percent) {
+    int wanted = Math.max(0, Math.min(Options.MOST_SHAKE, percent));
+    if (wanted == menu.options.shakeStrength()) {
+      return false;
+    }
+    menu.options.setShakeStrength(wanted);
+    menu.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+    menu.invalidate();
+    return true;
   }
 
   /** A ring round a button; of a stick or the D-pad also which way. */

@@ -708,7 +708,8 @@ namespace art
 		PcScene scene(data, ReadableList(ReadFile(data + "/Frontend.toc")), "hud_elements/hud_elements_en");
 		Buttons buttons(scene);
 		const std::pair<const char*, const char*> kGroups[] = {{"wheel", "TABLET_STEERING"}, {"drift", "TABLET_ACCELERATION"},
-			{"item", "TABLET_WEAPON"}, {"pause", "TABLET_PAUSE"}, {"stunt", "TABLET_STUNT"}};
+			{"item", "TABLET_WEAPON"}, {"pause", "TABLET_PAUSE"}, {"stunt", "TABLET_STUNT"},
+			{"lookback", "TABLET_REAR_VIEW"}};
 		for (const auto& group : kGroups)
 		{
 			buttons.AddOfWindows(group.second, 300);
