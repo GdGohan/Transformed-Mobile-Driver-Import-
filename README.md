@@ -90,7 +90,7 @@ What makes the difference is mostly lighting in one pass instead of four, shadow
 
 ## Building
 
-See [BUILDING.md](android-port/BUILDING.md). It builds on Windows, and also asks for your own copies of both versions.
+See [BUILDING.md](https://github.com/GdGohan/Transformed-Mobile-Driver-Import-/main/android-port/BUILDING.md). It builds on Windows, and also asks for your own copies of both versions.
 
 | Path | What |
 |---|---|
