@@ -1,4 +1,4 @@
-name: Compilar APK
+name: Build APK
 
 on:
   workflow_dispatch:
@@ -8,18 +8,18 @@ permissions:
 
 jobs:
   apk:
-    runs-on: windows-latest   # o build só funciona no Windows
+    runs-on: windows-latest   # the build only works on Windows
     timeout-minutes: 90
     env:
       PYTHONUTF8: '1'
       NDK_VERSION: '29.0.14206865'
     steps:
-      - name: Manter finais de linha (senão os patches falham)
+      - name: Keep line endings (otherwise the patches fail)
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v5
 
-      - name: Baixar a branch patcher
+      - name: Check out the patcher branch
         uses: actions/checkout@v5
         with:
           ref: patcher
@@ -36,35 +36,35 @@ jobs:
 
       - run: pip install numpy
 
-      - name: Aplicar o patch
+      - name: Apply the patch
         run: python _patcher/patch.py
 
-      - name: Instalar NDK, CMake e SDK
+      - name: Install NDK, CMake and SDK
         run: |
           & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "ndk;$env:NDK_VERSION" "cmake;3.22.1" "build-tools;36.0.0" "platforms;android-36"
-          if ($LASTEXITCODE) { throw "sdkmanager falhou" }
-          # os scripts procuram o SDK em %LOCALAPPDATA%\Android\Sdk
+          if ($LASTEXITCODE) { throw "sdkmanager failed" }
+          # the scripts look for the SDK in %LOCALAPPDATA%\Android\Sdk
           New-Item -ItemType Directory -Force C:\lad\Android | Out-Null
           New-Item -ItemType Junction -Path C:\lad\Android\Sdk -Target $env:ANDROID_HOME | Out-Null
 
-      - name: Baixar seus arquivos do jogo (repositório privado)
+      - name: Download your game files (private repository)
         env:
           GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
           ASSETS_REPO: ${{ secrets.ASSETS_REPO }}
         run: |
-          $jogo = "$env:RUNNER_TEMP\jogo"
-          New-Item -ItemType Directory -Force "$jogo\pc\Data\sound" | Out-Null
-          gh release download assets -R $env:ASSETS_REPO -p game.ipa -p ASN_App_PcDx9_Final.exe -D $jogo
-          if ($LASTEXITCODE) { throw "Não consegui baixar os arquivos do jogo" }
-          Move-Item "$jogo\ASN_App_PcDx9_Final.exe" "$jogo\pc"
-          # o build só confere se estes existem; o conteúdo não entra no APK
+          $game = "$env:RUNNER_TEMP\game"
+          New-Item -ItemType Directory -Force "$game\pc\Data\sound" | Out-Null
+          gh release download assets -R $env:ASSETS_REPO -p game.ipa -p ASN_App_PcDx9_Final.exe -D $game
+          if ($LASTEXITCODE) { throw "Could not download the game files" }
+          Move-Item "$game\ASN_App_PcDx9_Final.exe" "$game\pc"
+          # the build only checks that these exist; their contents do not go into the APK
           foreach ($f in 'Frontend.toc','Frontend.M00','GameAssets.toc','GameData.toc','sound\SoundBanks.pck','sound\StreamsMulti.pck') {
-            New-Item -ItemType File -Force "$jogo\pc\Data\$f" | Out-Null
+            New-Item -ItemType File -Force "$game\pc\Data\$f" | Out-Null
           }
-          "SASRT_IPA=$jogo\game.ipa" >> $env:GITHUB_ENV
-          "SASRT_PC=$jogo\pc" >> $env:GITHUB_ENV
+          "SASRT_IPA=$game\game.ipa" >> $env:GITHUB_ENV
+          "SASRT_PC=$game\pc" >> $env:GITHUB_ENV
 
-      - name: Chave de assinatura (opcional)
+      - name: Signing key (optional)
         env:
           KEY_B64: ${{ secrets.KEYSTORE_B64 }}
           KEY_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -75,7 +75,7 @@ jobs:
             [IO.File]::WriteAllText("$PWD\release-key\password.txt", $env:KEY_PASS)
           }
 
-      - name: Compilar
+      - name: Build
         working-directory: android-port
         env:
           LOCALAPPDATA: C:\lad
