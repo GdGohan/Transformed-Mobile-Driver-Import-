@@ -37,11 +37,12 @@ namespace HudOverlay
 		return side < 0 ? SiffScreenFit::First(axis) : (side > 0 ? SiffScreenFit::Last(axis) - 1.0f : 0.0f);
 	}
 
-	// a place on the 16:9 area goes to the same distance from the screen's nearest corner; always true
+	// a place on the 16:9 area goes to the same distance from the screen's nearest corner, or stays in the middle (the
+	// button to pause); always true
 	inline bool MoveToCorner(float* x, float* y)
 	{
 		const SiffScreenFit::Fit fit = SiffScreenFit::Current();
-		*x += EdgeShift(*x > 0.5f ? 1 : -1, fit.m_x);
+		*x += EdgeShift(*x > 0.6f ? 1 : (*x < 0.4f ? -1 : 0), fit.m_x);
 		*y += EdgeShift(*y > 0.5f ? 1 : -1, fit.m_y);
 		return true;
 	}
