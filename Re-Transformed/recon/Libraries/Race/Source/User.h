@@ -21,6 +21,11 @@ public:
 		kButtonPosition_Low = 2
 	};
 	int GetActiveAltControl();  // 0x006D3AA0
+#ifdef __ANDROID__
+	// not in the original (see GetActiveAltControl): once a tick, with whether a race runs that a touch can steer
+	static void FollowControl(bool isDriving);
+	static bool IsPadInUse();
+#endif
 
 	int m_invertStunts; // +0x0
 	int m_invertFlight; // +0x4

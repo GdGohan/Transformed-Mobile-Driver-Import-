@@ -25,7 +25,7 @@
 
 namespace HUD
 {
-	void PowerUp_UseTouchCount(unsigned int view);  // HUDObject_PowerUp.cpp
+	void PowerUp_UseTouchCount(unsigned int view, bool touch);  // HUDObject_PowerUp.cpp
 
 	namespace
 	{
@@ -33,13 +33,31 @@ namespace HUD
 		const HUD::ObjectID kDisplays[] = { HUD::HUD_OBJ_WEAPON_V2, HUD::HUD_OBJ_STARBAR_V2 };
 		const unsigned int kDisplayCount = sizeof(kDisplays) / sizeof(kDisplays[0]);
 
-		// what stays on the screen while a game pad steers, as on iOS (RaceHandler::RefreshHUDElements there): it shows the
-		// item, and pauses; the arrows are looked after, though not shown
-		bool StaysWithPad(int object)
+		// a display's own place and size, while the touch layout has it elsewhere
+		struct OwnPlace
 		{
-			return object == HUD::HUD_OBJ_TABLET_WEAPON || object == HUD::HUD_OBJ_TABLET_PAUSE ||
-				object == HUD::HUD_OBJ_TABLET_WEAPON_FORWARD || object == HUD::HUD_OBJ_TABLET_WEAPON_BACKWARD;
-		}
+			float m_x;
+			float m_y;
+			float m_scaleX;
+			float m_scaleY;
+
+			void Keep(const CurrentKeyFrameState& state)
+			{
+				m_x = state.m_x;
+				m_y = state.m_y;
+				m_scaleX = state.m_scaleX;
+				m_scaleY = state.m_scaleY;
+			}
+
+			void GiveBack(CurrentKeyFrameState& state) const
+			{
+				state.m_x = m_x;
+				state.m_y = m_y;
+				state.m_scaleX = m_scaleX;
+				state.m_scaleY = m_scaleY;
+			}
+		};
+		OwnPlace g_displayPlaces[kDisplayCount];
 
 		float Least(float a, float b)
 		{
@@ -163,6 +181,29 @@ namespace HUD
 		}
 	}
 
+	// a game pad took over: the item display and the star bar go back to their own places, and the display to its own ring
+	void TabletObject_LeaveTouchLayout(unsigned int view)
+	{
+		SceneManager* const scenes = ToolSceneManager();
+		PowerUp_UseTouchCount(view, false);
+		for (unsigned int i = 0; i < kDisplayCount; ++i)
+		{
+			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[view];
+			CurrentKeyFrameState* const state = scenes->GetObjectState(display);
+			const unsigned int kept = scenes->GetOverrideType(display);
+			if (state == 0 || (kept & OverrideType_Position) == 0)
+			{
+				continue;
+			}
+			g_displayPlaces[i].GiveBack(*state);
+			scenes->SetOverrideType(display, static_cast<OverrideType>(kept & ~(OverrideType_Position | OverrideType_Scale)));
+			if (kDisplays[i] == HUD::HUD_OBJ_WEAPON_V2)
+			{
+				scenes->ShowObject(g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[view], true);
+			}
+		}
+	}
+
 	// the steering wheel's middle goes to where a thumb came down, inside the iOS version's bounds (TouchLayout.h);
 	// 1 when it moved
 	int TabletObject::MoveTo(float x, float y)
@@ -223,7 +264,7 @@ namespace HUD
 	}
 
 	// the item button: a plus while there is no item, then its blue comes, and a press turns it red
-	void TabletObject::ShowItemButton(bool shown, float frames, unsigned int red, bool hasArrows)
+	void TabletObject::ShowItemButton(bool shown, float frames, unsigned int red)
 	{
 		Racer* const racer = RaceHandler::GetCarForViewport(m_viewColumn);
 		WeaponLauncherBase* const launcher = GetLauncher(racer);
@@ -236,7 +277,7 @@ namespace HUD
 		}
 		SetPicture(kPart_Ring, TouchLayout::kPicture_Item + picture);
 
-		const bool bothWays = hasArrows && launcher != 0 && CanGoBothWays(racer, launcher->m_weaponType);
+		const bool bothWays = launcher != 0 && CanGoBothWays(racer, launcher->m_weaponType);
 		m_arrows = bothWays ? fmodf(m_arrows + frames, TouchLayout::kArrowFrames) : 0.0f;
 		ShowArrows(shown && bothWays);
 		PlaceItemDisplays();
@@ -249,29 +290,33 @@ namespace HUD
 		for (unsigned int i = 0; i < kDisplayCount; ++i)
 		{
 			const unsigned int display = g_HUDObjectNames[kDisplays[i]].m_hashes[m_viewColumn];
+			const CurrentKeyFrameState* const state = scenes->GetObjectState(display);
 			float x;
 			float y;
 			float scale;
-			if (scenes->GetObjectState(display) == 0 || !TouchLayout::Get(kDisplays[i], &x, &y, &scale, 1.0f - m_slide / TouchLayout::kChangeFrames))
+			if (state == 0 || !TouchLayout::Get(kDisplays[i], &x, &y, &scale, 1.0f - m_slide / TouchLayout::kChangeFrames))
 			{
 				continue;
+			}
+			if ((scenes->GetOverrideType(display) & OverrideType_Position) == 0)
+			{
+				g_displayPlaces[i].Keep(*state);
 			}
 			SetObjectOverride2(kDisplays[i], x, y);
 			SetObjectOverride8(kDisplays[i], scale, scale);
 			SumoTool_ShowBesideArea(display);
 		}
-		PowerUp_UseTouchCount(m_viewColumn);
+		PowerUp_UseTouchCount(m_viewColumn, true);
 		SetShown(g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_BACK_GROUP].m_hashes[m_viewColumn], false);  // the display's own ring is the button's here
 	}
 
-	// Once a frame: the button as the iOS version has it. False when it stays the Windows version's: the player chose the
-	// Windows buttons, the layout does not know the button, or it is not there with a game pad.
+	// Once a frame: the button as the iOS version has it. False when it stays the Windows version's: a game pad steers, the
+	// player chose the Windows buttons, or the layout does not know the button.
 	bool TabletObject::ApplyTouchLayout(float deltaTime)
 	{
 		const Racer* const player = RaceHandler::GetCarForViewport(m_viewColumn);
 		const bool tilt = player->IsUsingTiltControls() != 0;
-		const bool pad = !tilt && player->IsUsingTouchControls() == 0;
-		if (!TouchMode::IsMobile() || (pad && (!StaysWithPad(m_eObjectID) || RaceHandler::GetNumLocalHumanRacers() != 1)))
+		if (!TouchMode::IsMobile() || (!tilt && player->IsUsingTouchControls() == 0))
 		{
 			return false;
 		}
@@ -310,7 +355,7 @@ namespace HUD
 			SetPicture(kPart_Ring, TouchLayout::kPicture_Pause + red);
 			break;
 		case HUD::HUD_OBJ_TABLET_WEAPON:
-			ShowItemButton(shown, frames, red, !pad);
+			ShowItemButton(shown, frames, red);
 			break;
 		}
 		return true;

@@ -2432,12 +2432,6 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 		}
 #endif
 	}
-#ifdef __ANDROID__
-	else if (TouchMode::IsMobile() && RaceHandler::GetNumLocalHumanRacers() == 1)
-	{
-		altLayout.m_int = 0x500000;  // pause and the item button stay, as in the iOS version
-	}
-#endif
 	::User* const user = racer->m_pUser;
 	if (user->m_controlOptions.m_advanced == 0)
 	{
@@ -2454,11 +2448,13 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 }
 
 #ifdef __ANDROID__
-// not in the original: from touch to a game pad and back, as the player takes them
+namespace HUD { void TabletObject_LeaveTouchLayout(unsigned int view); }
+
+// not in the original: from touch to a game pad and back, as the player takes them; a game pad has the Windows version's screen
 static void RaceHandler_FollowControl()
 {
 	HUD::HUDManager* const hud = RaceHandler::m_pWorld != 0 ? RaceHandler::m_pWorld->m_pHUDManager : 0;
-	if (hud == 0 || RaceHandler::GetNumLocalHumanRacers() != 1)
+	if (hud == 0 || hud->m_visible == 0 || RaceHandler::GetNumLocalHumanRacers() != 1)
 	{
 		return;
 	}
@@ -2466,11 +2462,26 @@ static void RaceHandler_FollowControl()
 	{
 		Racer* const racer = RaceHandler::GetCar(i);
 		if (racer == 0 || racer->m_pUser == 0 || racer->m_view > 3 || hud->m_instances[racer->m_view] == 0 ||
+			RaceHandler::GetIsFinished(racer->m_index) ||
 			s_shownControl[racer->m_view] == racer->m_pUser->m_controlOptions.GetActiveAltControl())
 		{
 			continue;
 		}
-		RaceHandler_SetControlElements(racer, hud->m_instances[racer->m_view]);
+		HUD::HUDInstance* const screen = hud->m_instances[racer->m_view];
+		const bool isPad = racer->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Pad;
+		if (isPad)
+		{
+			HUD::TabletObject_LeaveTouchLayout(racer->m_view);
+		}
+		if (TouchMode::IsMobile())
+		{
+			screen->ChangeScreen(!isPad);
+		}
+		RaceHandler_SetControlElements(racer, screen);
+		if (isPad)
+		{
+			screen->ShowPadParts();
+		}
 	}
 }
 #endif
@@ -2483,7 +2494,7 @@ static void RaceHandler_FollowControl()
 void RaceHandler::Update(float fastDt)
 {
 #ifdef __ANDROID__
-	if (m_eRaceSituation == eRaceSituation_Racing)
+	if (m_eRaceSituation == eRaceSituation_Racing || m_eRaceSituation == eRaceSituation_Countdown)
 	{
 		RaceHandler_FollowControl();
 	}

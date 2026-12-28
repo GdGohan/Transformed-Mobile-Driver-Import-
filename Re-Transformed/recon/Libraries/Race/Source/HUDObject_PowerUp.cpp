@@ -185,7 +185,7 @@ namespace HUD
 	}
 
 #ifdef __ANDROID__
-	void PowerUp_UseTouchCount(unsigned int view)
+	static void PowerUp_PlaceCount(unsigned int view, bool touch)
 	{
 		const unsigned int count = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_MULTIPLE].m_hashes[view];
 		CurrentKeyFrameState* const state = ToolSceneManager()->GetObjectState(count);
@@ -193,14 +193,24 @@ namespace HUD
 		{
 			return;
 		}
-		if (!g_touchCount && g_count >= 2)
+		const unsigned int kept = ToolSceneManager()->GetOverrideType(count) & ~OverrideType_Position;
+		state->m_x = touch ? TouchLayout::kCountX : TouchLayout::kCountOwnX;
+		state->m_y = touch ? TouchLayout::kCountY : TouchLayout::kCountOwnY;
+		ToolSceneManager()->SetOverrideType(count, static_cast<OverrideType>(kept | (touch ? OverrideType_Position : 0)));
+	}
+	void PowerUp_UseTouchCount(unsigned int view, bool touch)
+	{
+		const unsigned int count = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_MULTIPLE].m_hashes[view];
+		if (touch != g_touchCount && g_count >= 2)
 		{
-			ToolSceneManager()->SetNewTexture(count, TouchLayout::kPicture_Count + g_count);
+			const unsigned int own[] = { DESC_Mult_x2, DESC_Mult_x3, DESC_Mult_x4, DESC_Mult_x5, DESC_Mult_x6, DESC_Mult_x7, DESC_Mult_x8, DESC_Mult_x9 };
+			ToolSceneManager()->SetNewTexture(count, touch ? TouchLayout::kPicture_Count + g_count : own[g_count - 2]);
 		}
-		g_touchCount = true;
-		state->m_x = TouchLayout::kCountX;
-		state->m_y = TouchLayout::kCountY;
-		ToolSceneManager()->SetOverrideType(count, static_cast<OverrideType>(ToolSceneManager()->GetOverrideType(count) | OverrideType_Position));
+		if (touch || g_touchCount)
+		{
+			PowerUp_PlaceCount(view, touch);
+		}
+		g_touchCount = touch;
 	}
 #endif
 

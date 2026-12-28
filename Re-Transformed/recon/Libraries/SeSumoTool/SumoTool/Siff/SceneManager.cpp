@@ -6,6 +6,7 @@
 #include "Libraries/Race/Source/CurrentKeyFrameState.h"
 #include "ObjectManager.h"
 #include "SceneManager.h"
+#include "HudRequests.h"
 #include "SiffLoader.h"
 #include "QUEUE_ID.h"
 
@@ -49,6 +50,7 @@ void SceneManager::SetSceneActive(unsigned int hash, bool active)
 
 bool SceneManager::MoveObjectToKeyFrame(unsigned int hash, unsigned int frame, PLAYBACKTYPE type, bool immediate)
 {
+	HudRequests::NotePlay(hash, frame, frame, frame, type, 0, immediate);  // not in the original, nor the other notes
 	CObjectEntry* const object = g_object_manager.GetSmObject(hash);
 	if (object == 0)
 	{
@@ -71,11 +73,15 @@ bool SceneManager::PlayObjectAnimByHash(unsigned int hash, unsigned int from, un
 // pass than asked)
 bool SceneManager::PlayObjectAnimByHash(unsigned int hash, unsigned int from, unsigned int to, unsigned int next, PLAYBACKTYPE type, int loops, bool immediate)
 {
+	CObjectEntry* const object = g_object_manager.GetSmObject(hash);
+	if (object == 0 || static_cast<unsigned char>(object->m_locked) == 0)
+	{
+		HudRequests::NotePlay(hash, from, to, next, type, loops, immediate);
+	}
 	if (loops != -1)
 	{
 		++loops;
 	}
-	CObjectEntry* const object = g_object_manager.GetSmObject(hash);
 	if (object == 0 || static_cast<unsigned char>(object->m_locked) != 0)
 	{
 		return false;
@@ -85,6 +91,7 @@ bool SceneManager::PlayObjectAnimByHash(unsigned int hash, unsigned int from, un
 
 bool SceneManager::SetObjectKeyframeByHash(unsigned int hash, unsigned int from, unsigned int to, float time, bool immediate)
 {
+	HudRequests::NoteHold(hash, from, to, time, immediate);
 	return g_object_manager.SetObjectKeyframeByHash(hash, from, to, time, immediate);
 }
 
@@ -109,6 +116,7 @@ bool SceneManager::IsObjectActive(unsigned int hash)
 
 bool SceneManager::ShowObject(unsigned int hash, bool children)
 {
+	HudRequests::NoteShown(hash, true, children);
 	CObjectEntry* const object = g_object_manager.GetSmObject(hash);
 	if (object == 0)
 	{
@@ -120,6 +128,7 @@ bool SceneManager::ShowObject(unsigned int hash, bool children)
 
 bool SceneManager::HideObject(unsigned int hash, bool children)
 {
+	HudRequests::NoteShown(hash, false, children);
 	CObjectEntry* const object = g_object_manager.GetSmObject(hash);
 	if (object == 0)
 	{
@@ -178,6 +187,7 @@ bool SceneManager::GetNormalisedDeltaValuesFromPosition(float& x, float& y, unsi
 
 bool SceneManager::ChangeTextObjectString(unsigned int hash, unsigned int text)
 {
+	HudRequests::NoteText(hash, text, 0);
 	CTextObject* const object = g_object_manager.GetTextObject(hash);
 	if (object == 0)
 	{
@@ -190,6 +200,7 @@ bool SceneManager::ChangeTextObjectString(unsigned int hash, unsigned int text)
 // owned is let go of (deleted) first
 bool SceneManager::ChangeTextObjectString(unsigned int hash, CStringGenerator* generator)
 {
+	HudRequests::NoteText(hash, generator);
 	CTextObject* const object = g_object_manager.GetTextObject(hash);
 	if (object == 0)
 	{
@@ -202,6 +213,7 @@ bool SceneManager::ChangeTextObjectString(unsigned int hash, CStringGenerator* g
 // the text object's string from the given scene's texts
 bool SceneManager::ChangeTextObjectString(unsigned int hash, unsigned int text, unsigned int sceneHash)
 {
+	HudRequests::NoteText(hash, text, sceneHash);
 	CTextObject* const object = g_object_manager.GetTextObject(hash);
 	const CSceneEntry* const scene = m_scenes.Find(sceneHash);
 	if (scene == 0 || object == 0)
@@ -214,6 +226,7 @@ bool SceneManager::ChangeTextObjectString(unsigned int hash, unsigned int text, 
 // the texture object's texture from the given scene's textures
 bool SceneManager::SetNewTexture(unsigned int hash, unsigned int texture, unsigned int sceneHash)
 {
+	HudRequests::NotePicture(hash, texture, sceneHash);
 	CTextureObject* const object = g_object_manager.GetTextureObject(hash);
 	const CSceneEntry* const scene = m_scenes.Find(sceneHash);
 	if (scene == 0 || object == 0)
@@ -225,6 +238,7 @@ bool SceneManager::SetNewTexture(unsigned int hash, unsigned int texture, unsign
 
 bool SceneManager::SetNewTexture(unsigned int hash, unsigned int texture)
 {
+	HudRequests::NotePicture(hash, texture, 0);
 	CTextureObject* const object = g_object_manager.GetTextureObject(hash);
 	if (object == 0)
 	{

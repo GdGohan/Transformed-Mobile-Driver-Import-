@@ -29,7 +29,9 @@ public:
 	int m_bUpdated; // +0x70
 	int m_bShown; // +0x74
 #ifdef __ANDROID__
-	void SetLapText(unsigned int lap);  // not in the original, as the next
+	// not in the original: the texts as the other version's screen has them
+	void ScreenChanged();
+	void SetLapText(unsigned int lap);
 	unsigned int m_lap;
 #endif
 };

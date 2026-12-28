@@ -21,6 +21,7 @@
 #include <stdio.h>
 #ifdef __ANDROID__
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudRequests.h"
 #endif
 
 namespace HUD
@@ -92,11 +93,33 @@ namespace HUD
 #ifdef __ANDROID__
 		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewColumn]))
 		{
+			const HudRequests::Unnoted unnoted;
 			ToolSceneManager()->ChangeTextObjectString(HudOverlay::kLapText, &m_lapString);
 		}
 		SetLapText(1);
 #endif
 	}
+
+#ifdef __ANDROID__
+	void HUDObject_Position::ScreenChanged()
+	{
+		if (HudOverlay::Has(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewColumn]))
+		{
+			const HudRequests::Unnoted unnoted;
+			ToolSceneManager()->ChangeTextObjectString(HudOverlay::kLapText, &m_lapString);
+			SetLapText(m_lap);
+		}
+		else
+		{
+			sprintf_s(m_lapString.m_pBuffer, m_lapString.m_uSize, "%u", m_lap);
+		}
+		if (m_uPosition != 0)
+		{
+			SetPositionString(m_positionString, HUD::HUD_OBJ_POS_TITLE_TEXT_1, m_uPosition);
+			SetPositionString(m_previousString, HUD::HUD_OBJ_POS_TITLE_TEXT_2, m_uPosition);
+		}
+	}
+#endif
 
 	void HUDObject_Position::Update(float deltaTime)
 	{

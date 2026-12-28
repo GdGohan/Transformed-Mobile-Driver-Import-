@@ -87,6 +87,7 @@
 #include "VehicleAudioTweaks.h"
 #ifdef __ANDROID__
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudRequests.h"
 #endif
 #include <math.h>
 #include <string.h>
@@ -112,14 +113,8 @@ extern const unsigned int g_HUD_ElementFlags[HUD::HUDElement_Count] = {
 	0x100u, 0x200u, 0x400u, 0x800u, 0x1000u, 0x2000u, 0x4000u, 0x4000u,
 	0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x8000u, 0x4000u, 0x4000u,
 	0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u,
-#ifdef __ANDROID__
-	// (the iOS version's: pause and the item have a flag of their own as well, for a game pad)
-	0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x10000u, 0x410000u,
-	0x80000u, 0x20000u, 0x10000u, 0x120000u, 0x40000u, 0x40000u
-#else
 	0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x4000u, 0x10000u, 0x10000u,
 	0x80000u, 0x20000u, 0x10000u, 0x20000u, 0x40000u, 0x40000u
-#endif
 };  // 0x009F9350  each HUD element's flag
 
 int g_HUDInstance_SkipIntro;  // 0x00BD0BA4
@@ -2173,6 +2168,10 @@ void HUD::HUDInstance::Update(float dt)
 void HUD::HUDInstance::Create(unsigned int enabled, GenHashTable_HUDHashes scene)
 {
 	m_sceneHash = static_cast<unsigned int>(scene);
+#ifdef __ANDROID__
+	m_enabled = enabled;
+	HudRequests::Clear();
+#endif
 	const bool hidden = SartTestHooks::HideHUD();
 	if (RaceHandler::m_pWorld->m_pHUDManager->m_numInstances == 1 && !hidden)
 	{
@@ -2245,6 +2244,34 @@ void HUD::HUDInstance::Create(unsigned int enabled, GenHashTable_HUDHashes scene
 	}
 	m_elements[HUDElement_SmallAirReticule]->Hide(1);
 }
+
+#ifdef __ANDROID__
+void HUD::HUDInstance::ChangeScreen(bool isMobile)
+{
+	if (HudOverlay::IsUsed() == isMobile)
+	{
+		return;
+	}
+	SceneManager* const scenes = ToolSceneManager();
+	const HudRequests::KeptScene kept(m_sceneHash);
+	scenes->KillScene(m_sceneHash);
+	HudOverlay::Use(isMobile);
+	scenes->CreateScene(m_sceneHash, true, m_displayList.Get() != 0 ? m_displayList->m_renderList : 0);
+	kept.GiveBack();
+	static_cast<HUD::HUDObject_Position*>(m_elements[HUDElement_Position])->ScreenChanged();
+	static_cast<HUD::HUDObject_GMBattle*>(m_elements[HUDElement_Battle])->ScreenChanged();
+	static_cast<HUD::HUDObject_GMTimeAttackWT*>(m_elements[HUDElement_TimeAttackWT])->ScreenChanged();
+}
+
+void HUD::HUDInstance::ShowPadParts()
+{
+	const unsigned int kParts = g_HUD_ElementFlags[HUDElement_MiniMap] | g_HUD_ElementFlags[HUDElement_ScoringMoveText];
+	EnableElements(m_enabled & kParts);
+	ShowElements(m_enabled & kParts);
+	const HUD::MsgParam own[2] = { HUD::MsgParam(0.0f), HUD::MsgParam(0.0f) };
+	HandleMessage(HUD::HUD_MSG_MINIMAP_SET_MARKER_SCALE, own, 2);
+}
+#endif
 
 int HUD::DisplayListNode::OnCreate()
 {

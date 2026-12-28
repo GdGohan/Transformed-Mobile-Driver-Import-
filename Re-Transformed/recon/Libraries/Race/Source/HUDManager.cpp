@@ -30,6 +30,7 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "MsgID.h"
 #include "MobilePauseMenu.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
 #include "HUDTests.h"
 #include "VehicleAudioTweaks.h"
 #include <new>
@@ -182,6 +183,9 @@ namespace HUD
 	{
 		if (keep == 0)
 		{
+#ifdef __ANDROID__
+			HudOverlay::Use(!UserControlOptions::IsPadInUse());
+#endif
 			Create(a, b, c);
 		}
 		Reset();

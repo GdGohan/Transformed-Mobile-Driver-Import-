@@ -1930,6 +1930,10 @@ void GameManager::OnUpdate()
 			HeldUpdate();
 		}
 	}
+#ifdef __ANDROID__
+	UserControlOptions::FollowControl(!m_pauseHandler.IsPaused() &&
+		(RaceHandler::m_eRaceSituation == eRaceSituation_Racing || RaceHandler::m_eRaceSituation == eRaceSituation_Countdown));
+#endif
 	if (m_state <= kState_Racing)
 	{
 		const float frameTime = SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;

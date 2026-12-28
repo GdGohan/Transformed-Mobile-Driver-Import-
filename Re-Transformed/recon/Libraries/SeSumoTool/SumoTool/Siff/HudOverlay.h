@@ -6,12 +6,14 @@
 // The objects of the two versions have the same names: those of the file go in front of the Windows version's in the HUD's load
 // set (SiffObjectDefManager looks in its newest library first), with key frames and fonts of their own names. Without the
 // file the HUD keeps the Windows version's look.
+// With a game pad the race has the Windows version's screen, whatever the player chose for touch: the file's objects step aside
+// (Use) and the scene is made anew (HUDInstance::ChangeScreen).
 // The track's introduction has a file of its own of the same kind, intro_ios.bin; its text uses the race HUD's letters.
 #include "SiffScreenFit.h"
 
 class SiffLoadSet;
 class CKeyFrameEntry;
-namespace Siff { namespace Object { struct Header; } }
+namespace Siff { namespace Object { struct Header; struct TableEntry; } }
 
 namespace HudOverlay
 {
@@ -46,6 +48,11 @@ namespace HudOverlay
 
 	// a load set got an object library: its parts go to the screen's edges, and the file's objects in front of it
 	void ObjectsLoaded(const Siff::Object::Header* library, SiffLoadSet* loadSet);
+	// whether the screens made from here on have the file's objects
+	void Use(bool isUsed);
+	bool IsUsed();
+	// an object in a library, or 0
+	const Siff::Object::TableEntry* FindEntry(const Siff::Object::Header* library, unsigned int id);
 	// whether these are the race HUD's objects
 	bool IsRaceHud(const Siff::Object::Header* library);
 	// the load set's fonts are in, its textures before them
@@ -54,7 +61,7 @@ namespace HudOverlay
 	void Unloaded(const SiffLoadSet* loadSet);
 	// the key frames with one of the file's names, or 0
 	CKeyFrameEntry* FindKeyFrames(unsigned int hash);
-	// whether the object is one of the file's
+	// whether the object is one of the file's, and in use
 	bool Has(unsigned int id, int screen = kScreen_Race);
 	// moves the key frames of one of the file's texts sideways, once in each copy of the file (the first frame, which the
 	// text's animation leaves out, tells)
