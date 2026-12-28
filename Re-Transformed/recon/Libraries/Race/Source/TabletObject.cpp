@@ -133,26 +133,6 @@ namespace HUD
 		*y *= size;
 		return true;
 	}
-
-	// for the app's screen in which the player moves the buttons: where this one is
-	void TabletObject::TellPlace() const
-	{
-		const TouchEdits::Button button = TouchEdits::Of(m_eObjectID);
-		const int whole = m_eObjectID == HUD::HUD_OBJ_TABLET_STEERING ? m_object30 : m_object2C;  // (the wheel's other is its knob)
-		CObjectEntry* const area = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[whole].m_hashes[m_viewColumn]);
-		const CObjectEntry* const group = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn]);
-		if (button == TouchEdits::kButton_None || area == 0 || group == 0 || group->m_shown == 0 ||
-			m_eObjectID == HUD::HUD_OBJ_TABLET_WEAPON_FORWARD || m_eObjectID == HUD::HUD_OBJ_TABLET_WEAPON_BACKWARD)
-		{
-			return;
-		}
-		float corners[8];
-		area->GetCornerVerts(corners);
-		const SiffScreenFit::Fit fit = SiffScreenFit::Current();
-		const float place[4] = { SiffScreenFit::ToScreen(corners[0], fit.m_x), SiffScreenFit::ToScreen(corners[1], fit.m_y),
-			SiffScreenFit::ToScreen(corners[2], fit.m_x), SiffScreenFit::ToScreen(corners[5], fit.m_y) };
-		h_TouchButtonShown(button, place);
-	}
 #endif
 
 	void TabletObject::Update(float deltaTime)
@@ -221,12 +201,6 @@ namespace HUD
 				}
 			}
 		}
-#ifdef __ANDROID__
-		if (h_EditsButtons() != 0)
-		{
-			TellPlace();
-		}
-#endif
 	}
 
 	// a touch ripple at the centre of an object row

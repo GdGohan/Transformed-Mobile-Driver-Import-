@@ -209,7 +209,7 @@ namespace HUD
 	int TabletObject::MoveTo(float x, float y)
 	{
 		CObjectEntry* const area = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_object2C].m_hashes[m_viewColumn]);
-		if (area == 0 || h_WheelStays() != 0)
+		if (area == 0 || TouchEdits::WheelStays())
 		{
 			return 0;
 		}
