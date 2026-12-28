@@ -1,3 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- the phone's game modes; the picture and the frame rate are the game's own to pick -->
-<game-mode-config xmlns:android="http://schemas.android.com/apk/res/android" android:supportsPerformanceGameMode="true" android:supportsBatteryGameMode="false" android:allowGameDownscaling="false" android:allowGameFpsOverride="false"/>

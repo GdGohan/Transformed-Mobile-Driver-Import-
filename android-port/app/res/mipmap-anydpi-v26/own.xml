@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- the icon of the app as it becomes on the player's device; own_icon.png is empty here, and is the icon of the player's
-     own iOS version there (OwnPackage.java). Android shows the middle two thirds, and more only while it moves. -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-  <background android:drawable="@drawable/own_icon"/>
-  <foreground><inset android:drawable="@drawable/own_icon" android:inset="16.67%"/></foreground>
-</adaptive-icon>
