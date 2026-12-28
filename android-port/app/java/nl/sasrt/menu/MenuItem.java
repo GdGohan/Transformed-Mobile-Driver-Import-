@@ -32,6 +32,8 @@ final class MenuItem {
   float slideTo;
   /** Whether it lies in the list that scrolls. */
   boolean isInList;
+  /** Whether it belongs to the panel of a page, which a pad enters with a press and leaves by going back. */
+  boolean isInPanel;
 
   MenuItem(int index, String help, Runnable action) {
     this.index = index;

@@ -15,7 +15,8 @@ import nl.sasrt.sound.Sound;
 
 /**
  * The settings: on the left the levels, and the general settings that go for every level; on the right a list with the
- * settings of the chosen one.
+ * settings of the chosen one. A pad goes into that list with a press, as left and right change a setting there, and
+ * comes out by going back.
  */
 final class SettingsPage extends MenuPage {
   private static final int LEVEL_COUNT = Options.LEVELS.length;
@@ -32,6 +33,9 @@ final class SettingsPage extends MenuPage {
   private static final int SHOW_RATE = 6;
   private static final int UNLOCK_ALL = 7;
   private static final int GENERAL_COUNT = 8;
+
+  /** How many buttons are above the settings of a level. */
+  private static final int RESETS = 2;
 
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
@@ -72,6 +76,20 @@ final class SettingsPage extends MenuPage {
 
   void showGeneral(boolean on) {
     showsGeneral = on;
+  }
+
+  /** The number of the item that is a row of the general settings. */
+  private static int generalItem(int row) {
+    return GENERAL + 1 + row;
+  }
+
+  int languageItem() {
+    return generalItem(LAUNCHER_LANGUAGE);
+  }
+
+  /** The row that leads to a page. */
+  int itemOf(MenuView.Page page) {
+    return generalItem(page == MenuView.Page.PADS ? PAD_BUTTONS : TOUCH_BUTTONS);
   }
 
   @Override
@@ -117,6 +135,9 @@ final class SettingsPage extends MenuPage {
         options.choose(number);
       }
       menu.scroll.position = 0;
+      if (items.usesPad) { // the first setting: before those of a level are the two resets
+        items.focus = showsGeneral ? generalItem(0) : GENERAL + 1 + RESETS;
+      }
       menu.invalidate();
     });
     item.sound = Sound.NAVIGATE;
@@ -227,6 +248,7 @@ final class SettingsPage extends MenuPage {
   private void drawReset(
       Canvas canvas, float left, float right, String label, boolean isSo, String help, Runnable action) {
     MenuItem item = items.add(left, 180, right, 230, help, action);
+    item.isInPanel = true;
     painter.drawButton(canvas, item.area, isSo, items.isDown(item));
     if (items.isAimed(item) || isSo && !items.usesPad) {
       painter.drawEdge(canvas, item.area);
@@ -434,6 +456,7 @@ final class SettingsPage extends MenuPage {
     float y = (top + bottom) / 2;
     MenuItem item = items.add(left, top, right, bottom, row.help, row.open);
     item.isInList = true;
+    item.isInPanel = true;
     if (row.open == null) {
       addSteps(item, row.step, middle, right);
     }

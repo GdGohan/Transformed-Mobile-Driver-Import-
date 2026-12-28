@@ -290,6 +290,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     });
     view.setFocusable(true);
     view.setFocusableInTouchMode(true);
+    view.setDefaultFocusHighlightEnabled(false); // with a controller Android lays a white haze over what has the focus
     FrameLayout picture = new FrameLayout(this);
     picture.addView(view);
     try {

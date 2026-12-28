@@ -326,6 +326,7 @@ Een app, `nl.sasrt.app`, "Sonic Transformed" onder het icoon, zoals de iOS-app h
 - `GameActivity` draait in een eigen proces (`:game`) en krijgt de instellingen als VAR=waarde.
 
 ### Startscherm
+- **Met een controller**: links kies je een stand, A gaat de lijst rechts in (daar passen links en rechts iets aan) en B gaat er weer uit (`isInPanel`, `MenuItems.java`). Op de controllerpagina gaat B van de slider naar de lijst. Android legt zelf een witte waas over een View die met een controller de focus heeft, zichtbaar na het wisselen van taal: `setDefaultFocusHighlightEnabled(false)`, ook bij het spel.
 - Onderdelen (vensters, knoppen, tabs, pijltjes, balken) zijn de losse stukjes van het spel, zonder eigen kleuren of laagjes. Nagemeten in het spel: venster 60% dekkend, strepen 36%, regels 48 van 720 hoog, tekst in hoofdletters in het midden, de gekozen regel donkerblauw met gloeirand.
 - Het logo draait een keer binnen, beeld voor beeld overgenomen van het titelscherm.
 - De schuifbalk is altijd op ware grootte, 32 x 451 bij 720 hoog; niets rekt uit.

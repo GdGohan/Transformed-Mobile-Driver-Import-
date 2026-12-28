@@ -108,6 +108,7 @@ public final class MenuView extends View {
     keys = new MenuKeys(this);
     setFocusable(true);
     setFocusableInTouchMode(true);
+    setDefaultFocusHighlightEnabled(false); // with a controller Android lays a white haze over what has the focus
     if (painter.isPlain) {
       page = Page.FILES;
     }
@@ -156,7 +157,7 @@ public final class MenuView extends View {
     setPage(Page.SETTINGS);
     settingsPage.showGeneral(true);
     items.usesPad = withPad;
-    items.focus = settingsPage.mainItem() + 1; // the first row of the list
+    items.focus = settingsPage.languageItem();
     shownSince = 0;
     invalidate();
   }
@@ -181,13 +182,23 @@ public final class MenuView extends View {
     }
     Page from = page;
     Sound.make(Sound.BACK);
+    if (items.isInPanel()) {
+      items.focus = currentPage().mainItem();
+      invalidate();
+      return true;
+    }
     if (from == Page.PADS && padPage.stopWaiting()) {
+      return true;
+    }
+    if (from == Page.PADS && items.usesPad && items.focused().step != null) {
+      items.focus = padPage.mainItem(); // from the slider, where left and right change it, to the list
+      invalidate();
       return true;
     }
     if (from == Page.PADS || from == Page.BUTTONS) {
       show(Page.SETTINGS);
       settingsPage.showGeneral(true);
-      items.focus = settingsPage.mainItem();
+      items.focus = settingsPage.itemOf(from);
       return true;
     }
     show(from == Page.TEST ? Page.SETTINGS : Page.HOME);
@@ -332,13 +343,10 @@ public final class MenuView extends View {
     if (question != null) {
       items.coverAll();
       questionPage.draw(canvas);
-      items.keepFocusOnAnItem();
-    } else {
-      items.keepFocusOnAnItem();
-      if (page != Page.BUTTONS) { // (it has the whole screen)
-        drawBottom(canvas);
-      }
+    } else if (page != Page.BUTTONS) { // (it has the whole screen)
+      drawBottom(canvas);
     }
+    items.keepFocusOnAnItem();
     canvas.restore();
   }
 
