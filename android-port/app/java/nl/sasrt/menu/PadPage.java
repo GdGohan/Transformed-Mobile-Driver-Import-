@@ -202,7 +202,7 @@ final class PadPage extends MenuPage {
       return;
     }
     // it can't: the button is grey, and says why
-    String why = say("Android can't make this controller vibrate. By cable it sometimes can.");
+    String why = say("Android can't make this controller vibrate. Try connecting it with a cable.");
     canvas.saveLayer(middle, 544, right - 10, 614, grey);
     button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false, why,
         () -> menu.ask(say("NO VIBRATION"), why, new String[] {say("OK")}));
