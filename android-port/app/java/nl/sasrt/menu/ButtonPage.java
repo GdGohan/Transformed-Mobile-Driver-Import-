@@ -36,7 +36,7 @@ final class ButtonPage extends MenuPage {
   private static final int NONE = -1;
 
   /** What a finger is on. */
-  private enum Held { NOTHING, BUTTON, PINCH, SETTING, RESET, DONE }
+  private enum Held { NOTHING, BUTTON, PINCH, WHEEL, LOOK_BACK, RESET, DONE }
 
   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF box = new RectF();
@@ -141,8 +141,8 @@ final class ButtonPage extends MenuPage {
   }
 
   private void drawTop(Canvas canvas) {
-    if (hasSetting()) {
-      drawSetting(canvas);
+    for (Held setting : settings()) {
+      drawSetting(canvas, setting);
     }
     drawButton(canvas, Held.RESET, say("RESET ALL"));
     drawButton(canvas, Held.DONE, say("DONE"));
@@ -154,29 +154,26 @@ final class ButtonPage extends MenuPage {
     painter.drawFitted(canvas, painter.din, text, middle, top + 27, 18, TEXT_WIDE - 40, Letters.ROUND_X, Color.WHITE);
   }
 
-  /**
-   * What there is to choose for this layout, with whether it is on in a bar. The Windows version's wheel always stays in
-   * place; it has a button to look back that the mobile version lacks.
-   */
-  private void drawSetting(Canvas canvas) {
-    place(Held.SETTING);
-    painter.drawButton(canvas, box, false, held == Held.SETTING && isOnHeld);
+  /** What there is to choose for this layout. Only the Windows version has a button to look back; tilting has no wheel. */
+  private Held[] settings() {
+    if (places.isTilt) {
+      return new Held[0];
+    }
+    return places.isWindows ? new Held[] {Held.WHEEL, Held.LOOK_BACK} : new Held[] {Held.WHEEL};
+  }
+
+  /** Its name, and in a bar whether it is on. */
+  private void drawSetting(Canvas canvas, Held setting) {
+    place(setting);
+    painter.drawButton(canvas, box, false, held == setting && isOnHeld);
     float middle = box.centerY() + 6.5f;
     float state = box.right - 10 - STATE_WIDE;
     painter.parts.value(canvas, state, box.top + 9, state + STATE_WIDE, box.bottom - 9);
-    painter.drawFitted(canvas, painter.bold, say(places.isWindows ? "LOOK BACK BUTTON" : "FIXED JOYSTICK"), (box.left + state) / 2, middle, 17,
-        state - box.left - 28, Letters.ROUND_X, Color.WHITE);
-    painter.drawFitted(canvas, painter.din, say(isSettingOn() ? "On" : "Off"), state + STATE_WIDE / 2, middle, 18,
+    painter.drawFitted(canvas, painter.bold, say(setting == Held.WHEEL ? "FIXED JOYSTICK" : "LOOK BACK BUTTON"),
+        (box.left + state) / 2, middle, 17, state - box.left - 28, Letters.ROUND_X, Color.WHITE);
+    boolean isOn = setting == Held.WHEEL ? places.wheelStays : places.looksBack;
+    painter.drawFitted(canvas, painter.din, say(isOn ? "On" : "Off"), state + STATE_WIDE / 2, middle, 18,
         STATE_WIDE - 16, Letters.ROUND_X, Color.WHITE);
-  }
-
-  /** Tilting has neither the wheel nor that button. */
-  private boolean hasSetting() {
-    return !places.isTilt;
-  }
-
-  private boolean isSettingOn() {
-    return places.isWindows ? places.looksBack : places.wheelStays;
   }
 
   private float top() {
@@ -184,13 +181,14 @@ final class ButtonPage extends MenuPage {
   }
 
   private void place(Held button) {
-    float setting = hasSetting() ? SETTING_WIDE + GAP : 0;
-    float left = (layout.width - setting - 2 * WIDE - GAP) / 2;
-    if (button == Held.SETTING) {
+    float settings = settings().length * (SETTING_WIDE + GAP);
+    float left = (layout.width - settings - 2 * WIDE - GAP) / 2;
+    if (button == Held.WHEEL || button == Held.LOOK_BACK) {
+      left += button == Held.LOOK_BACK ? SETTING_WIDE + GAP : 0;
       box.set(left, top(), left + SETTING_WIDE, top() + TALL);
       return;
     }
-    left += setting + (button == Held.DONE ? WIDE + GAP : 0);
+    left += settings + (button == Held.DONE ? WIDE + GAP : 0);
     box.set(left, top(), left + WIDE, top() + TALL);
   }
 
@@ -223,8 +221,7 @@ final class ButtonPage extends MenuPage {
         } else if (held == Held.PINCH) {
           pinch(event);
         } else if (held != Held.NOTHING) {
-          place(held);
-          isOnHeld = box.contains(x, y);
+          isOnHeld = isOn(held, x, y);
         }
         break;
       case MotionEvent.ACTION_POINTER_UP:
@@ -282,14 +279,24 @@ final class ButtonPage extends MenuPage {
       chosen = touched;
       return Held.BUTTON;
     }
-    for (Held button : new Held[] {Held.SETTING, Held.RESET, Held.DONE}) {
-      place(button);
-      if (box.contains(x, y) && (button != Held.SETTING || hasSetting())) {
-        return button;
+    for (Held setting : settings()) {
+      if (isOn(setting, x, y)) {
+        return setting;
       }
+    }
+    if (isOn(Held.RESET, x, y)) {
+      return Held.RESET;
+    }
+    if (isOn(Held.DONE, x, y)) {
+      return Held.DONE;
     }
     chosen = NONE;
     return Held.NOTHING;
+  }
+
+  private boolean isOn(Held button, float x, float y) {
+    place(button);
+    return box.contains(x, y);
   }
 
   /** Of those within reach, in times their own radius. */
@@ -332,10 +339,10 @@ final class ButtonPage extends MenuPage {
     if (button == Held.NOTHING || !isOnHeld) {
       return;
     }
-    if (button == Held.SETTING && places.isWindows) {
+    if (button == Held.LOOK_BACK) {
       places.looksBack = !places.looksBack;
       chosen = NONE;
-    } else if (button == Held.SETTING) {
+    } else if (button == Held.WHEEL) {
       places.wheelStays = !places.wheelStays;
     } else if (button == Held.RESET) {
       places.restore();
@@ -344,7 +351,7 @@ final class ButtonPage extends MenuPage {
     places.save();
     if (button == Held.DONE) {
       menu.goBack();
-    } else if (button == Held.SETTING || button == Held.RESET) {
+    } else if (button != Held.BUTTON && button != Held.PINCH) {
       Sound.make(Sound.SELECT);
     }
   }

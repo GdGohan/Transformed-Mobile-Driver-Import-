@@ -59,6 +59,7 @@ public final class ButtonPlaces {
       WINDOWS[3], WINDOWS[4], WINDOWS[LOOK_BACK]};
   private static final float ASPECT = 16 / 9f; // of the area in which the changes are counted
   private static final String WHEEL_STAYS = "wheelstays";
+  private static final String WHEEL_COMES = "wheelcomes";
   private static final String LOOKS_BACK = "looksback";
 
   private final File file;
@@ -69,7 +70,7 @@ public final class ButtonPlaces {
   private final float[] down = new float[BUTTONS];
   /** 1: its own size. */
   public final float[] size = new float[BUTTONS];
-  /** Of the mobile layout: the wheel doesn't come to the thumb. */
+  /** The wheel doesn't come to the thumb. By itself it does in the mobile layout, and not in the Windows layout. */
   public boolean wheelStays;
   /** Of the Windows layout: it has its button to look back. */
   public boolean looksBack;
@@ -155,8 +156,8 @@ public final class ButtonPlaces {
 
   private void read(List<String> lines) {
     for (String line : lines) {
-      if (line.equals(WHEEL_STAYS)) {
-        wheelStays = true;
+      if (line.equals(WHEEL_STAYS) || line.equals(WHEEL_COMES)) {
+        wheelStays = line.equals(WHEEL_STAYS);
         continue;
       }
       if (line.equals(LOOKS_BACK)) {
@@ -177,12 +178,16 @@ public final class ButtonPlaces {
     Arrays.fill(across, 0);
     Arrays.fill(down, 0);
     Arrays.fill(size, 1);
-    wheelStays = false;
+    wheelStays = isWindows;
     looksBack = false;
   }
 
   private boolean isChanged(int button) {
     return across[button] != 0 || down[button] != 0 || size[button] != 1;
+  }
+
+  private boolean isWheelChanged() {
+    return wheelStays != isWindows;
   }
 
   /** Whether the player changed anything. */
@@ -192,7 +197,7 @@ public final class ButtonPlaces {
         return true;
       }
     }
-    return wheelStays || looksBack;
+    return isWheelChanged() || looksBack;
   }
 
   /** "button:across:down:size" of each that was changed. */
@@ -208,7 +213,8 @@ public final class ButtonPlaces {
   }
 
   public void save() {
-    String text = text("\n") + (wheelStays ? "\n" + WHEEL_STAYS : "") + (looksBack ? "\n" + LOOKS_BACK : "");
+    String text = text("\n") + (isWheelChanged() ? "\n" + (wheelStays ? WHEEL_STAYS : WHEEL_COMES) : "")
+        + (looksBack ? "\n" + LOOKS_BACK : "");
     try {
       if (isChanged()) {
         Files.write(file.toPath(), text.trim().getBytes());
@@ -223,7 +229,8 @@ public final class ButtonPlaces {
   /** For the game; ends with a space when there is anything. */
   String environment() {
     String places = text(";");
-    return (places.isEmpty() ? "" : "SART_BUTTONS=" + places + " ") + (wheelStays ? "SART_WHEELSTAYS=1 " : "")
+    return (places.isEmpty() ? "" : "SART_BUTTONS=" + places + " ")
+        + (isWheelChanged() ? "SART_WHEELSTAYS=" + (wheelStays ? 1 : 0) + " " : "")
         + (looksBack ? "SART_LOOKBACK=1 " : "");
   }
 
