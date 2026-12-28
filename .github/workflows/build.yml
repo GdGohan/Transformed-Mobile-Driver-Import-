@@ -1,0 +1,134 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: 'Direct or Google Drive link to the .ipa (empty = use secrets)'
+        required: false
+      exe_url:
+        description: 'Direct or Google Drive link to ASN_App_PcDx9_Final.exe (empty = use secrets)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: windows-latest   # the build only works on Windows
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: '1'
+      NDK_VERSION: '29.0.14206865'
+    steps:
+      - name: Keep line endings (otherwise the patches fail)
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v5
+
+      - name: Check out the patcher branch
+        uses: actions/checkout@v5
+        with:
+          ref: patcher
+          path: _patcher
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - run: pip install numpy
+
+      - name: Apply the patch
+        run: python _patcher/patch.py
+
+      - name: Install NDK, CMake and SDK
+        run: |
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "ndk;$env:NDK_VERSION" "cmake;3.22.1" "build-tools;36.0.0" "platforms;android-36"
+          if ($LASTEXITCODE) { throw "sdkmanager failed" }
+          # the scripts look for the SDK in %LOCALAPPDATA%\Android\Sdk
+          New-Item -ItemType Directory -Force C:\lad\Android | Out-Null
+          New-Item -ItemType Junction -Path C:\lad\Android\Sdk -Target $env:ANDROID_HOME | Out-Null
+
+      - name: Get your game files
+        env:
+          IPA_SECRET: ${{ secrets.IPA_URL }}
+          EXE_SECRET: ${{ secrets.EXE_URL }}
+          GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+          ASSETS_REPO: ${{ secrets.ASSETS_REPO }}
+        run: |
+          # inputs are read from the event file and masked, so the links are not printed in the log
+          $inputs = (Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).inputs
+          $ipa = if ($inputs.ipa_url) { $inputs.ipa_url.Trim() } else { $env:IPA_SECRET }
+          $exe = if ($inputs.exe_url) { $inputs.exe_url.Trim() } else { $env:EXE_SECRET }
+          foreach ($u in $ipa, $exe) { if ($u) { Write-Host "::add-mask::$u" } }
+
+          $game = "$env:RUNNER_TEMP\game"
+          New-Item -ItemType Directory -Force "$game\pc\Data\sound" | Out-Null
+          $ipaFile = "$game\game.ipa"
+          $exeFile = "$game\pc\ASN_App_PcDx9_Final.exe"
+
+          function Get-Link($url, $file) {
+            if ($url -match 'drive\.google\.com') {
+              pip install -q gdown
+              gdown $url -O $file
+            } else {
+              curl.exe -fsSL --retry 3 -o $file $url
+            }
+            if ($LASTEXITCODE) { throw "Download failed: $(Split-Path $file -Leaf)" }
+          }
+
+          if ($ipa -and $exe) {
+            Get-Link $ipa $ipaFile
+            Get-Link $exe $exeFile
+          } elseif ($env:ASSETS_REPO -and $env:GH_TOKEN) {
+            gh release download assets -R $env:ASSETS_REPO -p game.ipa -p ASN_App_PcDx9_Final.exe -D $game
+            if ($LASTEXITCODE) { throw "Could not download from the release tagged 'assets'" }
+            Move-Item "$game\ASN_App_PcDx9_Final.exe" $exeFile
+          } else {
+            throw "No files: fill both links, or set IPA_URL and EXE_URL, or ASSETS_REPO and ASSETS_TOKEN"
+          }
+
+          # a sharing page (HTML) instead of the file is the usual mistake
+          function Test-Header($file, $magic) {
+            $bytes = Get-Content $file -AsByteStream -TotalCount 2
+            if ([Text.Encoding]::ASCII.GetString($bytes) -ne $magic) {
+              throw "$(Split-Path $file -Leaf) is not the real file: check that the link downloads it directly"
+            }
+          }
+          Test-Header $ipaFile 'PK'
+          Test-Header $exeFile 'MZ'
+
+          # the build only checks that these exist; their contents do not go into the APK
+          foreach ($f in 'Frontend.toc','Frontend.M00','GameAssets.toc','GameData.toc','sound\SoundBanks.pck','sound\StreamsMulti.pck') {
+            New-Item -ItemType File -Force "$game\pc\Data\$f" | Out-Null
+          }
+          "SASRT_IPA=$ipaFile" >> $env:GITHUB_ENV
+          "SASRT_PC=$game\pc" >> $env:GITHUB_ENV
+
+      - name: Signing key (optional)
+        env:
+          KEY_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if ($env:KEY_B64) {
+            New-Item -ItemType Directory -Force release-key | Out-Null
+            [IO.File]::WriteAllBytes("$PWD\release-key\sasrt.jks", [Convert]::FromBase64String($env:KEY_B64))
+            [IO.File]::WriteAllText("$PWD\release-key\password.txt", $env:KEY_PASS)
+          }
+
+      - name: Build
+        working-directory: android-port
+        env:
+          LOCALAPPDATA: C:\lad
+        run: python build.py
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sasrt-apk
+          path: android-port/build/apk/sasrt.apk
+          if-no-files-found: error
