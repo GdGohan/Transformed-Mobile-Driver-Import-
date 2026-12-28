@@ -3,6 +3,8 @@ package nl.sasrt.menu;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.InputDevice;
@@ -38,6 +40,7 @@ final class PadPage extends MenuPage {
   private static final float[] LEFT_TRIGGER = {68, 30, 24};
   private static final float[] RIGHT_TRIGGER = {295, 30, 24};
 
+  private final Paint grey = new Paint(); // for what can't be used
   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF edged = new RectF();
   private PadState state = new PadState();
@@ -53,6 +56,10 @@ final class PadPage extends MenuPage {
   PadPage(MenuView menu) {
     super(menu);
     ring.setStyle(Paint.Style.STROKE);
+    ColorMatrix noColour = new ColorMatrix();
+    noColour.setSaturation(0);
+    grey.setColorFilter(new ColorMatrixColorFilter(noColour));
+    grey.setAlpha(140);
   }
 
   void open() {
@@ -184,7 +191,7 @@ final class PadPage extends MenuPage {
     }
     InputDevice pad = InputDevice.getDevice(device);
     boolean canShake = pad != null && PadMotors.count(pad) > 0;
-    button(canvas, left + 18, 552, canShake ? middle - 6 : right - 18, 606, say("RESET TO DEFAULT"), false,
+    button(canvas, left + 18, 552, middle - 6, 606, say("RESET TO DEFAULT"), false,
         say("All buttons of this controller as the game has them"), () -> {
           choice.restore();
           menu.invalidate();
@@ -192,7 +199,14 @@ final class PadPage extends MenuPage {
     if (canShake) {
       button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false,
           say("Shakes the controller for a moment"), () -> PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME));
+      return;
     }
+    // it can't: the button is grey, and says why
+    String why = say("Android can't make this controller vibrate. By cable it sometimes can.");
+    canvas.saveLayer(middle, 544, right - 10, 614, grey);
+    button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false, why,
+        () -> menu.ask(say("NO VIBRATION"), why, new String[] {say("OK")}));
+    canvas.restore();
   }
 
   /** A ring round a button; of a stick or the D-pad also which way. */

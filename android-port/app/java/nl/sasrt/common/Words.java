@@ -296,6 +296,8 @@ public final class Words {
     {"Controller buttons", "Controllerknoppen", "Boutons de la manette", "Controller-Tasten", "Pulsanti del controller", "Botones del mando"},
     {"Choose which button of your controller does what in a race.", "Kies welke knop van je controller wat doet in een race.", "Choisis ce que fait chaque bouton de ta manette en course.", "Wähle, welche Taste deines Controllers im Rennen was macht.", "Scegli cosa fa ogni pulsante del controller in gara.", "Elige qué hace cada botón de tu mando en carrera."},
     {"TEST VIBRATION", "TRILLEN TESTEN", "TESTER VIBRATION", "VIBRATION TESTEN", "PROVA VIBRAZIONE", "PROBAR VIBRACIÓN"},
+    {"NO VIBRATION", "TRILT NIET", "PAS DE VIBRATION", "KEINE VIBRATION", "NESSUNA VIBRAZIONE", "SIN VIBRACIÓN"},
+    {"Android can't make this controller vibrate. By cable it sometimes can.", "Android kan deze controller niet laten trillen. Met een kabel lukt het soms wel.", "Android ne peut pas faire vibrer cette manette. Par câble, cela marche parfois.", "Android kann diesen Controller nicht vibrieren lassen. Per Kabel geht es manchmal.", "Android non può far vibrare questo controller. Con il cavo a volte funziona.", "Android no puede hacer vibrar este mando. Por cable a veces sí."},
     {"Shakes the controller for a moment", "Laat de controller even trillen", "Fait vibrer la manette un instant", "Lässt den Controller kurz vibrieren", "Fa vibrare il controller per un attimo", "Hace vibrar el mando un momento"},
     {"Accelerate", "Gas geven", "Accélérer", "Gas geben", "Accelera", "Acelerar"},
     {"Brake and drift", "Remmen en driften", "Freiner et déraper", "Bremsen und driften", "Frena e derapa", "Frenar y derrapar"},
