@@ -101,14 +101,14 @@ namespace
 	// two behind). It draws to a target of its own, with a sampler stage the engine never uses (15), and
 	// puts back the targets, viewport, programs and render states the engine's cache says it had set. Each
 	// task (one a window: a split screen has one a view) has queries of its own.
-	enum { kLumSide = 256, kLumPixels = kLumSide * kLumSide, kLumQueries = 4, kLumStage = 15, kLumTasks = 4 };
+	enum { kLumSide = 256, kLumPixels = kLumSide * kLumSide, kLumQueries = 4, kLumStage = 15, kLumTasks = 4, kLumKept = 5 };
 	struct SlToneMappingTrack
 	{
 		const SlSceneTonalBloomColourGradingTask* m_pOwner;  // the task the answers are of (0: free)
 		IDirect3DQuery9* m_queries[kLumQueries];
 		unsigned int m_issuedAs[kLumQueries];  // the order each was issued in (0: not waiting)
 		unsigned int m_readAs;                 // the order of the answer read last
-		float m_answers[3];                    // the last ones (the newest first), m_readValid of them
+		float m_answers[kLumKept];             // the last ones (the newest first), m_readValid of them
 		float m_read;                          // the middle one of them (SlToneMapping_Keep)
 		int m_readValid;
 		int m_lit;  // the exposure has left a black screen's (SlToneMapping_FromBlack)
@@ -266,35 +266,46 @@ namespace
 		return track;
 	}
 
-	// A phone's graphics chip now and then gives one answer that is far off, between good ones. Everything the scene draws
-	// with the inverse tone mapping (water, particles, glows) was too bright for that one frame. The luminance itself only
-	// moves slowly, so the middle one of the last three answers is taken: a wrong one alone never is.
+	// A phone's graphics chip now and then gives an answer that is far off: seen on a Mali-G720, mostly each pixel counted
+	// twice, so four times the luminance, once in a while two in three answers. Everything the scene draws with the inverse
+	// tone mapping (water, particles, glows) was too bright for that one frame. The luminance itself only moves slowly, so
+	// the middle one of the last five answers is taken: two wrong ones never are.
 	void SlToneMapping_Keep(SlToneMappingTrack& track, float luminance)
 	{
 		float* const last = track.m_answers;
 #ifdef __ANDROID__
 		static int s_told = 0;
-		if (track.m_readValid == 3 && s_told < 100 && fabsf(last[0] - (last[1] + luminance) * 0.5f) > 0.1f * last[1] + 0.005f &&
-			fabsf(luminance - last[1]) < 0.05f * last[1] + 0.0025f)
+		if (track.m_readValid == kLumKept && s_told < 100 && fabsf(last[0] - track.m_read) > 0.1f * track.m_read + 0.005f &&
+			fabsf(luminance - track.m_read) < 0.05f * track.m_read + 0.0025f)
 		{
 			++s_told;
 			char text[96];
-			snprintf(text, sizeof(text), "the scene's brightness: %.4f between %.4f and %.4f, left out\n", last[0], last[1], luminance);
+			snprintf(text, sizeof(text), "the scene's brightness: %.4f where it is %.4f, left out\n", last[0], track.m_read);
 			OutputDebugStringA(text);
 		}
 #endif
-		last[2] = last[1];
-		last[1] = last[0];
+		for (int i = kLumKept - 1; i > 0; --i)
+		{
+			last[i] = last[i - 1];
+		}
 		last[0] = luminance;
-		if (track.m_readValid < 3)
+		if (track.m_readValid < kLumKept)
 		{
 			++track.m_readValid;
 			track.m_read = luminance;
 			return;
 		}
-		const float low = last[0] < last[1] ? last[0] : last[1];
-		const float high = last[0] < last[1] ? last[1] : last[0];
-		track.m_read = last[2] < low ? low : (last[2] > high ? high : last[2]);
+		float sorted[kLumKept];
+		for (int i = 0; i < kLumKept; ++i)
+		{
+			int place = i;
+			for (; place > 0 && sorted[place - 1] > last[i]; --place)
+			{
+				sorted[place] = sorted[place - 1];
+			}
+			sorted[place] = last[i];
+		}
+		track.m_read = sorted[kLumKept / 2];
 	}
 
 	// the answers come in, the newest is kept (no flush, no wait)
