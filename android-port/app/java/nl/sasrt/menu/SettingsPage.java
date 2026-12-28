@@ -26,10 +26,12 @@ final class SettingsPage extends MenuPage {
   private static final int LAUNCHER_LANGUAGE = 0;
   private static final int GAME_LANGUAGE = 1;
   private static final int CONTROLS = 2;
-  private static final int QUICK_START = 3;
-  private static final int SHOW_RATE = 4;
-  private static final int UNLOCK_ALL = 5;
-  private static final int GENERAL_COUNT = 6;
+  private static final int TOUCH_BUTTONS = 3;
+  private static final int PAD_BUTTONS = 4;
+  private static final int QUICK_START = 5;
+  private static final int SHOW_RATE = 6;
+  private static final int UNLOCK_ALL = 7;
+  private static final int GENERAL_COUNT = 8;
 
   private static final float TOP = 122;
   private static final float BOTTOM = 624;
@@ -53,6 +55,8 @@ final class SettingsPage extends MenuPage {
     boolean canGoHigher;
     boolean isChanged;
     Step step;
+    /** Instead of values: what a press opens. */
+    Runnable open;
   }
 
   /** The list shows the general settings, not those of the chosen level. */
@@ -251,6 +255,7 @@ final class SettingsPage extends MenuPage {
         fillLevelRow(i);
       }
       drawRow(canvas, left, top, right, top + ROW_HEIGHT);
+      row.open = null;
       top += ROW_STEP;
     }
     drawEdge(canvas);
@@ -278,6 +283,10 @@ final class SettingsPage extends MenuPage {
     row.isChanged = false;
     if (number == CONTROLS) {
       fillControlsRow();
+    } else if (number == TOUCH_BUTTONS) {
+      fillTouchButtonsRow();
+    } else if (number == PAD_BUTTONS) {
+      fillPadButtonsRow();
     } else if (number == QUICK_START) {
       fillQuickStartRow();
     } else if (number == SHOW_RATE) {
@@ -311,6 +320,21 @@ final class SettingsPage extends MenuPage {
     row.canGoLower = isWindows && !isOnlyWindows;
     row.canGoHigher = !isWindows;
     row.step = this::stepControls;
+  }
+
+  private void fillTouchButtonsRow() {
+    row.name = say("Touch buttons");
+    row.help = say("Drag the buttons to where you want them, and make them larger or smaller. For the touch controls chosen above.");
+    row.label = say("Edit");
+    row.isChanged = options.hasOwnButtonPlaces();
+    row.open = menu.host::editButtons;
+  }
+
+  private void fillPadButtonsRow() {
+    row.name = say("Controller buttons");
+    row.help = say("Choose which button of your controller does what in a race.");
+    row.label = say("Edit");
+    row.open = () -> menu.show(MenuView.Page.PADS);
   }
 
   private void fillQuickStartRow() {
@@ -403,13 +427,7 @@ final class SettingsPage extends MenuPage {
             : "Texts and speech in the game. It does not have your device's language, so Automatic is English.");
   }
 
-  /** Draws what is in row. Only the arrows change something; a touch elsewhere explains the setting. */
-  private void drawRow(Canvas canvas, float left, float top, float right, float bottom) {
-    float middle = left + (right - left) * .46f; // the name is before it, the value after it
-    float y = (top + bottom) / 2;
-    Step step = row.step;
-    MenuItem item = items.add(left, top, right, bottom, row.help, null);
-    item.isInList = true;
+  private void addSteps(MenuItem item, Step step, float middle, float right) {
     item.lowerFrom = middle - 8;
     item.lowerUntil = middle + 58;
     item.higherFrom = right - 62;
@@ -420,6 +438,17 @@ final class SettingsPage extends MenuPage {
         menu.invalidate();
       }
     };
+  }
+
+  /** Draws what is in row. Only the arrows change something; a touch elsewhere explains the setting. */
+  private void drawRow(Canvas canvas, float left, float top, float right, float bottom) {
+    float middle = left + (right - left) * .46f; // the name is before it, the value after it
+    float y = (top + bottom) / 2;
+    MenuItem item = items.add(left, top, right, bottom, row.help, row.open);
+    item.isInList = true;
+    if (row.open == null) {
+      addSteps(item, row.step, middle, right);
+    }
     if (bottom < menu.scroll.list.top || top > menu.scroll.list.bottom) {
       return;
     }
@@ -434,8 +463,10 @@ final class SettingsPage extends MenuPage {
     if (row.isChanged) {
       painter.drawPicture(canvas, painter.pictures.star, middle - 20, y, 20, 255);
     }
-    painter.parts.arrow(canvas, middle + 30, y, -1, row.canGoLower);
-    painter.parts.arrow(canvas, right - 34, y, 1, row.canGoHigher);
+    if (row.open == null) {
+      painter.parts.arrow(canvas, middle + 30, y, -1, row.canGoLower);
+      painter.parts.arrow(canvas, right - 34, y, 1, row.canGoHigher);
+    }
     painter.parts.value(canvas, middle + 54, top + 6, right - 58, bottom - 6);
     painter.drawFitted(canvas, painter.din, row.label, (middle + 54 + right - 58) / 2, y + 6, 17, right - middle - 140,
         Letters.ROUND_X, Color.WHITE);

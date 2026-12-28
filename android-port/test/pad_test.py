@@ -7,6 +7,8 @@ Not every controller tells its triggers alike:
   like a PS4     the same, but the other way around
   as buttons     pressed or not
 
+Before that, pad_buttons_test.cpp checks what the game gets when the player has chosen other buttons.
+
 usage: python test/pad_test.py
 """
 import json
@@ -18,7 +20,8 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'dev'))
-from device import ADB, APP, SERIAL, shell  # noqa: E402  (in dev/)
+from device import ADB, APP, BUILD, SERIAL, adb, run, shell  # noqa: E402  (in dev/)
+from common import CLANGXX, PORT  # noqa: E402  (in scripts/, which device.py adds)
 
 OPTIONS = 'SART_SKIPINTRO=1 SART_TOUCHMODE=mobile SART_FRAMECAP=30 SASRT_SCENE=35 SASRT_SOUND=mute SASRT_PADLOG=1'
 SECONDS_TO_START = 9
@@ -85,10 +88,23 @@ def try_pad(name):
     return [(float(left), float(right), float(x)) for left, right, _, _, x, _ in values]
 
 
+def chosen_buttons_are_right():
+    program = BUILD / 'pad_buttons_test'
+    built = run(CLANGXX, '--target=x86_64-linux-android30', '-std=c++17', '-O2', '-static-libstdc++', f'-I{PORT / "host"}',
+                PORT / 'test/pad_buttons_test.cpp', PORT / 'host/windows/pad_buttons.cpp', '-o', program)
+    if built.returncode:
+        sys.exit(built.stderr)
+    adb('push', program, '/data/local/tmp/')
+    result = subprocess.run([str(ADB), '-s', SERIAL, 'shell', f'chmod 755 /data/local/tmp/{program.name}; /data/local/tmp/{program.name}'],
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    print(result.stdout.strip())
+    return result.returncode == 0
+
+
 def main():
+    wrong = 0 if chosen_buttons_are_right() else 1
     shell(f'am force-stop {APP}; am start -n {APP}/nl.sasrt.game.GameActivity --es options {shlex.quote(OPTIONS)}')
     time.sleep(SECONDS_TO_START)
-    wrong = 0
     for name in PADS:
         got = try_pad(name)
         full = [tuple(round(value) for value in values) for values in got if max(values) > 0.99]

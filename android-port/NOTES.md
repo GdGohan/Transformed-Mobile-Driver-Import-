@@ -83,6 +83,7 @@ De upscaler- en vertragingsbibliotheken zijn eruit. Wat het spel daarvan aanroep
 | `SART_ONELAP=1` `SART_GIVE=<item>` `SART_HUDTEST=1` | een ronde, een item in de hand, alle meldingen achter elkaar |
 | `SART_TOUCHMODE=mobile\|windows` `SART_LANGUAGE=0..4` `SART_SAVEFILE` | bediening, taal (Engels, Frans, Duits, Italiaans, Spaans), eigen voortgang |
 | `SASRT_TOUCH="start,x,y,x2,y2,seconden;..."` | vingers op het scherm, x en y in duizendsten |
+| `SART_BUTTONS` `SART_WHEELSTAYS=1` `SASRT_EDITBUTTONS=1` | eigen plekken van de touchknoppen, en het scherm daarvoor |
 | `SASRT_TILT=rechts,achterover` | kantelen in graden, zonder sensor |
 | `SASRT_SIZE=BxH` `SASRT_SHOTS=<seconden>` | maat van het beeld, en hoe vaak er een bewaard wordt |
 | `SASRT_FULLHZ=1` `SART_FRAMECAP=0` `SASRT_PASSTIMES=1` | meten zonder limiet, tijd per tekenronde |
@@ -145,6 +146,15 @@ Indeling van iOS: itemknop links, driftknop en pauze rechts, twee knoppen op hoo
 - **Trekkers** (`GamePads.java`): niet elke controller meldt ze hetzelfde. Kent Android hem niet, dan heten de assen van de trekkers als die van een stick: op Z en RZ (zoals een Xbox) of op RX en RY (zoals een PS4 zonder eigen indeling). Tot en met 1.14 gaf zo'n controller geen gas. Het eerste dat van een trekker binnenkomt is bijna -1, van een stick ongeveer 0; daaraan ziet de app welke het zijn. Controllers met L2 en R2 als gewone knop deden het ook niet.
 - **Trillen** gaat in dit spel via de geluidsmotor: een gebeurtenis (`Play_Rumble_Level_2`) speelt een trilobject uit de bank, met voor elke motor een lijn van sterkte over de tijd (`engine_shake.cpp`). Twaalf stuks, allemaal gelezen. Aanname: alleen de drie korte (`Play_Short_...`) gebruiken aanzet en uitloop, want alleen daar staat de duur op die manier; op een pc is dat niet nagevoeld. De speler moet zelf rijden: `SART_AUTORACE` alleen is een auto van de computer en trilt nooit (met `SART_AUTOEVENT=pp,0` wel).
 - `test/pad_test.py` bootst vier soorten controllers na met `uinput` van Android. `SASRT_PADLOG=1` zet knoppen en trillen in de log. Op een echte controller nog niet geprobeerd.
+
+- **Eigen knoppen** (sinds 1.15, melding #25): Settings, General, "Controller buttons" (`PadPage.java`, `PadChoice.java`), per controller bewaard op maker en product in `shared_prefs/pads.xml`. De omzetting zit in de host (`host/windows/pad_buttons.cpp`), vlak voor XInput, en geldt alleen zolang de speler rijdt: het spel meldt dat bij elke spelstap (`h_PadDrives` in `BehaviourHuman.cpp`). In menu's blijven de knoppen dus gewoon. Wat op de overgang ingedrukt was, telt daar niet als druk: anders kiest gas op A meteen iets in het pauzemenu.
+
+### Eigen plek voor de touchknoppen
+Sinds 1.15 (melding #23 en #25): Settings, General, "Touch buttons". Het spel laadt dan een race die na 150 stappen stilstaat (`SASRT_EDITBUTTONS=1`, `DeviceTest.cpp`), en `ButtonEditor.java` ligt eroverheen: slepen, 50 tot 200%, en bij de mobiele indeling een stuurwiel dat blijft staan. De knoppen zijn de echte van het spel; dat meldt waar ze staan (`TabletObject::TellPlace`) en verplaatst ze (`TouchEdits.h`, `host/windows/button_edits.cpp`).
+- Per indeling bewaard in `files/buttons_mobile.txt` en `buttons_windows.txt`; het spel krijgt `SART_BUTTONS=<knop>:<opzij>:<omlaag>:<maat>;...` en `SART_WHEELSTAYS=1`. Zonder wijzigingen staat er niets en is alles precies zoals het was.
+- De maten zijn delen van het 16:9-vlak vanaf de eigen plek, dus ze kloppen op elke schermvorm.
+- Het origineel stuurt met de vinger die het meest links begon. Nu eerst met de vinger op het wiel, anders met de meest linkse die niet op een andere knop begon (`ControlTouch_FindSteering`): zo kan het wiel rechts en driften links. Gereden met twee nagebootste vingers (`SASRT_TOUCH`).
+- Bij kantelen (mobiel) hangt de itemknop links; daar geldt alleen zijn grootte.
 
 ### Terug-knop van Android
 Pauzeert een race met touchknoppen, en gaat in elk menu een stap terug. Hij komt binnen als eigen toets, niet als Escape van een toetsenbord.

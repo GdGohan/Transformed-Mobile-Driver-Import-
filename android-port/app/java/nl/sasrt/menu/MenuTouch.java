@@ -83,7 +83,8 @@ final class MenuTouch {
     if (menu.page() == MenuView.Page.CREDITS) {
       return true;
     }
-    return menu.page() == MenuView.Page.SETTINGS && scroll.end > 0 && scroll.list.contains(startX, startY);
+    boolean hasList = menu.page() == MenuView.Page.SETTINGS || menu.page() == MenuView.Page.PADS;
+    return hasList && scroll.end > 0 && scroll.list.contains(startX, startY);
   }
 
   private void up(MotionEvent event, float x) {

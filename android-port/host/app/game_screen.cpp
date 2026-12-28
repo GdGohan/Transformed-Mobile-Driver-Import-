@@ -251,6 +251,29 @@ JAVA(void, pad)(JNIEnv*, jclass, jint number, jint buttons, jfloat leftTrigger, 
 	HostPad(number, buttons, values);
 }
 
+JAVA(void, padButtons)(JNIEnv* env, jclass, jint number, jintArray buttons)
+{
+	jint values[32] = {};
+	env->GetIntArrayRegion(buttons, 0, std::min(env->GetArrayLength(buttons), 32), values);
+	HostPadButtons(number, values);
+}
+
+JAVA(void, editButton)(JNIEnv*, jclass, jint button, jfloat across, jfloat down, jfloat size)
+{
+	HostEditButton(button, across, down, size);
+}
+
+JAVA(jboolean, buttonArea)(JNIEnv* env, jclass, jint button, jfloatArray leftTopRightBottom)
+{
+	float area[4];
+	if (!HostButtonArea(button, area))
+	{
+		return false;
+	}
+	env->SetFloatArrayRegion(leftTopRightBottom, 0, 4, area);
+	return true;
+}
+
 JAVA(jint, nextShake)(JNIEnv*, jclass)
 {
 	return HostNextShake();

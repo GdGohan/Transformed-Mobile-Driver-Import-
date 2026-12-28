@@ -20,7 +20,8 @@ To play you need your own copy of both versions:
 - **Full resolution at 60 fps.** The default level runs at the screen's own resolution with the PC version's graphics. See [Performance](#performance).
 - **The touch controls of the iOS version.** Automatic throttle, a steering wheel under the left thumb, one button for drifting and stunts, and an item button to tap or swipe. Steering by tilting the device works too.
 - **Or those of the Windows version.** One setting switches the buttons, the race screen, the pause menu and the options together.
-- **Controllers.** Connect one at any moment and the game switches to it. It shakes too, as on PC.
+- **Controllers.** Connect one at any moment and the game switches to it. It shakes too, as on PC, and you can choose which button does what, for each controller.
+- **Touch buttons where you want them.** Drag them over the race screen and change their size.
 - **Any screen shape.** The race screen hangs from the screen's real edges, from 4:3 tablets to ultrawide phones, and on a wide screen so do the menus.
 - **Five picture levels.** Very low, Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
 - **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.

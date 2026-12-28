@@ -4,6 +4,7 @@
 // message with a handle, with which it fetches them; the keys and pads it reads itself, each frame.
 #include "run.h"
 #include "user.h"
+#include "windows/pad_buttons.h"
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>
@@ -139,12 +140,72 @@ namespace
 
 	struct Pad
 	{
-		PadState state;
+		PadValues values;
+		PadButtons choice;
+		u32 changes;
 		bool isThere;
 		u16 pressed; // since the game last read it: also what went down and up again in between
+
+		// What was held while the game went from driving to a menu, or back, is not a press there.
+		bool wasDriving;
+		u16 given; // to the game, the last time
+		u16 heldOver;
 	};
 
 	Pad g_pads[kPads];
+
+	// The player drives: the game says so with each update that it reads the pads for it.
+	const double kDrivesOn = 0.3; // seconds after the last time
+	double g_drivesAt = -1;
+	bool g_isOtherStyle; // of the two layouts in the game's options
+
+	void h_PadDrives(int isOtherStyle)
+	{
+		std::lock_guard<std::mutex> hold(g_userLock);
+		g_drivesAt = Seconds();
+		g_isOtherStyle = isOtherStyle != 0;
+	}
+
+	int16_t StickValue(float part)
+	{
+		return int16_t(part < -1 ? -32767 : part > 1 ? 32767 : part * 32767);
+	}
+
+	u8 TriggerValue(float part)
+	{
+		return u8(part < 0 ? 0 : part > 1 ? 255 : part * 255);
+	}
+
+	bool IsPadLogged()
+	{
+		static const bool s_isLogged = getenv("SASRT_PADLOG") != nullptr;
+		return s_isLogged;
+	}
+
+	PadValues ValuesForGame(Pad& pad)
+	{
+		PadValues values = pad.values;
+		values.buttons |= pad.pressed;
+		pad.pressed = 0;
+		const bool isDriving = g_drivesAt >= 0 && Seconds() - g_drivesAt < kDrivesOn;
+		if (isDriving)
+		{
+			values = pad.choice.Apply(values, g_isOtherStyle);
+		}
+		if (isDriving != pad.wasDriving)
+		{
+			pad.wasDriving = isDriving;
+			pad.heldOver = values.buttons & ~pad.given;
+		}
+		pad.heldOver &= values.buttons;
+		values.buttons &= ~pad.heldOver;
+		if (IsPadLogged() && values.buttons != pad.given)
+		{
+			Log("pad gives %x to %s", values.buttons, isDriving ? "the race" : "the menu");
+		}
+		pad.given = values.buttons;
+		return values;
+	}
 
 	u32 U_XInputGetState(u32 number, PadState* out)
 	{
@@ -160,9 +221,10 @@ namespace
 			return kNoSuchPad;
 		}
 		Pad& pad = g_pads[number];
-		*out = pad.state;
-		out->buttons |= pad.pressed;
-		pad.pressed = 0;
+		const PadValues values = ValuesForGame(pad);
+		*out = {pad.changes, values.buttons, TriggerValue(values.triggers[0]), TriggerValue(values.triggers[1]),
+			StickValue(values.sticks[0]), StickValue(values.sticks[1]), StickValue(values.sticks[2]),
+			StickValue(values.sticks[3])};
 		return 0;
 	}
 
@@ -189,22 +251,6 @@ namespace
 		return 0;
 	}
 
-	bool IsPadLogged()
-	{
-		static const bool s_isLogged = getenv("SASRT_PADLOG") != nullptr;
-		return s_isLogged;
-	}
-
-	int16_t StickValue(float part)
-	{
-		return int16_t(part < -1 ? -32767 : part > 1 ? 32767 : part * 32767);
-	}
-
-	u8 TriggerValue(float part)
-	{
-		return u8(part < 0 ? 0 : part > 1 ? 255 : part * 255);
-	}
-
 	const Export input[] = {
 		USER_EXPORT(GetTouchInputInfo),
 		USER_EXPORT(CloseTouchInputHandle),
@@ -213,6 +259,7 @@ namespace
 		USER_EXPORT(XInputGetState),
 		USER_EXPORT(XInputSetState),
 		{"_h_PadThere", (void*)&h_PadThere},
+		{"_h_PadDrives", (void*)&h_PadDrives},
 	};
 	EXPORTS(input);
 } // namespace
@@ -335,6 +382,17 @@ void HostPad(int number, int buttons, const float* triggersAndSticks)
 	std::lock_guard<std::mutex> hold(g_userLock);
 	Pad& pad = g_pads[number];
 	pad.pressed |= u16(buttons);
-	pad.state = {pad.state.packet + 1, u16(buttons), TriggerValue(values[0]), TriggerValue(values[1]),
-		StickValue(values[2]), StickValue(values[3]), StickValue(values[4]), StickValue(values[5])};
+	pad.values.buttons = u16(buttons);
+	std::copy(values, values + 2, pad.values.triggers);
+	std::copy(values + 2, values + 6, pad.values.sticks);
+	++pad.changes;
+}
+
+void HostPadButtons(int number, const int* buttons)
+{
+	if (number >= 0 && number < kPads)
+	{
+		std::lock_guard<std::mutex> hold(g_userLock);
+		g_pads[number].choice.Choose(buttons);
+	}
 }

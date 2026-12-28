@@ -31,11 +31,20 @@ void HostTouch(const int* idXYFlags, int count);
 // right x and y, from -1 to 1.
 void HostPad(int number, int buttons, const float* triggersAndSticks);
 
+// Which of its buttons does what in a race: for each PadButtons::Action a button (windows/pad_buttons.h).
+void HostPadButtons(int number, const int* buttons);
+
 // How strong the heavy and the light motor of a pad go from now on, 0 to 1.
 void HostShake(int number, float heavy, float light);
 
 // Waits until a pad is to shake in another way: its number, and each motor in 8 bits (the heavy one first).
 int HostNextShake();
+
+// ---- windows/button_edits.cpp, for the app's screen in which the player moves the touch buttons
+
+// From its own place, in widths and heights of the 16:9 area; size 1 is its own.
+void HostEditButton(int button, float across, float down, float size);
+bool HostButtonArea(int button, float* leftTopRightBottom); // parts of the screen; false: it isn't shown
 
 // ---- the graphics
 

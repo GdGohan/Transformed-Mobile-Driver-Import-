@@ -27,6 +27,8 @@ public final class Options {
   private static final String CONTROLS_KEY = "touchcontrols";
   /** What tells the game to open everything, and GameActivity to give it another save. */
   public static final String ALL_UNLOCKED = "SART_UNLOCKALL=1";
+  /** Among them with the touch buttons of the Windows version. */
+  public static final String WINDOWS_CONTROLS = "SART_TOUCHMODE=windows";
   /** Among them when the player wants to see how many frames a second there are. */
   public static final String SHOWS_RATE = "SASRT_SHOWFPS=1";
 
@@ -41,6 +43,7 @@ public final class Options {
   public final LanguageChoice launcherLanguage;
   public final LanguageChoice gameLanguage;
   public final FrameRates frameRates = new FrameRates(this);
+  private final Context context;
   private final Art art;
   private final SharedPreferences store;
   private final File testResult;
@@ -49,6 +52,7 @@ public final class Options {
   private int chosenLevel;
 
   public Options(Context context, Display display) {
+    this.context = context;
     store = store(context);
     art = new Art(context);
     testResult = new File(context.getFilesDir(), "test.txt");
@@ -180,6 +184,11 @@ public final class Options {
     return hasWindowsControls() ? "Windows" : "Android/iOS";
   }
 
+  /** Whether the player moved buttons of the touch controls that are chosen, or changed their size. */
+  public boolean hasOwnButtonPlaces() {
+    return ButtonPlaces.areChanged(context, hasWindowsControls());
+  }
+
   // ---- the quick start: straight to the title screen, without the logos and the movie before it
 
   public boolean hasQuickStart() {
@@ -228,7 +237,8 @@ public final class Options {
       int value = asItComes ? defaults[level][i] : get(level, i);
       text.append(settings[i].variable).append('=').append(value).append(' ');
     }
-    text.append("SART_TOUCHMODE=").append(hasWindowsControls() ? "windows" : "mobile").append(' ');
+    text.append(hasWindowsControls() ? WINDOWS_CONTROLS : "SART_TOUCHMODE=mobile").append(' ');
+    text.append(new ButtonPlaces(context, hasWindowsControls()).environment());
     if (hasQuickStart()) {
       text.append("SART_SKIPINTRO=1 ");
     }

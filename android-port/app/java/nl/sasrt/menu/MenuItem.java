@@ -13,7 +13,7 @@ final class MenuItem {
   final String help;
   /** Null: this one makes no sound. */
   String sound = Sound.SELECT;
-  /** What a press does; null for a setting. */
+  /** What a press does; null for a setting with values. */
   final Runnable action;
 
   // ---- for a setting
