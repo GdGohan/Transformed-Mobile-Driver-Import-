@@ -297,7 +297,6 @@ public final class Words {
     {"Choose which button of your controller does what in a race.", "Kies welke knop van je controller wat doet in een race.", "Choisis ce que fait chaque bouton de ta manette en course.", "Wähle, welche Taste deines Controllers im Rennen was macht.", "Scegli cosa fa ogni pulsante del controller in gara.", "Elige qué hace cada botón de tu mando en carrera."},
     {"TEST VIBRATION", "TRILLEN TESTEN", "TESTER VIBRATION", "VIBRATION TESTEN", "PROVA VIBRAZIONE", "PROBAR VIBRACIÓN"},
     {"Shakes the controller for a moment", "Laat de controller even trillen", "Fait vibrer la manette un instant", "Lässt den Controller kurz vibrieren", "Fa vibrare il controller per un attimo", "Hace vibrar el mando un momento"},
-    {"This controller can't vibrate here. A cable may help.", "Deze controller kan hier niet trillen. Een kabel helpt soms.", "Cette manette ne peut pas vibrer ici. Un câble peut aider.", "Dieser Controller kann hier nicht vibrieren. Ein Kabel hilft manchmal.", "Questo controller qui non può vibrare. Un cavo a volte aiuta.", "Este mando no puede vibrar aquí. Un cable a veces ayuda."},
     {"Accelerate", "Gas geven", "Accélérer", "Gas geben", "Accelera", "Acelerar"},
     {"Brake and drift", "Remmen en driften", "Freiner et déraper", "Bremsen und driften", "Frena e derapa", "Frenar y derrapar"},
     {"Use item", "Item gebruiken", "Utiliser l'objet", "Item benutzen", "Usa oggetto", "Usar objeto"},

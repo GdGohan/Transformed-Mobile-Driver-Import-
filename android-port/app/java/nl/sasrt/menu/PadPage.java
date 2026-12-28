@@ -182,20 +182,17 @@ final class PadPage extends MenuPage {
     if (shown != NONE) {
       drawMark(canvas, middle, choice.button(shown), 0xff46d7ff);
     }
-    button(canvas, left + 18, 552, middle - 6, 606, say("RESET TO DEFAULT"), false,
+    InputDevice pad = InputDevice.getDevice(device);
+    boolean canShake = pad != null && PadMotors.count(pad) > 0;
+    button(canvas, left + 18, 552, canShake ? middle - 6 : right - 18, 606, say("RESET TO DEFAULT"), false,
         say("All buttons of this controller as the game has them"), () -> {
           choice.restore();
           menu.invalidate();
         });
-    InputDevice pad = InputDevice.getDevice(device);
-    if (pad == null || PadMotors.count(pad) == 0) {
-      painter.setTextColour(MenuPainter.SOFT);
-      painter.wrap(canvas, say("This controller can't vibrate here. A cable may help."), (middle + right) / 2 - 6, 562,
-          right - middle - 30, 14.5f, 18, Letters.ROUND_X);
-      return;
+    if (canShake) {
+      button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false,
+          say("Shakes the controller for a moment"), () -> PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME));
     }
-    button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false,
-        say("Shakes the controller for a moment"), () -> PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME));
   }
 
   /** A ring round a button; of a stick or the D-pad also which way. */
