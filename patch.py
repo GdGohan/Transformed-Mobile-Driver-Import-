@@ -572,7 +572,7 @@ index 0000000..76c0dd2
 +		}
 +		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
 +		if (!find)
-+	\t{
++		{
 +			LOG("ERROR: vkGetInstanceProcAddr not found in %s: %s", name, dlerror());
 +			return nullptr;
 +		}
