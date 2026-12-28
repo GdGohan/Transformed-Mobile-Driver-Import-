@@ -35,6 +35,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <math.h>
+#include <stdio.h>
 #include <map>
 #include <new>
 
@@ -107,7 +108,8 @@ namespace
 		IDirect3DQuery9* m_queries[kLumQueries];
 		unsigned int m_issuedAs[kLumQueries];  // the order each was issued in (0: not waiting)
 		unsigned int m_readAs;                 // the order of the answer read last
-		float m_read;
+		float m_answers[3];                    // the last ones (the newest first), m_readValid of them
+		float m_read;                          // the middle one of them (SlToneMapping_Keep)
 		int m_readValid;
 		int m_lit;  // the exposure has left a black screen's (SlToneMapping_FromBlack)
 		unsigned int m_used;                   // g_SlToneMapping_issues when last measured
@@ -264,7 +266,38 @@ namespace
 		return track;
 	}
 
-	// the answers come in: the newest is kept (no flush, no wait)
+	// A phone's graphics chip now and then gives one answer that is far off, between good ones. Everything the scene draws
+	// with the inverse tone mapping (water, particles, glows) was too bright for that one frame. The luminance itself only
+	// moves slowly, so the middle one of the last three answers is taken: a wrong one alone never is.
+	void SlToneMapping_Keep(SlToneMappingTrack& track, float luminance)
+	{
+		float* const last = track.m_answers;
+#ifdef __ANDROID__
+		static int s_told = 0;
+		if (track.m_readValid == 3 && s_told < 100 && fabsf(last[0] - (last[1] + luminance) * 0.5f) > 0.1f * last[1] + 0.005f &&
+			fabsf(luminance - last[1]) < 0.05f * last[1] + 0.0025f)
+		{
+			++s_told;
+			char text[96];
+			snprintf(text, sizeof(text), "the scene's brightness: %.4f between %.4f and %.4f, left out\n", last[0], last[1], luminance);
+			OutputDebugStringA(text);
+		}
+#endif
+		last[2] = last[1];
+		last[1] = last[0];
+		last[0] = luminance;
+		if (track.m_readValid < 3)
+		{
+			++track.m_readValid;
+			track.m_read = luminance;
+			return;
+		}
+		const float low = last[0] < last[1] ? last[0] : last[1];
+		const float high = last[0] < last[1] ? last[1] : last[0];
+		track.m_read = last[2] < low ? low : (last[2] > high ? high : last[2]);
+	}
+
+	// the answers come in, the newest is kept (no flush, no wait)
 	void SlToneMapping_Poll(SlToneMappingTrack& track)
 	{
 		for (int i = 0; i < kLumQueries; ++i)
@@ -279,9 +312,8 @@ namespace
 				if (track.m_issuedAs[i] > track.m_readAs)
 				{
 					const float fraction = static_cast<float>(count) / static_cast<float>(kLumPixels);
-					track.m_read = 10.0f * fraction * fraction;
+					SlToneMapping_Keep(track, 10.0f * fraction * fraction);
 					track.m_readAs = track.m_issuedAs[i];
-					track.m_readValid = 1;
 				}
 				track.m_issuedAs[i] = 0;
 			}
