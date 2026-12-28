@@ -254,6 +254,24 @@ index 0000000..26f8fda
 +    file.delete();
 +  }
 +}
+diff --git a/android-port/app/java/nl/sasrt/VideoDriver.java b/android-port/app/java/nl/sasrt/VideoDriver.java
+index 88e50bf..ab67cd9 100644
+--- a/android-port/app/java/nl/sasrt/VideoDriver.java
++++ b/android-port/app/java/nl/sasrt/VideoDriver.java
+@@ -3,10 +3,10 @@ package nl.sasrt;
+ import android.content.Context;
+ import android.content.pm.PackageManager;
+ 
+-/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.3). */
++/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.1). */
+ final class VideoDriver {
+-  /** As Vulkan writes its versions: 1.3.0. */
+-  private static final int NEEDED = 1 << 22 | 3 << 12;
++  /** As Vulkan writes its versions: 1.1.0. */
++  private static final int NEEDED = 1 << 22 | 1 << 12;
+ 
+   static {
+     System.loadLibrary("sasrt");
 diff --git a/android-port/build.py b/android-port/build.py
 index 8043a4d..7f5d133 100644
 --- a/android-port/build.py
@@ -337,16 +355,17 @@ index 0000000..916b336
 +Mali, Xclipse and PowerVR are not touched.
 diff --git a/android-port/host/turnip/vkturn.cpp b/android-port/host/turnip/vkturn.cpp
 new file mode 100644
-index 0000000..76c0dd2
+index 0000000..96a4716
 --- /dev/null
 +++ b/android-port/host/turnip/vkturn.cpp
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,393 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// libvkturn.so: Vulkan driver selector with persistent diagnostics.
 +#include <dlfcn.h>
 +#include <fcntl.h>
 +#include <pthread.h>
 +#include <stdio.h>
++#include <stdlib.h>
 +#include <string.h>
 +#include <unistd.h>
 +#include <stdarg.h>
@@ -604,6 +623,9 @@ index 0000000..76c0dd2
 +
 +	void Choose()
 +	{
++		// Mesa reports only Vulkan 1.0 on Adreno without hardware multiview (605 to 612) unless told otherwise.
++		// Must be set before Turnip creates its first instance. An existing TU_DEBUG is kept.
++		setenv("TU_DEBUG", "noconform", 0);
 +		LOG("========== Vulkan driver initialization ==========");
 +		void* const library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
 +		if (library)
@@ -730,7 +752,6 @@ index 0000000..76c0dd2
 +		LOG("GIPA returned NULL: instance=%p symbol=%s", instance, name);
 +	return function;
 +}
-
 diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
 index 175faf2..bba2fec 100644
 --- a/android-port/patches/dxvk.patch
@@ -890,19 +911,6 @@ index e90fcc7..11c7d8c 100644
      r'|assets/(own_manifest\.bin|licenses\.txt|credits\.txt|game\.macho|game\.macho\.map|holes\.bin|signatures/[0-9a-f]{64}|own/shaders/[0-9a-f]{16}\.cso)')
  MADE_BY_THE_APP = ('touch_ios.tex', 'hud_ios.bin', 'intro_ios.bin', 'pause_ios.bin', 'music/Data/sound/SoundBanks.pck',
                     'music/Data/sound/StreamsMulti.pck', 'music/Data/sound/books.bin')
-diff --git a/android-port/app/java/nl/sasrt/VideoDriver.java b/android-port/app/java/nl/sasrt/VideoDriver.java
---- a/android-port/app/java/nl/sasrt/VideoDriver.java
-+++ b/android-port/app/java/nl/sasrt/VideoDriver.java
-@@ -5,6 +5,6 @@ import android.content.pm.PackageManager;
--/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.3). */
-+/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.1). */
- final class VideoDriver {
--  /** As Vulkan writes its versions: 1.3.0. */
--  private static final int NEEDED = 1 << 22 | 3 << 12;
-+  /** As Vulkan writes its versions: 1.1.0. */
-+  private static final int NEEDED = 1 << 22 | 1 << 12;
- 
-   static {
 '''
 
 
