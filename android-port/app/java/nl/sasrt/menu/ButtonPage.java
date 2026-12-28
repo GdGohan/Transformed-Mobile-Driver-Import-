@@ -22,7 +22,8 @@ final class ButtonPage extends MenuPage {
   private static final float TOP = 16;
   private static final float TOP_WINDOWS = 84; // (the pause button of that layout is above it)
   private static final float WIDE = 240;
-  private static final float WHEEL_WIDE = 380;
+  private static final float WHEEL_WIDE = 350;
+  private static final float STATE_WIDE = 84; // of it: whether it is on
   private static final float TALL = 54;
   private static final float GAP = 14;
   private static final float TEXT_WIDE = 700;
@@ -141,7 +142,7 @@ final class ButtonPage extends MenuPage {
 
   private void drawTop(Canvas canvas) {
     if (hasWheelRow()) {
-      drawButton(canvas, Held.WHEEL, say(places.wheelStays ? "WHEEL: FIXED" : "WHEEL: UNDER YOUR THUMB"));
+      drawWheelRow(canvas);
     }
     drawButton(canvas, Held.RESET, say("RESET ALL"));
     drawButton(canvas, Held.DONE, say("DONE"));
@@ -151,6 +152,19 @@ final class ButtonPage extends MenuPage {
     float middle = layout.width / 2;
     painter.parts.value(canvas, middle - TEXT_WIDE / 2, top, middle + TEXT_WIDE / 2, top + TEXT_TALL);
     painter.drawFitted(canvas, painter.din, text, middle, top + 27, 18, TEXT_WIDE - 40, Letters.ROUND_X, Color.WHITE);
+  }
+
+  /** A setting, so it looks like one: what it is, and in a bar whether it is on. */
+  private void drawWheelRow(Canvas canvas) {
+    place(Held.WHEEL);
+    painter.drawButton(canvas, box, false, held == Held.WHEEL && isOnHeld);
+    float middle = box.centerY() + 6.5f;
+    float state = box.right - 10 - STATE_WIDE;
+    painter.parts.value(canvas, state, box.top + 9, state + STATE_WIDE, box.bottom - 9);
+    painter.drawFitted(canvas, painter.bold, say("FIXED JOYSTICK"), (box.left + state) / 2, middle, 17,
+        state - box.left - 28, Letters.ROUND_X, Color.WHITE);
+    painter.drawFitted(canvas, painter.din, say(places.wheelStays ? "On" : "Off"), state + STATE_WIDE / 2, middle, 18,
+        STATE_WIDE - 16, Letters.ROUND_X, Color.WHITE);
   }
 
   /** Only the mobile version's wheel comes to the thumb. */

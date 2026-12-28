@@ -188,14 +188,14 @@ final class PadPage extends MenuPage {
           menu.invalidate();
         });
     InputDevice pad = InputDevice.getDevice(device);
-    boolean canShake = pad != null && PadMotors.count(pad) > 0;
-    button(canvas, middle + 6, 552, right - 18, 606, say(canShake ? "TEST VIBRATION" : "NO VIBRATION"), false,
-        say(canShake ? "Shakes the controller for a moment"
-            : "Android can't make this controller vibrate. By cable it sometimes can."), () -> {
-          if (canShake) {
-            PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME);
-          }
-        });
+    if (pad == null || PadMotors.count(pad) == 0) {
+      painter.setTextColour(MenuPainter.SOFT);
+      painter.wrap(canvas, say("This controller can't vibrate here. A cable may help."), (middle + right) / 2 - 6, 562,
+          right - middle - 30, 14.5f, 18, Letters.ROUND_X);
+      return;
+    }
+    button(canvas, middle + 6, 552, right - 18, 606, say("TEST VIBRATION"), false,
+        say("Shakes the controller for a moment"), () -> PadMotors.shake(pad, STRONG, STRONG, SHAKE_TIME));
   }
 
   /** A ring round a button; of a stick or the D-pad also which way. */
