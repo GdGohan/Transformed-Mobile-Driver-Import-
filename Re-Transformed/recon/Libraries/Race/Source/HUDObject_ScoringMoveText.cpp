@@ -72,6 +72,9 @@ namespace HUD
 		m_queue.Reset();
 		const unsigned int object = g_HUDObjectNames[HUD::HUD_OBJ_STAR_MAIN_TEXT_GROUP].m_hashes[m_viewColumn];
 		ToolSceneManager()->SetToKeyframe(object, kKeyframe_SnazzyHidden, true);
+		// not in the original: off until the next text, which switches it on. A race started again after one shows all that
+		// is on, and without a text two of its stars stood at the left of the screen
+		Disable();
 	}
 
 	void HUDObject_SuperSnazzyText::Update(float deltaTime)

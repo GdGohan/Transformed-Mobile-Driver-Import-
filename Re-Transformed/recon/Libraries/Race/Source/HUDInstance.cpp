@@ -2271,9 +2271,15 @@ bool HUD::HUDInstance::IsHidden() const
 
 void HUD::HUDInstance::ShowPadParts()
 {
-	const unsigned int kParts = g_HUD_ElementFlags[HUDElement_MiniMap] | g_HUD_ElementFlags[HUDElement_ScoringMoveText];
-	EnableElements(m_enabled & kParts);
-	ShowElements(m_enabled & kParts);
+	const unsigned int kParts[] = { HUDElement_MiniMap, HUDElement_ScoringMoveText };
+	for (unsigned int i = 0; i < sizeof(kParts) / sizeof(kParts[0]); ++i)
+	{
+		if ((m_enabled & g_HUD_ElementFlags[kParts[i]]) != 0)
+		{
+			m_elements[kParts[i]]->Enable();
+			m_elements[kParts[i]]->Show(1);
+		}
+	}
 	const HUD::MsgParam own[2] = { HUD::MsgParam(0.0f), HUD::MsgParam(0.0f) };
 	HandleMessage(HUD::HUD_MSG_MINIMAP_SET_MARKER_SCALE, own, 2);
 	m_elements[HUDElement_VersusBar]->Reset();  // (from where touch had it to its own place)
