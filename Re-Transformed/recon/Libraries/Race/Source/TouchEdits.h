@@ -3,8 +3,10 @@
 // goes for the buttons of the iOS version (TouchLayout.h) and for those of the Windows version (TabletObject.cpp).
 //   SART_BUTTONS=<button>:<across>:<down>:<size>;...   only those that were changed
 //   SART_LOOKBACK=1                                    the Windows version's button to look back is there
-//   SART_WHEELSTAYS=1                                  the iOS version's wheel doesn't come to the thumb
+//   SART_WHEELSTAYS=1 (or 0)                           the wheel stays in place (or comes to the thumb): unset, the iOS
+//                                                      version's comes and the Windows version's stays, as in the originals
 #include "HUDObjectID.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,7 +70,7 @@ namespace TouchEdits
 	inline bool WheelStays()
 	{
 		static const char* const s_value = getenv("SART_WHEELSTAYS");
-		return s_value != 0 && *s_value == '1';
+		return s_value != 0 ? *s_value == '1' : !TouchMode::IsMobile();
 	}
 
 	inline bool HasLookBack()

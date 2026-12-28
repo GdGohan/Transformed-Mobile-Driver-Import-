@@ -294,9 +294,10 @@ void GameState_PlayGame::BaseUpdate()
 		}
 #endif
 		// not in the original: as the iOS version, a new touch on the left half of the screen, off the wheel, brings the
-		// wheel under it
+		// wheel under it; with the Windows version's buttons only when the player wants that
 #ifdef __ANDROID__
-		if (TouchMode::IsMobile() && touch != 0 && touch->m_startX < kTouchUnits * 0.5)
+		const bool isMobileWheel = TouchMode::IsMobile() || !TouchEdits::WheelStays();
+		if (isMobileWheel && touch != 0 && touch->m_startX < kTouchUnits * 0.5)
 		{
 			if (m_steeringIdleTime >= TouchLayout::kMoveSeconds)
 			{
@@ -310,7 +311,7 @@ void GameState_PlayGame::BaseUpdate()
 				m_steeringIdleTime = 0.0f;
 			}
 		}
-		else if (TouchMode::IsMobile())
+		else if (isMobileWheel)
 		{
 			m_steeringIdleTime += SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;
 		}

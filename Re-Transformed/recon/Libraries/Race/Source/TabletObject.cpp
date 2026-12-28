@@ -102,8 +102,8 @@ namespace HUD
 	bool TabletObject::MoveAsEdited(float* x, float* y) const
 	{
 		const TouchEdits::Edit edit = TouchEdits::Get(TouchEdits::Of(m_eObjectID));
-		*x += edit.m_across;
-		*y += edit.m_down;
+		*x += edit.m_across + m_movedX;  // (the wheel, which can come to the thumb)
+		*y += edit.m_down + m_movedY;
 		if (edit.m_size == 1.0f)
 		{
 			return true;

@@ -1903,12 +1903,10 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 				const float x = params[0].m_float;
 				const float y = params[1].m_float;
 #ifdef __ANDROID__
-				if (pad->m_touchLayout)
-				{
-					*params[2].m_pResult = static_cast<HUD::TabletObject*>(m_elements[HUDElement_TabletSteering])->MoveTo(x, y);
-					break;
-				}
-#endif
+				// not in the original, which drags the other buttons along: only the wheel, when it comes to the thumb
+				*params[2].m_pResult = static_cast<HUD::TabletObject*>(m_elements[HUDElement_TabletSteering])->MoveTo(x, y);
+				break;
+#else
 				CObjectEntry* const object = HUD_GetSumoObject(pad->m_viewColumn, pad->m_object2C);
 				if (object != 0)
 				{
@@ -1943,6 +1941,7 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 						}
 					}
 				}
+#endif
 			}
 		}
 		break;
