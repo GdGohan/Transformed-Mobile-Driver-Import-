@@ -2,7 +2,9 @@
 
 # Transformed Mobile
 
-Unofficial Android port of *Sonic & All-Stars Racing Transformed*
+Unofficial Android port of *Sonic & All-Stars Racing Transformed* by JustMLC
+
+Based on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap
 
 <a href="https://github.com/JustMLC4real/Transformed-Mobile/releases/latest"><img height="52" alt="Download the latest version" src="https://img.shields.io/badge/Download-latest%20version-1a73e8?style=for-the-badge&logo=android&logoColor=white"></a>
 
@@ -11,8 +13,6 @@ Unofficial Android port of *Sonic & All-Stars Racing Transformed*
 ![Sonic's car, about to leave the start line on Ocean View](android-port/docs/race.jpg)
 
 </div>
-
-This is the PC version of the game running on Android, with the touch controls of the iOS version. The Android port is made by JustMLC, and built on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap, the rebuilt source of the PC version.
 
 ## What you need
 
@@ -39,8 +39,6 @@ New versions come through the app itself. Your files, settings and saves stay.
 - The DLC that comes with the PC version: Outrun Bay, Metal Sonic and Ryo Hazuki
 - You can load your save from the PC version, and export it again
 - Settings for quick start, unlocking everything, an FPS counter and a limit of 30 frames a second
-
-It is not an emulator: the game's own source is compiled for Android, and draws with Vulkan through [DXVK](https://github.com/doitsujin/dxvk).
 
 ## Something wrong?
 
