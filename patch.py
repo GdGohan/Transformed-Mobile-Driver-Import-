@@ -353,7 +353,7 @@ index 0000000..86cd23c
 +	return changed;
 +}
 diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
-index ae755e6..c0721ce 100644
+index ae755e6..616a3df 100644
 --- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
 +++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
 @@ -8,6 +8,7 @@
@@ -379,39 +379,27 @@ index ae755e6..c0721ce 100644
  	// the program of pass 6 (0) or 7 (1), or 0 when it can't be made (the material's own is left)
  	IDirect3DPixelShader9* SlComposite_Get(IDirect3DDevice9* device, unsigned int motionBlur)
  	{
-@@ -511,6 +520,10 @@ namespace
+@@ -496,6 +505,8 @@ namespace
+ 			"float4 control : register(c45);\n"
+ 			"float4 exposure : register(c48);\n"
+ 			"float4 blur : register(c49);\n"
++			"float4 lookScale : register(c220);\n"
++			"float4 look : register(c221);\n"  // x: contrast, y: saturation
+ 			"sampler2D scene : register(s0);\n"
+ 			"sampler2D bloom : register(s1);\n"
+ 			"sampler3D grading : register(s3);\n"
+@@ -511,6 +522,10 @@ namespace
  			"	c += bloomScale.rgb * b.rgb;\n"
  			"	c = exp2(log2(abs(c)) / control.w);\n"
  			"	c = lerp(c, tex3D(grading, c).rgb, gradingMul.w);\n"
 +			// the graphics mod's colours: tint and brightness, contrast, saturation (all 1: unchanged)
-+			"	c = (saturate(c) * LOOK_SCALE - 0.5) * LOOK_CONTRAST + 0.5;\n"
-+			"	c = lerp(dot(c, float3(0.299, 0.587, 0.114)).xxx, c, LOOK_SATURATION);\n"
++			"	c = (saturate(c) * lookScale.rgb - 0.5) * look.x + 0.5;\n"
++			"	c = lerp(dot(c, float3(0.299, 0.587, 0.114)).xxx, c, look.y);\n"
 +			"	c = saturate(c);\n"
  			"	return saturate(float4(c, sqrt(dot(c, float3(0.299, 0.587, 0.114)))));\n"
  			"}\n"
  			"float4 Dither(float4 c, float2 pixel)\n"
-@@ -540,10 +553,18 @@ namespace
- 		}
- 		if (g_SlComposite_programs[motionBlur] == 0)
- 		{
--			const D3D_SHADER_MACRO macros[] = { { "MOTION_BLUR", "1" }, { 0, 0 } };
-+			char scale[96];
-+			char contrast[16];
-+			char saturation[16];
-+			snprintf(scale, sizeof(scale), "(float3(%d, %d, %d) * %d / 10000.0)",
-+				SlComposite_Percent("SART_RED"), SlComposite_Percent("SART_GREEN"), SlComposite_Percent("SART_BLUE"), SlComposite_Percent("SART_BRIGHTNESS"));
-+			snprintf(contrast, sizeof(contrast), "(%d / 100.0)", SlComposite_Percent("SART_CONTRAST"));
-+			snprintf(saturation, sizeof(saturation), "(%d / 100.0)", SlComposite_Percent("SART_SATURATION"));
-+			const D3D_SHADER_MACRO macros[] = { { "LOOK_SCALE", scale }, { "LOOK_CONTRAST", contrast }, { "LOOK_SATURATION", saturation },
-+				{ motionBlur != 0 ? "MOTION_BLUR" : 0, "1" }, { 0, 0 } };
- 			ID3DBlob* code = 0;
- 			ID3DBlob* errors = 0;
--			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, motionBlur != 0 ? macros : 0, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
-+			if (D3DCompile(kSource, sizeof(kSource) - 1, 0, macros, 0, "main", "ps_3_0", 0, 0, &code, &errors) != S_OK ||
- 				device->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()), &g_SlComposite_programs[motionBlur]) != D3D_OK)
- 			{
- 				g_SlComposite_programs[motionBlur] = 0;
-@@ -1134,7 +1155,14 @@ void SlSceneTonalBloomColourGradingTask::FinalComposite(SlRenderContext& context
+@@ -1134,7 +1149,14 @@ void SlSceneTonalBloomColourGradingTask::FinalComposite(SlRenderContext& context
  	grade.SetAddressW(SlTextureAddress_Clamp);
  	m_post->SetTexture(context, 0, &scene);
  	m_post->SetSamplerState(context, 0, point);
@@ -426,6 +414,20 @@ index ae755e6..c0721ce 100644
  	m_post->SetSamplerState(context, 1, linear);
  	m_post->SetTexture(context, 2, &luminance);
  	m_post->SetSamplerState(context, 2, point);
+@@ -1181,6 +1203,13 @@ void SlSceneTonalBloomColourGradingTask::FinalComposite(SlRenderContext& context
+ 	if (dithered != 0)
+ 	{
+ 		context.m_pDevice->SetPixelShader(dithered);
++		// the graphics mod's colours, as constants: the shader's text must not change, it is compiled when the app is built
++		const float brightness = SlComposite_Percent("SART_BRIGHTNESS") / 10000.0f;
++		const float colours[8] = {
++			SlComposite_Percent("SART_RED") * brightness, SlComposite_Percent("SART_GREEN") * brightness,
++			SlComposite_Percent("SART_BLUE") * brightness, 0.0f,
++			SlComposite_Percent("SART_CONTRAST") / 100.0f, SlComposite_Percent("SART_SATURATION") / 100.0f, 0.0f, 0.0f };
++		context.m_pDevice->SetPixelShaderConstantF(220, colours, 2);
+ 	}
+ 	float coords[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+ 	if (SlRenderer::ms_bRequestFlipH != 0)
 diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
 index cf8f37d..ac278eb 100644
 --- a/android-port/app/AndroidManifest.xml
