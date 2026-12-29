@@ -14,7 +14,7 @@ Unofficial Android port of *Sonic & All-Stars Racing Transformed* by JustMLC, ba
 
 ## What you need
 
-- A 64-bit phone or tablet with Android 11 or newer and Vulkan 1.3, and about 8 GB of free space
+- A 64-bit phone or tablet with Android 11 or newer and Vulkan 1.3 Driver, and about 8 GB of free space
 - Your own copy of the PC version (Steam): the tracks, cars, sound and movies come from it
 - Your own copy of the iOS version (an `.ipa` file): the touch buttons and race screen come from it
 
