@@ -32,6 +32,7 @@
 #include "Libraries/Race/Source/RacingGame/UIDataFunctions.h"
 #include "SlInput/Common/SlInput.h"
 #include "Libraries/Race/Source/SceneHelper.h"
+#include "Libraries/Race/Source/TouchEdits.h"
 #include "SlInput/PcDx9/SlInput_Platform.h"
 #include "Libraries/Race/Source/RaceNetworkManager.h"
 #include "Libraries/Race/Source/VehicleAudioTweaks.h"
@@ -73,12 +74,44 @@ namespace
 		kRow_InvertFlight = 1,
 		kRow_InvertStunts = 2,
 		kRow_FlightAssist = 3,
+#ifdef __ANDROID__
+		// not in the original: a hidden row's place stays empty, so those that the app has are last (HideRowsOfApp)
+		kRow_SteeringAssist = 4,
+		kRow_Vibration = 5,
+		kRow_ControllerType = 6,
+		kRow_ButtonPos = 7,
+#else
 		kRow_Vibration = 4,
 		kRow_ControllerType = 5,
 		kRow_ButtonPos = 6,
 		kRow_SteeringAssist = 7,
+#endif
 		kRow_TiltToggle = 1000
 	};
+
+	// Not in the original, where a row of this list has the choice.
+	bool IsPadUsed()
+	{
+#ifdef __ANDROID__
+		UserManager* const users = GameManager::ms_pSE_RTTI_SINGLETON->m_pUserManager;
+		return users->GetOrAddUser(cFrontEndManager::m_MasterPlayerDevice)->m_controlOptions.GetActiveAltControl() ==
+			UserControlOptions::kAltControl_Pad;
+#else
+		return false;
+#endif
+	}
+
+	// Not in the original: what the player chooses in the app is not here too.
+	void HideRowsOfApp()
+	{
+#ifdef __ANDROID__
+		const unsigned int rows[] = { kRow_InGameControls, kRow_Vibration, kRow_ControllerType, kRow_ButtonPos };
+		for (unsigned int row : rows)
+		{
+			cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(row);
+		}
+#endif
+	}
 }
 
 unsigned int cOptionsController::m_uiSelectedPos;  // 0x00C57760
@@ -95,6 +128,10 @@ cOptionsController::cOptionsController()
 	m_advanced = g_ASNProfile->m_advanced;
 	m_layout = 5;
 	m_controlType = g_ASNProfile->m_altControl;
+#ifdef __ANDROID__
+	const UserControlOptions& options = GameManager::ms_pSE_RTTI_SINGLETON->m_pUserManager->GetOrAddUser(cFrontEndManager::m_MasterPlayerDevice)->m_controlOptions;
+	m_controlType = options.IsTiltChosen() ? UserControlOptions::kAltControl_Tilt : UserControlOptions::kAltControl_Touch;
+#endif
 	m_steeringAssist = static_cast<unsigned int>(g_ASNProfile->m_lastPlayers);
 	m_buttonPosition = static_cast<unsigned int>(g_ASNProfile->m_difficulty2);
 }
@@ -128,7 +165,12 @@ void cOptionsController::SetupMenu()
 {
 	const unsigned int tilt = IsTiltSensorAvailable() ? Hash("CONTROLS_TILT") : 0;
 	const unsigned int touch = IsTouchScreenAvailable() ? Hash("CONTROLS_TOUCH") : 0;
-	if (m_uiSelectedPos == kRow_InGameControls && tilt == 0 && touch == 0)
+#ifdef __ANDROID__
+	const bool hasChoice = false;  // not in the original: it is chosen in the app
+#else
+	const bool hasChoice = tilt != 0 || touch != 0;
+#endif
+	if (m_uiSelectedPos == kRow_InGameControls && !hasChoice)
 	{
 		m_uiSelectedPos = kRow_InvertFlight;
 	}
@@ -139,17 +181,25 @@ void cOptionsController::SetupMenu()
 		0, Hash("OPTIONS_INVERT_FLIGHT"), 1, m_invertFlight == 0,
 		0, Hash("OPTIONS_INVERT_STUNTS"), 1, m_invertStunts != 0,  // (== 0 in the original: see PauseHandler::ChangeStuntInverse)
 		0, Hash("OPTIONS_FLIGHT_ASSIST"), 1, static_cast<int>(m_flightAssist),
+#ifdef __ANDROID__
+		0, Hash("STEERING_ASSIST"), 3, static_cast<int>(m_steeringAssist),
+		0, Hash("OPTIONS_VIBRATION"), 1, static_cast<int>(m_vibration),
+		0, Hash("OPTIONS_CONTROLLERTYPE"), 3, static_cast<int>(m_advanced),
+		0, Hash("BUTTON_POS"), 3, static_cast<int>(m_buttonPosition));
+#else
 		0, Hash("OPTIONS_VIBRATION"), 1, static_cast<int>(m_vibration),
 		0, Hash("OPTIONS_CONTROLLERTYPE"), 3, static_cast<int>(m_advanced),
 		0, Hash("BUTTON_POS"), 3, static_cast<int>(m_buttonPosition),
 		0, Hash("STEERING_ASSIST"), 3, static_cast<int>(m_steeringAssist));
-	if (tilt == 0 && touch == 0)
+#endif
+	if (!hasChoice)
 	{
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(kRow_InGameControls);
 	}
 	else
 	{
-		::cVerticalMenuHelper::SetThreeOptionTexts(cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu, kRow_InGameControls, 3, Hash("CONTROLS_DEFAULT"), tilt, touch);
+		const unsigned int pad = Hash("CONTROLS_DEFAULT");
+		::cVerticalMenuHelper::SetThreeOptionTexts(cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu, kRow_InGameControls, 3, pad, tilt, touch);
 	}
 	const unsigned int low = Hash("BUTON_POS_LOW");
 	const unsigned int middle = Hash("BUTTON_POS_MIDDLE");
@@ -168,7 +218,14 @@ void cOptionsController::UpdateControlMethod()
 	unsigned int pointers = Hash("CONTROLLER_OPTIONS\\POINTERS_360");
 	const unsigned int title = Hash("CONTROLLER_OPTIONS\\TITLE_DEFAULT");
 	const unsigned int position = Hash("CONTROLLER_OPTIONS\\TITLE_POS");
-	const unsigned int config = (m_advanced ? Hash("ADVANCED_CONFIG") : Hash("DEFAULT_CONFIG"));
+	bool isAdvanced = m_advanced != 0;
+#ifdef __ANDROID__
+	if (m_controlType != UserControlOptions::kAltControl_Pad)
+	{
+		isAdvanced = TouchEdits::HasLookBack();  // (PauseHandler::ShowControllerConfig)
+	}
+#endif
+	const unsigned int config = (isAdvanced ? Hash("ADVANCED_CONFIG") : Hash("DEFAULT_CONFIG"));
 	if (m_controlType == UserControlOptions::kAltControl_Touch)
 	{
 		pointers = Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH");
@@ -177,7 +234,7 @@ void cOptionsController::UpdateControlMethod()
 	{
 		pointers = Hash("CONTROLLER_OPTIONS\\POINTERS_TILT");
 	}
-	if (m_advanced)
+	if (isAdvanced)
 	{
 		ToolSceneManager()->PlayObjectAnimByHash(pointers, config, config, PLAYBACK_LINEAR, true);
 		ToolSceneManager()->ChangeTextObjectString(title, Hash("ADVANCED_CONFIG"));
@@ -402,7 +459,11 @@ void cOptionsController::ShowControlRows(int controlType)
 	switch (controlType)
 	{
 	case UserControlOptions::kAltControl_Pad:
+#ifdef __ANDROID__
+		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true); // (it is about Steam)
+#else
 		ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
+#endif
 		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_Vibration);
@@ -421,6 +482,7 @@ void cOptionsController::ShowControlRows(int controlType)
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(kRow_SteeringAssist);
 		cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->ShowRow(1001);
 		m_tiltOn = 1;
+		HideRowsOfApp();
 		return;
 	case UserControlOptions::kAltControl_Touch:
 		ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
@@ -436,6 +498,7 @@ void cOptionsController::ShowControlRows(int controlType)
 	}
 	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->HideRow(1001);
 	m_tiltOn = 0;
+	HideRowsOfApp();
 }
 
 // the menu: confirm keeps, back drops, up / down move over the visible rows, left / right change the
@@ -573,7 +636,7 @@ void cOptionsController::Update()
 	GetSceneManager()->KillScene(Hash("TILT_CALIBRATION"));
 	SetupMenu();
 	SetupHeaderAndButtons();
-	ShowControlRows(m_controlType);
+	ShowControlRows(IsPadUsed() ? UserControlOptions::kAltControl_Pad : m_controlType);
 	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->m_pTouchListener = this;
 	cFrontEndManager::ms_pSE_RTTI_SINGLETON->m_pVerticalMenu->m_pMouseListener = this;
 	m_updateStep = kStep_Input;
@@ -664,7 +727,7 @@ void cOptionsController::PreUpdate()
 		}
 		ShowControllerScreen(static_cast<unsigned int>(PartyManager::GetMemberPadType(pad)));
 		UpdateControlMethod();
-		ShowControlRows(m_controlType);
+		ShowControlRows(IsPadUsed() ? UserControlOptions::kAltControl_Pad : m_controlType);
 		SetupHeaderAndButtons();
 		cFrontEndScene::PlaySound(cFrontEndScene::kSound_LargePaneOn, OutputRouting_Main);
 		m_preUpdateStep = kPreStep_Opening;

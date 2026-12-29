@@ -31,6 +31,15 @@ void HostTouch(const int* idXYFlags, int count);
 // right x and y, from -1 to 1.
 void HostPad(int number, int buttons, const float* triggersAndSticks);
 
+// Which of its buttons does what in a race: for each PadButtons::Action a button (windows/pad_buttons.h).
+void HostPadButtons(int number, const int* buttons);
+
+// How strong the heavy and the light motor of a pad go from now on, 0 to 1.
+void HostShake(int number, float heavy, float light);
+
+// Waits until a pad is to shake in another way: its number, and each motor in 8 bits (the heavy one first).
+int HostNextShake();
+
 // ---- the graphics
 
 void HostD3DReport(int frames); // what the calls took since the last time, in the log

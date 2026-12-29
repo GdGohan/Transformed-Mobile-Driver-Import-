@@ -5,7 +5,7 @@
 
 namespace art
 {
-	PcScene::PcScene(const std::string& data, const Bytes& list, const std::string& name)
+	PcScene::PcScene(const std::string& data, const Bytes& list, const std::string& name) : Scene(kScreenAspect)
 	{
 		const size_t kHead = 72;
 		PackedFile place;

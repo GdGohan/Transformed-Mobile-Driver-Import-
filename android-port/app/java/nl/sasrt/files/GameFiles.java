@@ -47,6 +47,13 @@ public final class GameFiles {
     this.context = context;
     folder = context.getExternalFilesDir(null);
     art = new Art(context);
+    try {
+      for (String pack : PcVersion.PACKS) {
+        dropWrongList(pack); // (up to 1.14 they were copied without a look at this)
+      }
+    } catch (IOException e) {
+      // it stays: the game tells what is wrong with it
+    }
   }
 
   // ---- what is there
@@ -59,6 +66,17 @@ public final class GameFiles {
       }
     }
     return null;
+  }
+
+  /** Deletes the list of a pack when it is of another version, so that it counts as missing; whether it was. */
+  boolean dropWrongList(String pack) throws IOException {
+    File list = new File(folder, pack + Packs.LIST);
+    return list.isFile() && !PcVersion.isRightList(pack, Files.readAllBytes(list.toPath())) && list.delete();
+  }
+
+  /** Where the pictures of the touch buttons are, of one of the two layouts: made the first time. Null: it can't be done. */
+  public File touchButtons(boolean isWindows) throws IOException {
+    return art.touchButtons(isWindows, new File(folder, "Data"));
   }
 
   /** Whether the game can start. */

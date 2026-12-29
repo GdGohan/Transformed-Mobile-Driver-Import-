@@ -8,7 +8,10 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import java.io.File;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import nl.sasrt.settings.Options;
+import nl.sasrt.settings.PadChoice;
 
 /** The start screen's own pictures, out of the game's menus (Art). SlotMachine and Parts have theirs themselves. */
 final class Pictures {
@@ -26,6 +29,10 @@ final class Pictures {
   final Bitmap saveRing;
   final Bitmap saveStar;
   final Bitmap saveDisk;
+  /** A controller from the front and from above, and its buttons by the names that PadChoice has for them. */
+  final Bitmap padFront;
+  final Bitmap padTop;
+  final Map<String, Bitmap> padButtons = new HashMap<>();
 
   Pictures(File folder) throws IOException {
     background = load(folder, "back");
@@ -44,6 +51,13 @@ final class Pictures {
     saveRing = load(folder, "save_ring");
     saveStar = load(folder, "save_star");
     saveDisk = load(folder, "save_disk");
+    padFront = load(folder, "pad_front");
+    padTop = load(folder, "pad_top");
+    for (String name : PadChoice.PICTURES) {
+      if (name != null) {
+        padButtons.put(name, load(folder, name));
+      }
+    }
   }
 
   private static Bitmap inGrey(Bitmap picture) {

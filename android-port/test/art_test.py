@@ -73,6 +73,9 @@ def make():
         adb('push', '--sync', path, f'{ON_DEVICE}/')
     print(shell(f'chmod 755 {ON_DEVICE}/art_test; '
                 f'{ON_DEVICE}/art_test {GAME_FOLDER}/Data {ON_DEVICE}/sip {ON_DEVICE}/out 2>&1'))
+    for kind, source in (('ios', f'{ON_DEVICE}/sip'), ('windows', f'{GAME_FOLDER}/Data')):
+        print(shell(f'mkdir -p {ON_DEVICE}/out/buttons_{kind}; '
+                    f'{ON_DEVICE}/art_test {kind}_buttons {source} {ON_DEVICE}/out/buttons_{kind} 2>&1'))
     adb('pull', f'{ON_DEVICE}/out', WORK)
 
 

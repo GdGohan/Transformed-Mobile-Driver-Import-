@@ -45,6 +45,7 @@
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 
 const SlTouch* ControlTouch_FindOnModel(const SlTouchPad* pad, int model);  // ControlScheme.cpp
+extern "C" void h_PadDrives(int isOtherStyle);  // (the host's) the player's own choice of buttons goes for driving, not for menus
 #endif
 #include <math.h>
 #include <string.h>
@@ -742,6 +743,12 @@ void BehaviourHuman::UpdateControls()
 		return;
 	}
 	SlInputDevice* const pad = m_pRacer->GetGamepad();
+#ifdef __ANDROID__
+	if (pad != 0 && pad->GetType() == SlInputDeviceType_Gamepad)
+	{
+		h_PadDrives(static_cast<const SlGamepad*>(pad)->m_advancedControls != 0 ? 1 : 0);
+	}
+#endif
 	if (m_pRacer->m_controlFlip > -1)
 	{
 		m_pRacer->m_pRacerStats->m_swirlTime = SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime + m_pRacer->m_pRacerStats->m_swirlTime;

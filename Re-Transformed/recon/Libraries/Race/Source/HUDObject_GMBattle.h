@@ -17,6 +17,7 @@ public:
 	void SetBigIcon(unsigned int);  // 0x007138F0
 	void SetLap(unsigned int);  // 0x00713920
 	void SetPosition(unsigned int);  // 0x007139D0
+	void ScreenChanged() { m_positionDirty = 1; }  // not in the original: the place is written anew, as the other screen has it
 	void InternalReset();  // 0x00713B80
 	static SlColour<0, 1, 2, 3> GetHealthColourFromRatio(float, unsigned int);  // 0x00713F50
 	HUDObject_GMBattle(unsigned int);  // 0x00713F90

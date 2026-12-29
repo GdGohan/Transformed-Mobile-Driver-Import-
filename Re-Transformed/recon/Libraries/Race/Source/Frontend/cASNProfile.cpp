@@ -782,6 +782,9 @@ void cASNProfile::OnLoad()
 	}
 	SumoPlatform* const platform = SumoPlatform::GetInstance();
 	const int communication = m_communication != 0;
+#ifdef __ANDROID__
+	m_userFlags = 1;  // vibration: the player chooses it in the app, up to how strong it is
+#endif
 	platform->m_userManager.GetMasterUser()
 		->SetAllowedCommunication(communication);
 	SoundInputMgr* const microphone = SoundInputMgr::Instance();
@@ -795,15 +798,11 @@ void cASNProfile::OnLoad()
 	user->m_controlOptions.m_altControl = m_altControl;
 	user->m_controlOptions.m_advanced = m_advanced != 0;
 #ifdef __ANDROID__
-	// the original forgot these two (the profile's names for them are guesses that turned out wrong)
+	// the original forgot this one (the profile's name for it is a guess that turned out wrong)
 	const unsigned int kLastChoice = 2;
 	if (static_cast<unsigned int>(m_lastPlayers) <= kLastChoice)
 	{
 		user->m_controlOptions.m_pilotAid = m_lastPlayers;
-	}
-	if (static_cast<unsigned int>(m_difficulty2) <= kLastChoice)
-	{
-		user->m_controlOptions.m_buttonPosition = m_difficulty2;
 	}
 #endif
 	user->m_progressFlags = m_progressFlags;

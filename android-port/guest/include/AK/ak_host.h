@@ -54,6 +54,9 @@ extern "C"
 	void h_SndListener(AkUInt32 listener, const AkReal32* frontTopAndPlace); // 3 x 3 numbers
 	void h_SndListenerMode(AkUInt32 listener, int isOn, int isSpatial);      // -1: leave that as it is
 
+	// ---- the controllers, which shake by events for the objects that their listener hears
+	void h_SndShaker(AkUInt32 player, int isOn, int listener); // -1: leave that as it is
+
 	// ---- sounds put one after the other, and the choice of a line of speech
 	AkUInt32 h_SndSequence(AkUInt32 object, AkUInt32 toldTypes, AkUInt32 cookie); // gives the play
 	void h_SndSequenceAdd(AkUInt32 play, AkUInt32 node);

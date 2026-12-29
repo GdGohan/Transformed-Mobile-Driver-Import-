@@ -4,6 +4,7 @@
 #include "Libraries/Race/Source/RacingGame/CameraManager.h"
 #include "ToolSceneManager.h"
 #include "PauseHandler.h"
+#include "TouchEdits.h"
 #include "PauseMenu.h"
 #include "PauseMenuPopupCallback.h"
 #include "Libraries/Race/Source/RacingGame/RaceHandler.h"
@@ -404,6 +405,19 @@ void PauseMenu::CallExit(unsigned int option)
 	}
 }
 
+// not in the original
+bool PauseMenu::IsOptionShown(unsigned int hash) const
+{
+	for (unsigned int i = 0; i < m_numOptions; ++i)
+	{
+		if (m_options[i].m_hash == hash)
+		{
+			return m_options[i].m_visible != 0;
+		}
+	}
+	return false;
+}
+
 void PauseMenu::HideOption(unsigned int hash)
 {
 	for (unsigned int i = 0; i < m_numOptions; ++i)
@@ -696,7 +710,15 @@ void PauseHandler::ShowControllerConfig(Racer* racer)
 		}
 	}
 	const char* config;
-	if (user != 0 && user->m_controlOptions.m_advanced != 0)  // not in the original: the test of the user
+	bool isAdvanced = user != 0 && user->m_controlOptions.m_advanced != 0;  // not in the original: the test of the user
+#ifdef __ANDROID__
+	// all that it adds to the touch controls is the button to look back, and that is chosen in the app
+	if (user != 0 && user->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
+	{
+		isAdvanced = TouchEdits::HasLookBack();
+	}
+#endif
+	if (isAdvanced)
 	{
 		EmSumoToolManager::ms_pSE_RTTI_SINGLETON->GetSceneManager()->PlayObjectAnimByHash(pointers, Hash("ADVANCED_CONFIG"), Hash("ADVANCED_CONFIG"), PLAYBACK_LINEAR, true);
 		config = "ADVANCED_CONFIG";
@@ -1537,9 +1559,14 @@ void PauseHandler::OnControllerOptionExit(PauseMenu* menu, unsigned int stage)
 			// (its row says ON for 0; the original kept the opposite of what it showed)
 			g_ASNProfile->m_invertFlight = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_FLIGHT)->m_value == 0;
 			g_ASNProfile->m_invertStunts = menu->GetOptionFromHash(HASH_OPTIONS_INVERT_STUNTS)->m_value != 0;
-			g_ASNProfile->m_userFlags = menu->GetOptionFromHash(HASH_RUMBLE)->m_value != 0;
-			g_ASNProfile->m_flightAssist = menu->GetOptionFromHash(HASH_FLIGHT_ASSIST)->m_value != 0;
-			g_ASNProfile->m_advanced = menu->GetOptionFromHash(HASH_OPTIONS_CONTROLLERTYPE)->m_value != 0;
+			// not in the original: the tests of what is hidden (OnControllerOptionInit). Such a row has no value, and leaving the page
+			// by touch switched the vibration of a game pad off
+			const UserControlOptions& options = car->m_pUser->m_controlOptions;
+			g_ASNProfile->m_userFlags = menu->IsOptionShown(HASH_RUMBLE) ? menu->GetOptionFromHash(HASH_RUMBLE)->m_value != 0 : options.m_rumble != 0;
+			g_ASNProfile->m_flightAssist = menu->IsOptionShown(HASH_FLIGHT_ASSIST) ? menu->GetOptionFromHash(HASH_FLIGHT_ASSIST)->m_value != 0 :
+				options.m_flightAssist != 0;
+			g_ASNProfile->m_advanced = menu->IsOptionShown(HASH_OPTIONS_CONTROLLERTYPE) ?
+				menu->GetOptionFromHash(HASH_OPTIONS_CONTROLLERTYPE)->m_value != 0 : options.m_advanced != 0;
 			if (car->GetGamepad() != 0 && car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
 			{
 				car->GetGamepad()->m_advancedControls = g_ASNProfile->m_advanced;
@@ -1912,7 +1939,12 @@ void PauseHandler::ChangeTiltValue(void* value)
 		}
 		break;
 	}
-	if (car->m_pUser->m_controlOptions.m_advanced != 0 && car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
+#ifdef __ANDROID__
+	const bool hasLookBack = TouchEdits::HasLookBack();  // not in the original (RaceHandler_SetControlElements)
+#else
+	const bool hasLookBack = car->m_pUser->m_controlOptions.m_advanced != 0;
+#endif
+	if (hasLookBack && car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
 	{
 		if (car->m_pUser->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad)
 		{
@@ -2028,12 +2060,24 @@ void PauseHandler::OnControllerOptionInit(PauseMenu* menu, unsigned int stage)
 		{
 			menu->HideOption(HASH_IN_GAME_CONTROLS);
 		}
+#ifdef __ANDROID__
+		// not in the original: all of this is chosen in the app
+		menu->HideOption(HASH_IN_GAME_CONTROLS);
+		menu->HideOption(HASH_RUMBLE);
+		menu->HideOption(HASH_OPTIONS_CONTROLLERTYPE);
+		menu->HideOption(HASH_BUTTON_POS);
+#endif
 		const unsigned int controllers = Hash("CONTROLLER_OPTIONS\\CONTROLLERS_GROUP");
 		ToolSceneManager()->HideObject(controllers, true);
 		switch (user->m_controlOptions.GetActiveAltControl())
 		{
 		case UserControlOptions::kAltControl_Pad:
+#ifdef __ANDROID__
+			// not in the original: the message is about Steam
+			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
+#else
 			ToolSceneManager()->ShowObject(Hash("CONTROLLER_OPTIONS\\CONTROL_MESSAGE_GROUP"), true);
+#endif
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\POINTERS_TOUCH"), true);
 			ToolSceneManager()->HideObject(Hash("CONTROLLER_OPTIONS\\TILT_GROUP"), true);
 			menu->HideOption(HASH_BUTTON_POS);

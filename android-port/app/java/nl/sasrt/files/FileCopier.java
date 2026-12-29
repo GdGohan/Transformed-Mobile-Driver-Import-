@@ -150,13 +150,16 @@ final class FileCopier {
         return null;
       }
       program.delete();
-      return PcVersion.isOtherProgram();
+      return PcVersion.isOther(name);
     }
     for (String pack : PcVersion.PACKS) {
       if (name.startsWith(pack + ".") && isHere(pack + Packs.LIST)) {
         String wrong = deleteWrongPart(pack);
         if (wrong != null) {
           return PcVersion.isCutOff(wrong);
+        }
+        if (files.dropWrongList(pack)) {
+          return PcVersion.isOther(pack + Packs.LIST);
         }
       }
     }

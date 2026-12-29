@@ -38,6 +38,7 @@
 #include "Libraries/Race/Source/StateMachine.h"
 #include "Track.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/TouchMode.h"
+#include "Libraries/Race/Source/TouchEdits.h"
 #include "Libraries/Race/Source/User.h"
 #include "Libraries/Water/Common/WaterManager.h"
 #include "Libraries/Race/Source/WeaponManager.h"
@@ -2433,7 +2434,13 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 #endif
 	}
 	::User* const user = racer->m_pUser;
-	if (user->m_controlOptions.m_advanced == 0)
+#ifdef __ANDROID__
+	// (chosen on the app's page for the touch buttons, instead of by "advanced" in the options)
+	const bool hasLookBack = user->m_controlOptions.GetActiveAltControl() != UserControlOptions::kAltControl_Pad && TouchEdits::HasLookBack();
+#else
+	const bool hasLookBack = user->m_controlOptions.m_advanced != 0;
+#endif
+	if (!hasLookBack)
 	{
 		layout.m_int |= 0x80000;
 	}
@@ -2450,7 +2457,7 @@ static void RaceHandler_SetControlElements(Racer* racer, HUD::HUDInstance* insta
 #ifdef __ANDROID__
 namespace HUD { void TabletObject_LeaveTouchLayout(unsigned int view); }
 
-// not in the original: from touch to a game pad and back, as the player takes them
+// not in the original: from touch to a game pad and back, as the player takes them; a game pad has the Windows version's screen
 static void RaceHandler_FollowControl()
 {
 	HUD::HUDManager* const hud = RaceHandler::m_pWorld != 0 ? RaceHandler::m_pWorld->m_pHUDManager : 0;
@@ -2462,14 +2469,25 @@ static void RaceHandler_FollowControl()
 	{
 		Racer* const racer = RaceHandler::GetCar(i);
 		if (racer == 0 || racer->m_pUser == 0 || racer->m_view > 3 || hud->m_instances[racer->m_view] == 0 ||
+			hud->m_instances[racer->m_view]->IsHidden() || RaceHandler::GetIsFinished(racer->m_index) ||
 			s_shownControl[racer->m_view] == racer->m_pUser->m_controlOptions.GetActiveAltControl())
 		{
 			continue;
 		}
-		RaceHandler_SetControlElements(racer, hud->m_instances[racer->m_view]);
-		if (s_shownControl[racer->m_view] == UserControlOptions::kAltControl_Pad)
+		HUD::HUDInstance* const screen = hud->m_instances[racer->m_view];
+		const bool isPad = racer->m_pUser->m_controlOptions.GetActiveAltControl() == UserControlOptions::kAltControl_Pad;
+		if (isPad)
 		{
 			HUD::TabletObject_LeaveTouchLayout(racer->m_view);
+		}
+		if (TouchMode::IsMobile())
+		{
+			screen->ChangeScreen(!isPad);
+		}
+		RaceHandler_SetControlElements(racer, screen);
+		if (isPad)
+		{
+			screen->ShowPadParts();
 		}
 	}
 }
@@ -2483,7 +2501,7 @@ static void RaceHandler_FollowControl()
 void RaceHandler::Update(float fastDt)
 {
 #ifdef __ANDROID__
-	if (m_eRaceSituation == eRaceSituation_Racing)
+	if (m_eRaceSituation == eRaceSituation_Racing || m_eRaceSituation == eRaceSituation_Countdown)
 	{
 		RaceHandler_FollowControl();
 	}

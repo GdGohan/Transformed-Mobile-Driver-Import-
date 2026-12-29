@@ -18,7 +18,7 @@ public final class Art {
    * Goes up when an update of the app makes them in another way: they are then made anew, out of the files that are on
    * the phone.
    */
-  private static final int VERSION = 4;
+  private static final int VERSION = 5;
 
   /** What is kept of the iOS version. */
   static final String[] IOS = {"ioshud_elements/ioshud_elements_en", "iostrack_intro/iostrack_intro_en",
@@ -32,6 +32,8 @@ public final class Art {
   private static final String TOUCH_MADE = "touch_made";
   /** A folder; the number goes up when they are made in another way. */
   private static final String TEST_BUTTONS = "testbuttons.1";
+  private static final String IOS_BUTTONS = "touchbuttons_ios.1";
+  private static final String WINDOWS_BUTTONS = "touchbuttons_windows.2";
   /** Another iOS version, whose files are not as this app expects them. */
   private static final String TOUCH_LACKS = "touch_lacks";
   private static final String[] TOUCH_FILES = {"touch_ios.tex", "hud_ios.bin", "intro_ios.bin", "pause_ios.bin"};
@@ -42,13 +44,17 @@ public final class Art {
     System.loadLibrary("sasrt");
   }
 
-  // These three give what went wrong, or null.
+  // These give what went wrong, or null.
 
   private static native String menu(String data, String out);
 
   private static native String touch(String data, String ios, String out);
 
   private static native String testButtons(String ios, String out);
+
+  private static native String iosButtons(String ios, String out);
+
+  private static native String windowsButtons(String data, String out);
 
   /** Where a file is in a pack: the pack's number, the place in it and the size; null when it is not there. */
   static native long[] find(byte[] toc, String name);
@@ -145,18 +151,34 @@ public final class Art {
    * there is no iOS version to make them of.
    */
   public File testButtons() throws IOException {
-    File made = new File(folder, TEST_BUTTONS);
+    if (!new File(folder, TEST_BUTTONS).isDirectory() && (!hasIos() || lacksTouch())) {
+      return null;
+    }
+    return madeOnce(TEST_BUTTONS, out -> testButtons(new File(folder, "ios").getPath(), out));
+  }
+
+  /** The same for the pictures of the touch buttons (ButtonPlaces.picture) of one of the two layouts. */
+  public File touchButtons(boolean isWindows, File data) throws IOException {
+    return isWindows ? madeOnce(WINDOWS_BUTTONS, out -> windowsButtons(data.getPath(), out))
+                     : madeOnce(IOS_BUTTONS, out -> iosButtons(new File(folder, "ios").getPath(), out));
+  }
+
+  /** Makes pictures in a folder; gives what went wrong, or null. */
+  private interface Maker {
+    String make(String out);
+  }
+
+  /** Null when it can't be done. */
+  private synchronized File madeOnce(String name, Maker maker) throws IOException {
+    File made = new File(folder, name);
     if (made.isDirectory()) {
       return made;
     }
-    if (!hasIos() || lacksTouch()) {
-      return null;
-    }
-    File unfinished = new File(folder, TEST_BUTTONS + ".new");
+    File unfinished = new File(folder, name + ".new");
     unfinished.mkdirs();
-    String problem = testButtons(new File(folder, "ios").getPath(), unfinished.getPath());
+    String problem = maker.make(unfinished.getPath());
     if (problem != null) {
-      Log.w("sasrt", "the test's buttons: " + problem);
+      Log.w("sasrt", name + ": " + problem);
       return null;
     }
     SafeFiles.settle(unfinished);

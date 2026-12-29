@@ -250,3 +250,20 @@ JAVA(void, pad)(JNIEnv*, jclass, jint number, jint buttons, jfloat leftTrigger, 
 	const float values[6] = {leftTrigger, rightTrigger, leftX, leftY, rightX, rightY};
 	HostPad(number, buttons, values);
 }
+
+JAVA(void, padButtons)(JNIEnv* env, jclass, jint number, jintArray buttons)
+{
+	jint values[32] = {};
+	env->GetIntArrayRegion(buttons, 0, std::min(env->GetArrayLength(buttons), 32), values);
+	HostPadButtons(number, values);
+}
+
+JAVA(void, padKind)(JNIEnv*, jclass, jint number, jint maker, jint product, jint motors)
+{
+	Log("pad %d is a %04x:%04x with %d motors", number, maker, product, motors);
+}
+
+JAVA(jint, nextShake)(JNIEnv*, jclass)
+{
+	return HostNextShake();
+}

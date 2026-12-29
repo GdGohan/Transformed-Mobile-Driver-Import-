@@ -3,6 +3,7 @@ package nl.sasrt.menu;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -48,7 +49,7 @@ public final class MenuView extends View {
     void saveLog();
   }
 
-  public enum Page { HOME, SETTINGS, TEST, FILES, CREDITS }
+  public enum Page { HOME, SETTINGS, BUTTONS, PADS, TEST, FILES, CREDITS }
 
   /** How long a page or a question takes to come in, in nanoseconds. */
   private static final float ENTRANCE_TIME = 2.2e8f;
@@ -69,6 +70,8 @@ public final class MenuView extends View {
 
   private final MenuPage homePage;
   private final SettingsPage settingsPage;
+  private final ButtonPage buttonPage;
+  private final PadPage padPage;
   private final MenuPage testPage;
   private final MenuPage filesPage;
   private final MenuPage copyingPage;
@@ -94,6 +97,8 @@ public final class MenuView extends View {
     slotMachine = painter.isPlain ? null : new SlotMachine(files.art.menu(), painter.bold);
     homePage = new HomePage(this);
     settingsPage = new SettingsPage(this);
+    buttonPage = new ButtonPage(this);
+    padPage = new PadPage(this);
     testPage = new TestPage(this);
     filesPage = new FilesPage(this);
     copyingPage = new CopyingPage(this);
@@ -103,6 +108,7 @@ public final class MenuView extends View {
     keys = new MenuKeys(this);
     setFocusable(true);
     setFocusableInTouchMode(true);
+    setDefaultFocusHighlightEnabled(false); // with a controller Android lays a white haze over what has the focus
     if (painter.isPlain) {
       page = Page.FILES;
     }
@@ -128,6 +134,10 @@ public final class MenuView extends View {
     host.turnMusic();
     items.keptHelp = null;
     settingsPage.showGeneral(false);
+    padPage.open();
+    if (next == Page.BUTTONS) {
+      buttonPage.open();
+    }
     items.focus = currentPage().mainItem();
     scroll.position = scroll.start;
     scroll.stop();
@@ -147,7 +157,7 @@ public final class MenuView extends View {
     setPage(Page.SETTINGS);
     settingsPage.showGeneral(true);
     items.usesPad = withPad;
-    items.focus = settingsPage.mainItem() + 1; // the first row of the list
+    items.focus = settingsPage.languageItem();
     shownSince = 0;
     invalidate();
   }
@@ -172,6 +182,25 @@ public final class MenuView extends View {
     }
     Page from = page;
     Sound.make(Sound.BACK);
+    if (items.isInPanel()) {
+      items.focus = currentPage().mainItem();
+      invalidate();
+      return true;
+    }
+    if (from == Page.PADS && padPage.stopWaiting()) {
+      return true;
+    }
+    if (from == Page.PADS && items.usesPad && items.focused().step != null) {
+      items.focus = padPage.mainItem(); // from the slider, where left and right change it, to the list
+      invalidate();
+      return true;
+    }
+    if (from == Page.PADS || from == Page.BUTTONS) {
+      show(Page.SETTINGS);
+      settingsPage.showGeneral(true);
+      items.focus = settingsPage.itemOf(from);
+      return true;
+    }
     show(from == Page.TEST ? Page.SETTINGS : Page.HOME);
     if (page == Page.HOME) {
       items.focus = homeItemOf(from);
@@ -240,10 +269,30 @@ public final class MenuView extends View {
   @Override
   public boolean onTouchEvent(MotionEvent event) {
     if (layout.unit != 0) {
-      touch.onTouch(event);
+      if (page == Page.BUTTONS && question == null) {
+        buttonPage.onTouch(event);
+      } else {
+        touch.onTouch(event);
+      }
       invalidate();
     }
     return true;
+  }
+
+  /** What a controller does is first for the page on which its buttons are chosen. */
+  private boolean isForPads() {
+    return page == Page.PADS && question == null;
+  }
+
+  @Override
+  public boolean dispatchKeyEvent(KeyEvent event) {
+    return isForPads() && padPage.onKey(event) || super.dispatchKeyEvent(event);
+  }
+
+  @Override
+  public boolean onGenericMotionEvent(MotionEvent event) {
+    boolean isPad = (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+    return isPad && isForPads() && padPage.onMotion(event) || super.onGenericMotionEvent(event);
   }
 
   @Override
@@ -294,11 +343,10 @@ public final class MenuView extends View {
     if (question != null) {
       items.coverAll();
       questionPage.draw(canvas);
-      items.keepFocusOnAnItem();
-    } else {
-      items.keepFocusOnAnItem();
+    } else if (page != Page.BUTTONS) { // (it has the whole screen)
       drawBottom(canvas);
     }
+    items.keepFocusOnAnItem();
     canvas.restore();
   }
 
@@ -317,6 +365,10 @@ public final class MenuView extends View {
         return homePage;
       case SETTINGS:
         return settingsPage;
+      case BUTTONS:
+        return buttonPage;
+      case PADS:
+        return padPage;
       case TEST:
         return testPage;
       case CREDITS:

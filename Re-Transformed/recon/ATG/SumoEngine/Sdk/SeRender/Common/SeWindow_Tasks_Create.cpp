@@ -359,7 +359,13 @@ void SeWindowNode::ChooseShadowSize(unsigned int& shadowSize, unsigned int& casc
 	{
 		quality = m_settings.m_shadowQuality;
 	}
-	if (quality != 0)
+	if (SlScenePSSMTask::s_isOff)
+	{
+		// not in the original: only the split for the whole world (drawn once, so it can be larger)
+		shadowSize = 1024;
+		cascades = 1;
+	}
+	else if (quality != 0)
 	{
 		// not in the original: past 2, the size doubled each step (halved again by the shadow task while the device or its
 		// memory can't hold it)

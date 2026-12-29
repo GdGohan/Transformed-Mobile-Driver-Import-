@@ -33,7 +33,8 @@ namespace sound
 				in.Skip(8); // where in the bank, and its size
 			}
 			in.Skip(1); // whether it depends on the language
-			const bool isMadeByPlugin = (source.plugin & 15) == 2;
+			const uint32_t kind = source.plugin & 15;
+			const bool isMadeByPlugin = kind == 2 || kind == 5; // a sound, or a shake
 			if (isMadeByPlugin)
 			{
 				in.Skip(in.U32()); // its settings
@@ -385,6 +386,15 @@ namespace sound
 		{
 		case ObjectType::kSound:
 			node->source = ReadSource(in);
+			ReadCommon(in, *node);
+			break;
+		case ObjectType::kMotionObject:
+			in.Repeat(in.U32(),
+				[&]
+				{
+					in.Skip(4 + 4); // the kind of controller; how loud, by which this game doesn't differ
+					node->source = ReadSource(in);
+				});
 			ReadCommon(in, *node);
 			break;
 		case ObjectType::kRandomContainer:

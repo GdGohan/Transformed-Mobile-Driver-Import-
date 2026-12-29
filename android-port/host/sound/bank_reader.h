@@ -26,6 +26,7 @@ namespace sound
 		void ReadAttenuation(Id id, ByteReader& in);
 		void ReadDialogueEvent(Id id, ByteReader& in);
 		void ReadEffect(Id id, ByteReader& in);
+		void ReadOwnEffect(Id id, ByteReader& in);
 		void ReadBus(Id id, ByteReader& in);
 		void AddNode(std::unique_ptr<Node> node);
 

@@ -8,6 +8,7 @@
 //   object <number>          the one that the following orders are about; at first 1
 //   at <x> <y> <z>           where the object is; the listener stays at 0 0 0
 //   send <bus> <level>       how much of the object goes to an auxiliary bus
+//   shaker                   a controller that shakes; at the end is told how strong its motors went, when that changed
 //   wait <milliseconds>      plays so long
 //   every                    plays each event for a moment, and tells of which nothing is heard
 //   cut                      stops each event before it could be heard, in each of the ways that the game can
@@ -65,6 +66,7 @@ namespace
 				{"object", &EngineTest::TakeObject},
 				{"at", &EngineTest::SetPosition},
 				{"send", &EngineTest::Send},
+				{"shaker", &EngineTest::UseShaker},
 				{"wait", &EngineTest::Wait},
 				{"every", &EngineTest::PlayEveryEvent},
 				{"cut", &EngineTest::CutEveryEvent},
@@ -86,6 +88,10 @@ namespace
 
 		void Finish(const char* path) const
 		{
+			if (!m_shaking.empty())
+			{
+				printf("shaking: %s\n", m_shaking.c_str());
+			}
 			printf("%d buffers, %.3f ms each (10.7 ms of sound), at most %u voices\n", m_buffers,
 				m_spent / std::max(1, m_buffers), m_engine.m_statistics.mostAtOnce);
 			WriteWave(path, m_samples, 2, sound::kSampleRate);
@@ -183,6 +189,24 @@ namespace
 			m_engine.SetSends(m_object, {{bus, Number()}});
 		}
 
+		void UseShaker() { m_engine.SetShaker(0, true); }
+
+		// In hundredths, at most ten times a second.
+		void NoteShaking()
+		{
+			const sound::Engine::Strength strength = m_engine.ShakingOf(0);
+			char text[60];
+			snprintf(text, sizeof(text), "%.0f %.0f", strength.heavy * 100, strength.light * 100);
+			if (text != m_lastShaking && m_engine.Now() >= m_nextNote)
+			{
+				m_lastShaking = text;
+				m_nextNote = m_engine.Now() + sound::ToFrames(100);
+				snprintf(text, sizeof(text), "%s%.2f s %s", m_shaking.empty() ? "" : ", ",
+					m_engine.Now() / double(sound::kSampleRate), m_lastShaking.c_str());
+				m_shaking += text;
+			}
+		}
+
 		void Wait()
 		{
 			const int64_t end = m_engine.Now() + sound::ToFrames(atoi(Word()));
@@ -194,6 +218,7 @@ namespace
 				const auto begin = Clock::now();
 				MakeBuffer();
 				m_spent += MillisecondsSince(begin);
+				NoteShaking();
 				++m_buffers;
 				for (float sample : m_buffer)
 				{
@@ -327,6 +352,8 @@ namespace
 			}
 		}
 
+		std::string m_shaking, m_lastShaking = "0 0";
+		int64_t m_nextNote = 0;
 		sound::Engine m_engine;
 		Id m_object = 1;
 		char **m_next = nullptr, **m_end = nullptr; // the words that are left

@@ -5,6 +5,7 @@
 // wheel bottom left, one big button for drift, brake and stunts bottom right, the item button beside it, pause top right.
 // It has no look back button and no stunt button of its own, and its paid All-Star button is left out.
 #include "HUDObjectID.h"
+#include "TouchEdits.h"
 #include "Libraries/Race/Source/RacingGame/WeaponType.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 
@@ -99,25 +100,21 @@ namespace TouchLayout
 		return 0;
 	}
 
-	// the control by tilting the device: the item button is at the left, and the two buttons are higher when the player wants
-	// them there (UserControlOptions::m_buttonPosition)
-	struct Tilt
+	// the control by tilting the device: the item button is at the left. (The original also has the buttons at three heights;
+	// here the player moves them, TouchEdits.h.)
+	inline bool& IsTilt()
 	{
-		bool m_on;
-		float m_raise;
-	};
-	inline Tilt& GetTilt()
-	{
-		static Tilt s_tilt = { false, 0.0f };
+		static bool s_tilt = false;
 		return s_tilt;
 	}
 	const float kTiltItemX = 0.1411f;  // from the left edge
 	const float kTiltItemDown = 0.1235f;  // lower than its place for touch
-	const float kTiltRaise[3] = { 0.36f, 0.18f, 0.0f };  // high, middle, low
-	inline void SetTilt(bool on, unsigned int buttonPosition)
+
+	// how much lower a place is than the item button, whose picture and arrows go along when the player makes it larger
+	inline float BelowItem(const Place& place)
 	{
-		GetTilt().m_on = on;
-		GetTilt().m_raise = buttonPosition < 3 ? kTiltRaise[buttonPosition] : 0.0f;
+		const float kItemUp = 0.3193f;
+		return TouchEdits::Of(place.m_object) == TouchEdits::kButton_Item ? kItemUp - place.m_y : 0.0f;
 	}
 
 	// a group's position and scale for the screen's shape; slide: how much of its way in is still to go; false for an object
@@ -136,20 +133,21 @@ namespace TouchLayout
 			float up = place.m_y;
 			bool right = place.m_right;
 			float slideX = place.m_slide;
-			if (GetTilt().m_on && place.m_right && place.m_bottom)
+			if (IsTilt() && TouchEdits::Of(object) == TouchEdits::kButton_Item)
 			{
-				up += GetTilt().m_raise;
-				if (object != HUD::HUD_OBJ_TABLET_ACCELERATION)
-				{
-					up -= kTiltItemDown;
-					across = kTiltItemX / SiffScreenFit::kDesignAspect;
-					right = false;
-					slideX = -slideX;
-				}
+				up -= kTiltItemDown;
+				across = kTiltItemX / SiffScreenFit::kDesignAspect;
+				right = false;
+				slideX = -slideX;
 			}
-			const float middleX = right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
-			const float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - up : SiffScreenFit::First(fit.m_y) + up;
+			float middleX = right ? SiffScreenFit::Last(fit.m_x) - across : SiffScreenFit::First(fit.m_x) + across;
+			float middleY = place.m_bottom ? SiffScreenFit::Last(fit.m_y) - up : SiffScreenFit::First(fit.m_y) + up;
 			*scale = place.m_size * 720.0f / place.m_pixels;
+			const TouchEdits::Edit edit = TouchEdits::Get(TouchEdits::Of(object));
+			middleX += edit.m_across;
+			middleY += edit.m_down;
+			middleY += BelowItem(place) * (edit.m_size - 1.0f);
+			*scale *= edit.m_size;
 			*x = middleX + slide * slideX / SiffScreenFit::kDesignAspect - *scale * place.m_middleX;
 			*y = middleY - *scale * place.m_middleY;
 			return true;
@@ -173,6 +171,6 @@ namespace TouchLayout
 	inline bool IsLeftOut(int object)
 	{
 		return object == HUD::HUD_OBJ_TABLET_STUNT || object == HUD::HUD_OBJ_TABLET_REAR_VIEW ||
-			(GetTilt().m_on && object == HUD::HUD_OBJ_TABLET_STEERING);
+			(IsTilt() && object == HUD::HUD_OBJ_TABLET_STEERING);
 	}
 }

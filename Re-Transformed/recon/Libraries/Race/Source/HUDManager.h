@@ -41,5 +41,8 @@ public:
 	HUD::HUDInstance* m_instances[5]; // +0x20
 	SePtr<SeInstanceViewportOverlayNode> m_overlayNode; // +0x34
 	HUD::HUDOverlayScene* m_overlayScene; // +0x3C
+	// not in the original: shown since the last update. The HUD updates at the display's frames, and a versus race hides parts of
+	// it at every tick (m_visible): without this the start of the race passes it by, when no frame comes in between
+	bool m_wasShown;
 };
 }

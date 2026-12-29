@@ -17,6 +17,11 @@
 #include "HUDObject_GMHealthBar.h"
 #include "HUDObject_GMPlayerHealth.h"
 #include "HUDObjectNames.h"
+#ifdef __ANDROID__
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudRequests.h"
+#include "Libraries/SeSumoTool/SumoTool/Hash.h"
+#endif
 #include "SlCore/Common/SlColour.h"
 #include "SlCore/Common/SlStringT.h"
 #include "HUDObject.h"
@@ -89,6 +94,13 @@ namespace HUD
 			sprintf_s(m_text.m_pBuffer, m_text.m_uSize, text);
 			const unsigned int count = g_HUDObjectNames[HUD::HUD_OBJ_TIMER_COUNT].m_hashes[m_viewColumn];
 			ToolSceneManager()->ChangeTextObjectString(count, &m_text);
+#ifdef __ANDROID__
+			if (HudOverlay::Has(count))  // not in the original: the iOS version puts the number inside the ring here
+			{
+				const HudRequests::Unnoted unnoted;
+				ToolSceneManager()->SetToKeyframe(count, Hash("TEXTCENTRAL"), false);
+			}
+#endif
 			if (m_barCount != m_lastBarCount)
 			{
 				if (m_lastBarCount != kNoCount)

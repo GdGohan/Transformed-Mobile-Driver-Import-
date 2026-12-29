@@ -106,14 +106,19 @@ final class MenuPainter {
           canvas, 0, -layout.above, layout.width, MenuLayout.HEIGHT + layout.above, 0xff0b2f8a, 0xff1560c8, 0xff061440);
       return;
     }
+    drawClearBackground(canvas);
+    drawGradient(
+        canvas, 0, -layout.above, layout.width, MenuLayout.HEIGHT + layout.above, 0xcc061c5e, 0x66103f9a, 0xe6051038);
+  }
+
+  /** The picture without the blue over it; only when the game's pictures are there. */
+  void drawClearBackground(Canvas canvas) {
     // the picture is 16 wide and 9 high, and covers the screen
     float scale = Math.max(layout.width / 16, (MenuLayout.HEIGHT + 2 * layout.above) / 9);
     box.set(layout.width / 2 - 8 * scale, 360 - 4.5f * scale, layout.width / 2 + 8 * scale, 360 + 4.5f * scale);
     fill.setAlpha(255);
     fill.setShader(null);
     canvas.drawBitmap(pictures.background, null, box, fill);
-    drawGradient(
-        canvas, 0, -layout.above, layout.width, MenuLayout.HEIGHT + layout.above, 0xcc061c5e, 0x66103f9a, 0xe6051038);
   }
 
   /** From the first colour above to the last below. */

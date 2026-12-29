@@ -29,6 +29,12 @@ namespace HUD
 
 		const unsigned int kTexture_Empty = HASH_HUD_Power_Up_blank_weapon_tga;
 		const unsigned int kTexture_Default = DESC_Power_Up_Red_Button;
+
+#ifdef __ANDROID__
+		// Not in the original: with the touch layout the number of shots is the iOS version's badge, in its place (TouchLayout.h)
+		bool g_touchCount = false;
+		unsigned int g_count = 0;
+#endif
 	}
 
 	HUDObject_PowerUp::HUDObject_PowerUp(unsigned int index)
@@ -44,6 +50,9 @@ namespace HUD
 		m_unknown38 = 12;
 		m_weapon = kNoWeapon;
 		m_count = 0;
+#ifdef __ANDROID__
+		g_touchCount = false;
+#endif
 	}
 
 	void HUDObject_PowerUp::ShowPowerUP(unsigned int show)
@@ -176,9 +185,6 @@ namespace HUD
 	}
 
 #ifdef __ANDROID__
-	// Not in the original: with the touch layout the number of shots is the iOS version's badge, in its place (TouchLayout.h)
-	static bool g_touchCount = false;
-	static unsigned int g_count = 0;
 	static void PowerUp_PlaceCount(unsigned int view, bool touch)
 	{
 		const unsigned int count = g_HUDObjectNames[HUD::HUD_OBJ_WEAPON_MULTIPLE].m_hashes[view];

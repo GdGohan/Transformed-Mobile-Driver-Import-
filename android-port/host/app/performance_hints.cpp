@@ -140,7 +140,7 @@ namespace
 			{
 				return 60;
 			}
-			return atoi(limit) <= 0 ? 144 : std::max(60, atoi(limit));
+			return atoi(limit) <= 0 ? 144 : atoi(limit);
 		}
 
 		bool Start()

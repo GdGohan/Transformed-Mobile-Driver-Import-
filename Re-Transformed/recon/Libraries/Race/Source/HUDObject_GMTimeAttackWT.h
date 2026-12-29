@@ -12,6 +12,9 @@ public:
 	virtual void Update(float) override; // 0x00714A10
 #ifdef __ANDROID__
 	virtual void Show(unsigned int flag) override;
+	// not in the original, as the next: the lights of the iOS version's panel, or the heads of the Windows version's
+	void ScreenChanged();
+	void UseLights();
 	void SetLightColour(unsigned int colour);
 #endif
 	virtual void StartTransition(unsigned int) {} // 0x0068CB30
@@ -30,5 +33,8 @@ public:
 	CSizedStringGen* m_text4; // +0x3C
 	float m_messageTimer; // +0x40
 	unsigned int m_targetIcon; // +0x44
+#ifdef __ANDROID__
+	unsigned int m_medals;  // the laps done
+#endif
 };
 }

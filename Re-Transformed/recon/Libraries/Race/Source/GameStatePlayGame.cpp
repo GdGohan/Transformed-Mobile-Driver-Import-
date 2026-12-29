@@ -113,6 +113,10 @@ void GameState_PlayGame::OnExit()
 	SecondaryScreenManager::ms_pSE_RTTI_SINGLETON->SetCloneRenderList(0, 0xFFFFFFFF);
 }
 
+#ifdef __ANDROID__
+const SlTouch* ControlTouch_FindSteering(const SlTouchPad* pad);  // ControlScheme.cpp
+#endif
+
 // the knob follows the touch, kept inside three quarters of the stick's ellipse
 static void GameStatePlayGame_KnobFollowsTouch(HUD::HUDManager* hud, unsigned int view, SlGamepad* gamepad, const CObjectEntry* map, bool newest)
 {
@@ -133,6 +137,9 @@ static void GameStatePlayGame_KnobFollowsTouch(HUD::HUDManager* hud, unsigned in
 	{
 		return;
 	}
+#ifdef __ANDROID__
+	const SlTouch* const touch = ControlTouch_FindSteering(gamepad->m_pTouchPads[0]);
+#else
 	const SlTouch* touch = 0;
 	{
 		float least = FLT_MAX;
@@ -146,6 +153,7 @@ static void GameStatePlayGame_KnobFollowsTouch(HUD::HUDManager* hud, unsigned in
 			}
 		}
 	}
+#endif
 	if (touch == 0)
 	{
 		return;
@@ -268,6 +276,9 @@ void GameState_PlayGame::BaseUpdate()
 		// Not steering: a touch offers itself to the stick; once one has been taken and the stick has been
 		// left long enough it goes back to its default place. The knob returns to the stick.
 		// the touch that began furthest left, where the stick is
+#ifdef __ANDROID__
+		const SlTouch* const touch = ControlTouch_FindSteering(gamepad->m_pTouchPads[0]);
+#else
 		const SlTouch* touch = 0;
 		{
 			float least = FLT_MAX;
@@ -281,10 +292,12 @@ void GameState_PlayGame::BaseUpdate()
 				}
 			}
 		}
+#endif
 		// not in the original: as the iOS version, a new touch on the left half of the screen, off the wheel, brings the
-		// wheel under it
+		// wheel under it; with the Windows version's buttons only when the player wants that
 #ifdef __ANDROID__
-		if (TouchMode::IsMobile() && touch != 0 && touch->m_startX < kTouchUnits * 0.5)
+		const bool isMobileWheel = TouchMode::IsMobile() || !TouchEdits::WheelStays();
+		if (isMobileWheel && touch != 0 && touch->m_startX < kTouchUnits * 0.5)
 		{
 			if (m_steeringIdleTime >= TouchLayout::kMoveSeconds)
 			{
@@ -298,7 +311,7 @@ void GameState_PlayGame::BaseUpdate()
 				m_steeringIdleTime = 0.0f;
 			}
 		}
-		else if (TouchMode::IsMobile())
+		else if (isMobileWheel)
 		{
 			m_steeringIdleTime += SeClockManager::ms_pSE_RTTI_SINGLETON->m_frameTime;
 		}

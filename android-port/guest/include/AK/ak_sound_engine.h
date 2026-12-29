@@ -21,7 +21,7 @@ namespace AK
 		inline void Term() {}
 	} // namespace MusicEngine
 
-	// the shaking of a game pad by sound: left out
+	// the shaking of a game pad by events
 	namespace MotionEngine
 	{
 		template <class... Any>
@@ -30,16 +30,23 @@ namespace AK
 			return AK_Success;
 		}
 
-		inline AKRESULT AddPlayerMotionDevice(AkUInt8, AkUInt32, AkUInt32)
+		inline AKRESULT AddPlayerMotionDevice(AkUInt8 player, AkUInt32, AkUInt32)
 		{
-			return AK_Fail;
+			h_SndShaker(player, 1, -1);
+			return AK_Success;
 		}
 
-		inline void RemovePlayerMotionDevice(AkUInt8, AkUInt32, AkUInt32) {}
+		inline void RemovePlayerMotionDevice(AkUInt8 player, AkUInt32, AkUInt32)
+		{
+			h_SndShaker(player, 0, -1);
+		}
 
-		inline void SetPlayerListener(AkUInt8, AkUInt8) {}
+		inline void SetPlayerListener(AkUInt8 player, AkUInt8 listener)
+		{
+			h_SndShaker(player, -1, listener);
+		}
 
-		inline void SetPlayerVolume(AkUInt8, AkReal32) {}
+		inline void SetPlayerVolume(AkUInt8, AkReal32) {} // (the game only ever says 1)
 	} // namespace MotionEngine
 
 	namespace SoundEngine

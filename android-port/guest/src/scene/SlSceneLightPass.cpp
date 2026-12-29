@@ -287,7 +287,8 @@ namespace
 		LightPass(SlRenderContext& context, SlSceneManager* scene, const Tasks& tasks)
 			: m_context(context), m_device(context.m_pDevice), m_scene(scene), m_tasks(tasks),
 			  m_occlusion(tasks.fog->m_ssaoTask.Get()), m_shadows(tasks.mask->m_shadowTask.Get()),
-			  m_output(m_occlusion != 0 ? m_occlusion->m_output.Get() : 0), m_blendsTwo(CanBlendTwo())
+			  m_output(m_occlusion != 0 ? m_occlusion->m_output.Get() : 0), m_blendsTwo(CanBlendTwo()),
+			  m_shadowOf(ShadowOf(m_shadows))
 		{
 		}
 
@@ -298,7 +299,7 @@ namespace
 				return false;
 			}
 			SetCamera();
-			if (!CompareSplits() || !ChoosePitches() || !ChoosePrograms(way))
+			if ((m_shadowOf != kNothingAtAll && !CompareSplits()) || !ChoosePitches() || !ChoosePrograms(way))
 			{
 				return false;
 			}
@@ -351,10 +352,33 @@ namespace
 			return true;
 		}
 
+		// What casts a shadow. With the shadows off only the world itself does, where a track has models for that.
+		enum Casters
+		{
+			kEverything,
+			kTheWorld,
+			kNothingAtAll
+		};
+
+		static Casters ShadowOf(const SlScenePSSMTask* shadows)
+		{
+			if (!SlScenePSSMTask::s_isOff || shadows == 0)
+			{
+				return kEverything;
+			}
+			const bool hasWorld = shadows->m_cascadeCount == 1 && shadows->m_useWorldSphere[0] != 0 &&
+								  shadows->m_worldSphere.m_sphere.W() > 0.0f;
+			return hasWorld ? kTheWorld : kNothingAtAll;
+		}
+
 		// Three splits, or two of which the last holds the whole world and so needs no third to fade into: the lowest
 		// shadow level.
 		bool HasUsualSplits() const
 		{
+			if (m_shadowOf != kEverything)
+			{
+				return true;
+			}
 			const unsigned int count = m_shadows->m_cascadeCount;
 			return count == kSplits || (count == kSplits - 1 && m_shadows->m_useWorldSphere[count - 1] != 0);
 		}
@@ -482,7 +506,10 @@ namespace
 			// (as the original: no fog near the ground while the fog itself is off, SlSceneSSAOFogTask::Process)
 			const bool hasGroundFog = m_context.m_fogParams.Z() != 0.0f && m_context.m_groundFog.Z() > 1e-06f;
 			unsigned int kind = (m_hasVolumes ? kVolumes : 0) | (hasGroundFog ? kGroundFog : 0) |
-								(SlScenePSSMTask::s_isOff ? kUnshadowed : isBroad ? kBroad : 0) |
+								(m_shadowOf == kNothingAtAll ? kUnshadowed
+									: m_shadowOf == kTheWorld ? kWorldOnly
+									: isBroad                 ? kBroad
+															  : 0) |
 								(s_hasShine ? 0 : kMatte);
 			if (m_way == kNarrowShadow)
 			{
@@ -529,7 +556,7 @@ namespace
 			{
 				return Refuse(kNoDampProgram);
 			}
-			if (ChosenFilter() == ShadowFilter::HalfSize && m_way != kFourTogether && !SlScenePSSMTask::s_isOff)
+			if (ChosenFilter() == ShadowFilter::HalfSize && m_way != kFourTogether && m_shadowOf == kEverything)
 			{
 				const bool isEven = (m_output->m_width & 1) == 0 && (m_output->m_height & 1) == 0;
 				m_hasHalfShadow = isEven && HalfShadowProgram(m_device) != 0 &&
@@ -661,6 +688,10 @@ namespace
 			m_constants[kBias][1] = mask.m_softFar / extent;
 			m_constants[kBias][2] = mask.m_softness;
 			m_constants[kBias][3] = mask.m_softness == 1.0f ? 1.0f : 0.0f;
+			if (m_shadowOf == kTheWorld)
+			{
+				m_constants[kBias][1] = SlScenePSSMTask::kWorldBias / (2.0f * m_shadows->m_worldSphere.m_sphere.W());
+			}
 
 			float* const size = m_constants[kShadowSize];
 			size[0] = static_cast<float>(m_shadowMap->m_width);
@@ -908,6 +939,7 @@ namespace
 		const SlScenePSSMTask* const m_shadows;
 		const SlTexture* const m_output; // the picture that the light goes to
 		const bool m_blendsTwo;
+		const Casters m_shadowOf;
 		const SlTexture* m_shadowMap = 0;
 		SlSceneLight* m_sun = 0;
 		SlCamera* m_camera = 0;

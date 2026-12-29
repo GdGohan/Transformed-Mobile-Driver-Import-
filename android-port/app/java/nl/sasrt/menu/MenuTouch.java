@@ -9,6 +9,8 @@ import nl.sasrt.sound.Sound;
 final class MenuTouch {
   /** How far a finger has to go before it scrolls. */
   private static final float DRAG_START = 12;
+  /** And how far to the side before it moves a slider. */
+  private static final float SLIDE_START = 6;
 
   private final MenuView menu;
   private final MenuItems items;
@@ -18,6 +20,8 @@ final class MenuTouch {
   private float startY;
   private float startPosition;
   private boolean isDragging;
+  /** The setting whose slider the finger moves. */
+  private MenuItem sliding;
 
   MenuTouch(MenuView menu) {
     this.menu = menu;
@@ -64,6 +68,17 @@ final class MenuTouch {
     if (velocity != null) {
       velocity.addMovement(event);
     }
+    MenuItem pressed = items.pressed;
+    if (!isDragging && sliding == null && pressed != null && pressed.isOnSlider(startX)
+        && Math.abs(x - startX) > SLIDE_START) {
+      sliding = pressed;
+      items.focusOn(pressed);
+      items.keptHelp = pressed.help;
+    }
+    if (sliding != null) {
+      sliding.slideAt(x);
+      return;
+    }
     if (!isDragging && canScroll() && Math.abs(y - startY) > DRAG_START) {
       isDragging = true;
       items.pressed = null;
@@ -83,11 +98,14 @@ final class MenuTouch {
     if (menu.page() == MenuView.Page.CREDITS) {
       return true;
     }
-    return menu.page() == MenuView.Page.SETTINGS && scroll.end > 0 && scroll.list.contains(startX, startY);
+    boolean hasList = menu.page() == MenuView.Page.SETTINGS || menu.page() == MenuView.Page.PADS;
+    return hasList && scroll.end > 0 && scroll.list.contains(startX, startY);
   }
 
   private void up(MotionEvent event, float x) {
-    if (isDragging) {
+    if (sliding != null) {
+      sliding.slid.run();
+    } else if (isDragging) {
       velocity.addMovement(event);
       velocity.computeCurrentVelocity(1000);
       scroll.fling(menu.layout.speedUp(velocity.getXVelocity(), velocity.getYVelocity()));
@@ -104,6 +122,9 @@ final class MenuTouch {
         item.step.accept(-1);
       } else if (x > item.higherFrom) {
         item.step.accept(1);
+      } else if (item.isOnSlider(x)) {
+        item.slideAt(x);
+        item.slid.run();
       } else {
         Sound.make(Sound.NAVIGATE);
       }
@@ -119,6 +140,7 @@ final class MenuTouch {
 
   private void letGo() {
     items.pressed = null;
+    sliding = null;
     scroll.isHeld = false;
     if (velocity != null) {
       velocity.recycle();

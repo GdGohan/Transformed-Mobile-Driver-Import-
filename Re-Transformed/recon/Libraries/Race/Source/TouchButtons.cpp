@@ -209,7 +209,7 @@ namespace HUD
 	int TabletObject::MoveTo(float x, float y)
 	{
 		CObjectEntry* const area = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_object2C].m_hashes[m_viewColumn]);
-		if (area == 0)
+		if (area == 0 || TouchEdits::WheelStays())
 		{
 			return 0;
 		}
@@ -222,6 +222,10 @@ namespace HUD
 		const float bottom = SiffScreenFit::Last(fit.m_y) - (corners[5] - corners[1]) * 0.5f - TouchLayout::kMoveMargin;
 		x = Most(left, Least(x, right));
 		y = Most(top, Least(y, bottom));
+		if ((corners[0] + corners[2]) * 0.5f - m_movedX > right)
+		{
+			return 0;  // the player has put it further than it goes
+		}
 		const float dx = x - (corners[0] + corners[2]) * 0.5f;
 		const float dy = y - (corners[1] + corners[5]) * 0.5f;
 		if (fabsf(dx) < TouchLayout::kMoveLeast && fabsf(dy) < TouchLayout::kMoveLeast)
@@ -316,7 +320,7 @@ namespace HUD
 		{
 			return false;
 		}
-		TouchLayout::SetTilt(tilt, player->m_pUser->m_controlOptions.m_buttonPosition);
+		TouchLayout::IsTilt() = tilt;
 		const unsigned int group = g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn];
 		if (TouchLayout::IsLeftOut(m_eObjectID))
 		{

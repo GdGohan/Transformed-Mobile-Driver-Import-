@@ -1,76 +1,90 @@
+<div align="center">
+
 # Transformed Mobile
 
-![A race with the touch controls: Sonic on Ocean View, the steering wheel on the left, the item and drift buttons on the right](android-port/docs/race.jpg)
+Unofficial Android port of *Sonic & All-Stars Racing Transformed* by JustMLC, based on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap
 
-Unofficial Android port of *Sonic & All-Stars Racing Transformed*: the PC version running natively on 64-bit phones and tablets, with the touch controls, race screen and pause menu of the iOS version.
+<a href="https://github.com/JustMLC4real/Transformed-Mobile/releases/latest"><img height="28" alt="Download the latest version" src="https://img.shields.io/badge/Download-latest%20version-1a73e8?style=for-the-badge&logo=android&logoColor=white"></a>
 
-Built on [Re-Transformed](https://github.com/Tyaap/Re-Transformed) by Tyaap, the rebuilt C++ source of the PC version.
-It is not an emulator: the game's own source is compiled for ARM64, and its Direct3D 9 runs on Vulkan through [DXVK](https://github.com/doitsujin/dxvk).
+[![Newest version](https://img.shields.io/github/v/release/JustMLC4real/Transformed-Mobile?label=version&color=1a73e8)](https://github.com/JustMLC4real/Transformed-Mobile/releases/latest) [![Downloads](https://img.shields.io/github/downloads/JustMLC4real/Transformed-Mobile/total?color=1a73e8)](https://github.com/JustMLC4real/Transformed-Mobile/releases) ![Android 11 or newer, Vulkan 1.3](https://img.shields.io/badge/Android%2011%2B-Vulkan%201.3-3ddc84?logo=android&logoColor=white) [![GPL 3](https://img.shields.io/badge/license-GPL%203-555)](LICENSE.txt)
 
-This repository contains no game files or assets, and neither does the app.
-To play you need your own copy of both versions:
+![Sonic's car, about to leave the start line on Ocean View](android-port/docs/race.jpg)
 
-| Your copy of | Used for |
-|---|---|
-| The PC version (Steam) | the tracks, cars, sound, movies and menus |
-| The iOS version (an `.ipa` file) | the touch buttons, race screen, track introduction, pause menu and options |
+</div>
 
-## What it does
+## What you need
 
-- **Full resolution at 60 fps.** The default level runs at the screen's own resolution with the PC version's graphics. See [Performance](#performance).
-- **The touch controls of the iOS version.** Automatic throttle, a steering wheel under the left thumb, one button for drifting and stunts, and an item button to tap or swipe. Steering by tilting the device works too.
-- **Or those of the Windows version.** One setting switches the buttons, the race screen, the pause menu and the options together.
-- **Controllers.** Connect one at any moment and the game switches to it.
-- **Any screen shape.** The race screen hangs from the screen's real edges, from 4:3 tablets to ultrawide phones, and on a wide screen so do the menus.
-- **Five picture levels.** Very low, Low, Medium, High and Ultra, each adjustable setting by setting, and a test that tells which one suits your device.
-- **Its own start screen** in the style of the game, in six languages, with the game's own music, pictures and letters taken from your copy.
-- **Quick start.** A setting that skips the logos and the movie, straight to the title screen.
-- **DLC.** The DLC that comes with the PC version works: Outrun Bay, Metal Sonic and Ryo Hazuki.
-- **Less pop-in.** Things that the PC version hides by mistake, such as Ocean View's rainbow at the start line, are always drawn.
-- **Unlock everything.** A setting that opens all characters, tracks and modes. Your own progress is kept apart.
-- **Your progress.** Loads the PC version's save file, and exports yours in the same format.
-- **Updates from the app itself.** Your files, progress and settings stay.
+- A 64-bit phone or tablet with Android 11 or newer and Vulkan 1.3, and about 8 GB of free space
+- Your own copy of the PC version (Steam): the tracks, cars, sound and movies come from it
+- Your own copy of the iOS version (an `.ipa` file): the touch buttons and race screen come from it
+
+There are no game files here, and none in the app.
 
 ## Installing
 
-You need a 64-bit device with Android 11 or newer, Vulkan 1.3, and about 8 GB free besides your two copies. The app tells you when your device has no Vulkan 1.3: the game can't run on it then.
+1. Put both copies on your phone, for instance in Downloads. A folder, `.zip`, `.7z` or `.rar` is fine.
+2. Install the app, open it and choose both.
+3. Press **Start copying** and wait: it copies 6 to 8 GB.
+4. The app then replaces itself by one with the icon of the iOS version, and closes. Open it again and play.
 
-1. Put both copies on the device, for instance in Downloads: the PC version as a folder, `.zip`, `.7z`, `.rar` or `.tar`, and the iOS version as its `.ipa` (also fine in a `.zip`, or unpacked). iOS versions 1.1 and 2.0 were tried.
-2. Install and open the app, choose both, and press **Start copying**. The app checks whether they are complete. Android first asks you to let the app install something: that is for step 4.
-3. The app copies the 6 to 8 GB that the game needs, and gets the game's own look out of your files.
-4. Then the app replaces itself by the same one with the icon of your iOS version, and closes. Open it again and play.
+New versions come through the app itself. Your files, settings and saves stay.
 
-Another iOS version should work too. If the app does not know its icon, step 4 is left out and the plain icon stays. If its touch buttons are different, you get those of the Windows version.
+## What is in it
 
-What you chose is never changed, and may go afterwards.
+- Touch controls from the iOS version or the Windows version, or steering by tilting; you can move the buttons and change their size
+- Controllers, with vibration and buttons of your own choice
+- Five picture levels, from Very low to Ultra, and a test that tells which one fits your device
+- The DLC that comes with the PC version: Outrun Bay, Metal Sonic and Ryo Hazuki
+- You can load your save from the PC version, and export it again
+- Settings for quick start, unlocking everything, an FPS counter and a limit of 30 frames a second
 
-## Controls
+## Something wrong?
+
+Press **SAVE LOG** at the top left of the start screen, and then **REPORT A PROBLEM**. It fills in your phone and version for you. You can also [open an issue](https://github.com/JustMLC4real/Transformed-Mobile/issues) yourself.
+
+<details>
+<summary><b>More about installing</b></summary>
+
+iOS versions 1.1 and 2.0 were tried. Another iOS version should work too. If the app does not know its icon, step 4 is left out and the plain icon stays. If its touch buttons are different, you get those of the Windows version.
+
+The app does not change the copies you chose. You can delete them when it is done.
+
+</details>
+
+<details>
+<summary><b>Controls</b></summary>
 
 | | Mobile (default) | Windows |
 |---|---|---|
 | Throttle | automatic | automatic |
-| Steer | wheel, comes to where the thumb lands | wheel, fixed |
+| Steer | wheel, comes to where the thumb lands | wheel, stays in place |
 | Drift and brake | hold the large button | hold its button |
 | Stunts | flick on the large button | drag its own button |
 | Items | tap; swipe up or down to throw forwards or backwards | tap; steer up or down |
 | Pause | button top right, or Android's back | button, or Android's back |
 
-The pause menu and the main menu have the option pages of the mobile version: sound, tilting and touch, with settings for each way of steering.
+In the app, under Settings, General, you can choose a fixed or a moving wheel for both, or steer by tilting your device.
 *Inverted flight* and *inverted stunts* mean the same in every menu; the Windows version's stunt setting said the opposite of what it did.
 
-## Picture levels
+</details>
+
+<details>
+<summary><b>Picture levels</b></summary>
 
 | Level | 3D resolution | Meant for |
 |---|--:|---|
-| Very low | 35% | devices on which Low is too slow: a coarse picture, without shadows |
+| Very low | 35% | devices on which Low is too slow: a coarse picture, with only the shadows of the track itself |
 | Low | 60% | lighter devices, or long play on one charge |
 | Medium | 75% | smooth, even when the device gets hot |
 | **High** (default) | 100% | native resolution, with the PC version's graphics |
 | Ultra | 100% | Re-Transformed's better shadows, reflections and filtering, for the fastest devices |
 
-Buttons and texts always stay at full resolution. Nothing is lowered behind your back.
+Buttons and texts always stay at full resolution. The game never changes the level by itself.
 
-## Performance
+</details>
+
+<details>
+<summary><b>Performance</b></summary>
 
 The port is mainly tested and optimised on **Mali** (a Mali-G720 MC8 at 2772×1272). Other graphics chips should work, but have had far less testing.
 
@@ -82,13 +96,19 @@ The port is mainly tested and optimised on **Mali** (a Mali-G720 MC8 at 2772×12
 
 What makes the difference is mostly lighting in one pass instead of four, shadows filtered at half size with exact edges, half precision where the game asks for it, and fewer full-screen passes and waits in DXVK. None of it lowers the picture's quality.
 
-## What does not work
+</details>
+
+<details>
+<summary><b>What does not work</b></summary>
 
 - Online play and leaderboards: they need Steam.
 - The Yogscast DLC (Simon), which is sold separately.
 - Everything the iOS version sold, such as buying All-Star moves, is left out.
 
-## Building
+</details>
+
+<details>
+<summary><b>Building it yourself</b></summary>
 
 See [BUILDING.md](android-port/BUILDING.md). It builds on Windows, and also asks for your own copies of both versions.
 
@@ -101,10 +121,12 @@ See [BUILDING.md](android-port/BUILDING.md). It builds on Windows, and also asks
 | `android-port\scripts\`, `build.py` | The build |
 | `android-port\dev\`, `test\` | Tools to try things out with, and tests |
 
+</details>
+
 ## Credits
 
-- **[Tyaap](https://github.com/Tyaap/Re-Transformed)**: Re-Transformed, without which this would not exist. Used with permission, without its third-party upscalers.
-- **JustMLC**: Android version.
+- JustMLC: the Android port.
+- [Tyaap](https://github.com/Tyaap/Re-Transformed): Re-Transformed, without which this would not exist. Used with permission, without its third-party upscalers.
 - [DXVK](https://github.com/doitsujin/dxvk), [jxrlib](https://github.com/4creators/jxrlib), [libarchive](https://github.com/libarchive/libarchive) and [XZ Utils](https://github.com/tukaani-project/xz).
 - SEGA and Sumo Digital made the game. This project is not made, approved or supported by them. *Sonic* is a trademark of SEGA.
 

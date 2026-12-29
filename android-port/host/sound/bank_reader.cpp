@@ -1,6 +1,7 @@
 #include "bank_reader.h"
 #include "node_reader.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace sound
@@ -162,9 +163,10 @@ namespace sound
 		case ObjectType::kSharedEffect:
 			ReadEffect(id, in);
 			break;
-		case ObjectType::kMotionBus:
-		case ObjectType::kMotionObject:
 		case ObjectType::kOwnEffect:
+			ReadOwnEffect(id, in);
+			break;
+		case ObjectType::kMotionBus:
 			in.SkipRest();
 			break;
 		case ObjectType::kBus:
@@ -280,6 +282,37 @@ namespace sound
 			effect.settings.assign(in.Next(), in.Next() + size);
 		}
 		m_library.effects[id] = std::move(effect);
+		in.SkipRest();
+	}
+
+	void BankReader::ReadOwnEffect(Id id, ByteReader& in)
+	{
+		const unsigned kByEnvelope = 2;
+		if (in.U32() == Shake::kPlugin)
+		{
+			Shake shake;
+			in.Skip(4); // its size
+			shake.period = in.Float();
+			shake.period *= in.Float();
+			in.Skip(4); // how long it lasts, for a third way that the game doesn't use
+			shake.attack = in.Float();
+			shake.decay = in.Float();
+			shake.sustain = in.Float();
+			shake.release = in.Float();
+			shake.sustainLevel = powf(10, in.Float() / 20);
+			shake.isByEnvelope = in.U16() == kByEnvelope;
+			in.Repeat(in.U16(),
+				[&, motor = 0]() mutable
+				{
+					Curve curve;
+					in.ReadPoints(curve, in.U16());
+					if (motor < 2)
+					{
+						shake.motors[motor++] = std::move(curve);
+					}
+				});
+			m_library.shakes[id] = std::move(shake);
+		}
 		in.SkipRest();
 	}
 

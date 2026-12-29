@@ -86,32 +86,41 @@ final class MenuItems {
     }
   }
 
+  /** Whether a pad is in the page's panel. */
+  boolean isInPanel() {
+    return usesPad && !items.isEmpty() && focused().isInPanel;
+  }
+
   /** The one that the pad is at. */
   MenuItem focused() {
     return items.get(Math.min(focus, items.size() - 1));
   }
 
-  /** The nearest item in a direction, of which one is 0 and the other 1 or -1; or null. */
+  /** The nearest item in a direction, of which one is 0 and the other 1 or -1, on this side of the panel's edge; or null. */
   MenuItem nearest(int directionX, int directionY) {
-    RectF from = focused().area;
+    MenuItem focused = focused();
+    RectF from = focused.area;
     MenuItem nearest = null;
     float least = 1e9f;
     for (MenuItem item : items) {
-      if (item.index == focus) {
+      if (item == focused || item.isInPanel != focused.isInPanel) {
         continue;
       }
       RectF to = item.area;
       float ahead;
       float beside;
+      boolean isBeyond; // not over or under it, but only wider
       if (directionX != 0) {
         ahead = directionX * (to.centerX() - from.centerX());
         beside = Math.max(0, Math.max(to.top - from.bottom, from.top - to.bottom));
+        isBeyond = directionX > 0 ? to.left > from.centerX() : to.right < from.centerX();
       } else {
         ahead = directionY * (to.centerY() - from.centerY());
         beside = Math.max(0, Math.max(to.left - from.right, from.left - to.right));
+        isBeyond = directionY > 0 ? to.top > from.centerY() : to.bottom < from.centerY();
       }
       float distance = ahead + beside * 3;
-      if (ahead >= 4 && distance < least) {
+      if (isBeyond && distance < least) {
         least = distance;
         nearest = item;
       }

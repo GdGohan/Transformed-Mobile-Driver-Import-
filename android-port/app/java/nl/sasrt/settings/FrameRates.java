@@ -119,7 +119,9 @@ public final class FrameRates {
    * is about as fast as the lowest.
    */
   public int bestLevel(DeviceTest test) {
-    int lowest = at(test, Options.VERY_LOW, true);
+    int[] values = valuesOf(Options.VERY_LOW);
+    values[SettingList.FRAME_RATE] = Math.max(values[SettingList.FRAME_RATE], 60); // (what it can do, not a limit of 30)
+    int lowest = rate(test, Options.VERY_LOW, true, values[SettingList.RESOLUTION], values);
     for (int level = Options.LEVELS.length - 1; level > Options.VERY_LOW; level--) {
       if (!test.canHave(level)) {
         continue;

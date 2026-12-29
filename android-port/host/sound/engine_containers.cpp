@@ -18,6 +18,9 @@ namespace sound
 		case ObjectType::kSound:
 			StartSound(node, playing, parent, fade, when);
 			break;
+		case ObjectType::kMotionObject:
+			StartShaking(node, playing, fade);
+			break;
 		case ObjectType::kRandomContainer:
 			if (node.random.isContinuous)
 			{

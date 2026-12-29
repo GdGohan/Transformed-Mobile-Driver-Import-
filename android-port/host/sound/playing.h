@@ -142,4 +142,17 @@ namespace sound
 		{
 		}
 	};
+
+	// What shakes the controllers of the players that hear its object.
+	struct Shaking
+	{
+		const Node* node;
+		Playing* playing;
+		const Shake* shake;
+		int64_t played = 0;        // frames
+		bool isEndless = false;    // until it is stopped
+		Ramp fade{};
+		int pauses = 0;
+		bool isStopping = false;
+	};
 } // namespace sound

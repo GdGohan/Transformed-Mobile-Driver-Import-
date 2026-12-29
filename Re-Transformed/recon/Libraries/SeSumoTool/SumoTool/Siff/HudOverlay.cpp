@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "TouchMode.h"
+#include "HudRequests.h"
 #include "SiffLoader.h"
 #include "FontManager.h"
 #include "ObjectDefManager.h"
@@ -12,8 +13,22 @@
 
 namespace HudOverlay
 {
+	const Siff::Object::TableEntry* FindEntry(const Siff::Object::Header* library, unsigned int id)
+	{
+		if (library->m_count == 0)
+		{
+			return 0;
+		}
+		const unsigned int slot = (library->m_pDisplacements[id % library->m_count] ^ id) % library->m_count;
+		const Siff::Object::TableEntry* const entry = &library->m_pEntries[slot];
+		return entry->m_id == id ? entry : 0;
+	}
+
 	namespace
 	{
+		bool s_isUsed = true;
+		const SiffLoadSet* s_pHudLoadSet;  // the one with the race HUD
+
 		// how a part of the file hangs in the screen
 		enum Side
 		{
@@ -59,6 +74,7 @@ namespace HudOverlay
 			SiffLoadSet* m_pLoadSet;  // that it is in, or 0
 			bool m_read;
 			bool m_fontsIn;
+			bool m_inFront;
 		};
 
 		// The parts of the race HUD (HUD_1PLAYER_P1) and the screen's edges that each hangs from: left -1, right 1, neither 0; top
@@ -126,17 +142,6 @@ namespace HudOverlay
 				}
 			}
 			return 0;
-		}
-
-		const Siff::Object::TableEntry* FindEntry(const Siff::Object::Header* library, unsigned int id)
-		{
-			if (library->m_count == 0)
-			{
-				return 0;
-			}
-			const unsigned int slot = (library->m_pDisplacements[id % library->m_count] ^ id) % library->m_count;
-			const Siff::Object::TableEntry* const entry = &library->m_pEntries[slot];
-			return entry->m_id == id ? entry : 0;
 		}
 
 		// the name of an object's key frame list: a group begins with it, a text or a picture has two other names first
@@ -232,13 +237,33 @@ namespace HudOverlay
 			return *reinterpret_cast<const File*>(state.m_pFile);
 		}
 
+		// the file's objects in front of the Windows version's, or aside
+		void PutInFront(State& state, bool inFront)
+		{
+			if (state.m_pLoadSet == 0 || state.m_inFront == inFront)
+			{
+				return;
+			}
+			state.m_inFront = inFront;
+			Siff::Object::Header* const library = At<Siff::Object::Header>(state, Head(state).m_library);
+			SiffObjectDefManager& objects = state.m_pLoadSet->m_objectDefs;
+			if (inFront)
+			{
+				objects.RegisterObjectDefLibrary(library, state.m_pLoadSet);
+			}
+			else
+			{
+				objects.UnregisterObjectDefLibrary(library);
+			}
+		}
+
 		void Detach(State& state)
 		{
 			if (state.m_pLoadSet == 0)
 			{
 				return;
 			}
-			state.m_pLoadSet->m_objectDefs.UnregisterObjectDefLibrary(At<Siff::Object::Header>(state, Head(state).m_library));
+			PutInFront(state, false);
 			if (state.m_fontsIn)
 			{
 				g_font_manager.UnregisterFontPack(At<Siff::Font::Header>(state, Head(state).m_fonts));
@@ -305,8 +330,8 @@ namespace HudOverlay
 			}
 		}
 
-		// a load set got an object library: with the race HUD's, the file's objects go in front of it
-		void PutInFront(const Siff::Object::Header* library, SiffLoadSet* loadSet, int screen)
+		// a load set got an object library: with the race HUD's, the file's objects join it
+		void Attach(const Siff::Object::Header* library, SiffLoadSet* loadSet, int screen)
 		{
 			State& state = Get(screen);
 			Read(state, screen);
@@ -333,24 +358,43 @@ namespace HudOverlay
 				MoveToTopAndBottom(state, fit.m_y);
 			}
 			state.m_pLoadSet = loadSet;
-			loadSet->m_objectDefs.RegisterObjectDefLibrary(At<Siff::Object::Header>(state, head.m_library), loadSet);
+			PutInFront(state, s_isUsed);
 		}
 
 		// the object in the file, or 0
 		const Siff::Object::TableEntry* FindOwn(unsigned int id, int screen)
 		{
 			const State& state = Get(screen);
-			return state.m_pLoadSet != 0 ? FindEntry(At<Siff::Object::Header>(state, Head(state).m_library), id) : 0;
+			return state.m_inFront ? FindEntry(At<Siff::Object::Header>(state, Head(state).m_library), id) : 0;
 		}
 	}
 
 	void ObjectsLoaded(const Siff::Object::Header* library, SiffLoadSet* loadSet)
 	{
 		MoveToEdges(library, loadSet);
+		if (IsRaceHud(library))
+		{
+			HudRequests::SetHud(library);
+			s_pHudLoadSet = loadSet;
+		}
 		for (int i = 0; i < kScreenCount; ++i)
 		{
-			PutInFront(library, loadSet, i);
+			Attach(library, loadSet, i);
 		}
+	}
+
+	void Use(bool isUsed)
+	{
+		s_isUsed = isUsed;
+		for (int i = 0; i < kScreenCount; ++i)
+		{
+			PutInFront(Get(i), isUsed);
+		}
+	}
+
+	bool IsUsed()
+	{
+		return s_isUsed;
 	}
 
 	bool IsRaceHud(const Siff::Object::Header* library)
@@ -370,6 +414,11 @@ namespace HudOverlay
 
 	void Unloaded(const SiffLoadSet* loadSet)
 	{
+		if (loadSet == s_pHudLoadSet)
+		{
+			HudRequests::SetHud(0);
+			s_pHudLoadSet = 0;
+		}
 		for (int i = 0; i < kScreenCount; ++i)
 		{
 			if (Get(i).m_pLoadSet == loadSet)

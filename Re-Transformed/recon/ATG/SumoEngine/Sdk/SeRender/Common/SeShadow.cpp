@@ -196,7 +196,7 @@ void SeInstanceShadowNode::OnUpdateShadowParams(SlRenderContext&, void* data)
 		{
 		case 0:
 			task->m_cascadeCount = most > 2 ? 2 : most;
-			UseWorldSphere(*task.Get(), 1);
+			UseWorldSphere(*task.Get(), most > 1 ? 1 : 0); // (not in the original: a single split)
 			task->m_splitDistance[0] = 17.5f;
 			task->m_autoSplitDistances = 0;
 			task->m_splitDistance[1] = 200.0f;

@@ -19,6 +19,7 @@
 #include <math.h>
 #ifdef __ANDROID__
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudRequests.h"
 #include "Libraries/SeSumoTool/SumoTool/Siff/SiffScreenFit.h"
 #endif
 #include <stdio.h>
@@ -46,6 +47,9 @@ namespace HUD
 		m_delta = new CSizedStringGen(kWT_TextSize);
 		m_text4 = new CSizedStringGen(kWT_TextSize);
 		m_messageTimer = 0.0f;
+#ifdef __ANDROID__
+		m_medals = 0;
+#endif
 		ClearText();
 	}
 
@@ -77,10 +81,36 @@ namespace HUD
 	void HUDObject_GMTimeAttackWT::Show(unsigned int flag)
 	{
 		HUDObject::Show(flag);
-		if (m_on == 0 || !TimeAttack_HasLights(m_viewColumn))
+		if (m_on != 0 && TimeAttack_HasLights(m_viewColumn))
+		{
+			UseLights();
+		}
+	}
+
+	void HUDObject_GMTimeAttackWT::ScreenChanged()
+	{
+		if (m_on == 0)
 		{
 			return;
 		}
+		if (TimeAttack_HasLights(m_viewColumn))
+		{
+			UseLights();
+			const unsigned int kColours[] = { 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF };
+			SetLightColour(kColours[m_medals]);
+			return;
+		}
+		for (unsigned int i = 0; i < 3; ++i)
+		{
+			const unsigned int head = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_WT_HEAD_1 + i].m_hashes[m_viewColumn];
+			ToolSceneManager()->SetOverrideType(head, OverrideType_None);
+			ToolSceneManager()->SetNewTexture(head, i <= m_medals ? m_targetIcon : kTexture_Blank);
+		}
+	}
+
+	void HUDObject_GMTimeAttackWT::UseLights()
+	{
+		const HudRequests::Unnoted unnoted;
 		SceneManager* const scenes = ToolSceneManager();
 		for (unsigned int i = 0; i < 3; ++i)
 		{
@@ -156,6 +186,12 @@ namespace HUD
 			ToolSceneManager()->ChangeTextObjectString(deltaObject, deltaText);
 			HUD_SetObjectColour(m_viewColumn, HUD::HUD_OBJ_TIME_CENTRAL_LAP_WT, SlColour<0, 1, 2, 3>(colour));
 		}
+#ifdef __ANDROID__
+		if (medal == 1 || medal == 2)
+		{
+			m_medals = static_cast<unsigned int>(medal);
+		}
+#endif
 		if (medal == 1)
 		{
 			const unsigned int timeAttackMessageTextWt = g_HUDObjectNames[HUD::HUD_OBJ_TIME_ATTACK_MESSAGE_TEXT_WT].m_hashes[m_viewColumn];
@@ -211,6 +247,7 @@ namespace HUD
 #ifdef __ANDROID__
 		if (TimeAttack_HasLights(m_viewColumn))  // (not in the original: the iOS version's slides in)
 		{
+			const HudRequests::Unnoted unnoted;
 			showScenes->PlayObjectAnimByHash(timeAttackMessageTextWt, Hash("TIMEATTACKMESSAGE_ON_START"), Hash("TIMEATTACKMESSAGE_ON_END"), PLAYBACK_LINEAR, true);
 		}
 #endif
@@ -257,6 +294,7 @@ namespace HUD
 
 		m_targetIcon = target;
 #ifdef __ANDROID__
+		m_medals = 0;
 		if (TimeAttack_HasLights(m_viewColumn))
 		{
 			SetLightColour(0xFF00FF00);

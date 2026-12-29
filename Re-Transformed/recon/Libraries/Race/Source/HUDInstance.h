@@ -89,6 +89,15 @@ public:
 	void Update(float);  // 0x00672F20
 	void Create(unsigned int, GenHashTable_HUDHashes);  // 0x00673360
 
+#ifdef __ANDROID__
+	// not in the original: the same moment of the race on the iOS version's screen, or on the Windows version's
+	void ChangeScreen(bool isMobile);
+	// whether its scene is off the screen (Hide): HUDManager::m_visible also goes when only some parts are hidden
+	bool IsHidden() const;
+	// the parts that some touch layouts leave out, for a game pad again
+	void ShowPadParts();
+#endif
+
 	unsigned int m_viewport; // +0x0
 	int m_mode; // +0x4
 	float m_transitionTimer; // +0x8
@@ -98,6 +107,9 @@ public:
 	HUD::HUDObject* m_elements[HUDElement_Count]; // +0x18
 	SePtr<HUD::DisplayListNode> m_displayList; // +0xD0
 	unsigned int m_sceneHash; // +0xD8
+#ifdef __ANDROID__
+	unsigned int m_enabled;  // the parts of this kind of race (Create)
+#endif
 };
 }
 

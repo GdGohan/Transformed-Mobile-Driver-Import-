@@ -66,7 +66,7 @@ def add_all(variants, for_measuring):
     variants.add(variants.source(b'sampler2D lum : register(s15);'), target='ps_2_0')
 
     light = variants.source(b'#ifndef TEST\n#define TEST 0')
-    for volumes, broad, height, matte in itertools.product('01', '01234', '01', '01'):
+    for volumes, broad, height, matte in itertools.product('01', '012345', '01', '01'):
         variants.add(light, f'VOLUMES={volumes}', f'BROAD={broad}', f'HEIGHT={height}', f'MATTE={matte}')
     for height in '01':
         variants.add(light, 'VOLUMES=0', 'BROAD=0', f'HEIGHT={height}', 'DAMP=1')

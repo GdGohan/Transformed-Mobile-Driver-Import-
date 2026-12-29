@@ -66,11 +66,20 @@ final class MenuLayout {
   }
 
   float x(MotionEvent event) {
-    return (isTurned ? event.getY() : event.getX()) / unit;
+    return x(event, 0);
   }
 
   float y(MotionEvent event) {
-    return (isTurned ? screenWidth - event.getX() : event.getY()) / unit - above;
+    return y(event, 0);
+  }
+
+  /** Of one of several fingers. */
+  float x(MotionEvent event, int finger) {
+    return (isTurned ? event.getY(finger) : event.getX(finger)) / unit;
+  }
+
+  float y(MotionEvent event, int finger) {
+    return (isTurned ? screenWidth - event.getX(finger) : event.getY(finger)) / unit - above;
   }
 
   /** How fast the page moves up, in units, when a finger moves so fast over the screen. */

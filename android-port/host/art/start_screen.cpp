@@ -86,8 +86,43 @@ namespace art
 			{"value_gloss", 0x1c5cb5a3},
 			{"scroll", 0xeff51a47},
 			{"scroll_pill", 0x802d13c4},
+			{"pad_front", 0xad924581},
+			{"pad_top", 0xea0de0f8},
 		};
+
+		// The buttons of a controller, which are letters of one of the shared scene's fonts.
+		const Id kPadFont = 0x9109ff04;
+
+		struct PadButton
+		{
+			const char* file;
+			uint16_t letter;
+		};
+
+		const std::vector<PadButton> kPadButtons = {
+			{"pad_a", 0xf000},
+			{"pad_b", 0xf001},
+			{"pad_x", 0xf002},
+			{"pad_y", 0xf003},
+			{"pad_lb", 0xf004},
+			{"pad_lt", 0xf005},
+			{"pad_rb", 0xf006},
+			{"pad_rt", 0xf007},
+			{"pad_start", 0xf008},
+			{"pad_back", 0xf00e},
+		};
+
 		const Id kDinFont = 0x5704cd65, kBoldFont = 0xfcab1844;
+
+		void SavePart(const Sheet& sheet, const Cut& cut, const std::string& path)
+		{
+			Bytes pixels;
+			for (int y = 0; y < cut.Height(); ++y)
+			{
+				Append(pixels, sheet.At(cut.left, cut.top + y), size_t(cut.Width()) * 4);
+			}
+			SavePng(path, cut.Width(), cut.Height(), 4, pixels);
+		}
 
 		void SavePictures(PcScene& scene, const std::vector<Wanted>& wanted, const std::string& out)
 		{
@@ -95,12 +130,30 @@ namespace art
 			{
 				Cut cut;
 				const Sheet& sheet = scene.SheetWith(item.picture, cut);
-				Bytes pixels;
-				for (int y = 0; y < cut.Height(); ++y)
+				SavePart(sheet, cut, out + "/" + item.file + ".png");
+			}
+		}
+
+		void SavePadButtons(PcScene& scene, const std::string& out)
+		{
+			const Font& font = FindFont(scene.fonts, kPadFont);
+			for (const PadButton& button : kPadButtons)
+			{
+				const auto glyph = std::find_if(font.glyphs.begin(), font.glyphs.end(),
+					[&](const Glyph& other) { return other.letter == button.letter; });
+				if (glyph == font.glyphs.end())
 				{
-					Append(pixels, sheet.At(cut.left, cut.top + y), size_t(cut.Width()) * 4);
+					Fail("a button of the controller is missing in the game's files");
 				}
-				SavePng(out + "/" + item.file + ".png", cut.Width(), cut.Height(), 4, pixels);
+				Cut page;
+				const Sheet& sheet = scene.SheetWith(glyph->picture, page);
+				const Cut cut = {page.left + glyph->x, page.top + glyph->y, page.left + glyph->x + glyph->width,
+					page.top + glyph->y + glyph->height};
+				if (glyph->x < 0 || glyph->y < 0 || cut.right > page.right || cut.bottom > page.bottom)
+				{
+					Fail("a button of the controller is damaged in the game's files");
+				}
+				SavePart(sheet, cut, out + "/" + button.file + ".png");
 			}
 		}
 
@@ -226,6 +279,7 @@ namespace art
 		{
 			PcScene shared(data, list, "commonprojects/commonprojects_en");
 			SavePictures(shared, kSharedParts, out);
+			SavePadButtons(shared, out);
 		}
 		{
 			PcScene raceScreen(data, list, "hud_elements/hud_elements_en");

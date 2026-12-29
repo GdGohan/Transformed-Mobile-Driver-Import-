@@ -26,11 +26,11 @@ public final class SettingList {
             say("How sharp the 3D world is. Buttons and texts always stay at full resolution."), RESOLUTIONS,
             resolutionLabels(display), null),
         new Setting("rate", "SART_FRAMECAP", say("Frames a second"),
-            say("More than 60 is smoother, but takes far more battery and heats the device up sooner."), rates,
+            say("30 is steadier on a slow device and saves battery. More than 60 is smoother, but takes far more of it."), rates,
             texts(rates), null),
-        new Setting("shadow", "SART_SHADOWLEVEL", say("Shadows"), say("How sharp the shadows are drawn."),
+        new Setting("shadow", "SART_SHADOWLEVEL", say("Shadows"), say("How sharp the shadows are drawn. Track only: none of the cars."),
             new int[] {-1, 0, 1, 2, 3},
-            new String[] {say("Off"), say("Low"), say("Medium"), say("High"), say("Very high")},
+            new String[] {say("Track only"), say("Low"), say("Medium"), say("High"), say("Very high")},
             milliseconds(-1.7, -.2, -.15, 0, .7)),
         new Setting("edges", "SART_SHADOWQUALITY", say("Shadow edges"), say("How smooth the edges of shadows are."),
             new int[] {1, 2}, new String[] {say("Normal"), say("Extra soft")}, milliseconds(0, .2)),
@@ -78,11 +78,12 @@ public final class SettingList {
   }
 
   /**
-   * 60, each faster rate that the screen has a mode for, and the usual ones that go evenly into such a mode, as 120
+   * 30, 60, each faster rate that the screen has a mode for, and the usual ones that go evenly into such a mode, as 120
    * does into 240. GameActivity.holdScreenRate picks the mode.
    */
   private static int[] frameRates(Display display) {
     TreeSet<Integer> rates = new TreeSet<>();
+    rates.add(30);
     rates.add(60);
     for (Display.Mode mode : display.getSupportedModes()) {
       int hertz = Math.round(mode.getRefreshRate());

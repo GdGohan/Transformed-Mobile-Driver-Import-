@@ -4,8 +4,13 @@
 // message with a handle, with which it fetches them; the keys and pads it reads itself, each frame.
 #include "run.h"
 #include "user.h"
+#include "windows/pad_buttons.h"
 #include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <mutex>
 #include <stdlib.h>
+#include <unistd.h>
 
 namespace
 {
@@ -135,12 +140,72 @@ namespace
 
 	struct Pad
 	{
-		PadState state;
+		PadValues values;
+		PadButtons choice;
+		u32 changes;
 		bool isThere;
 		u16 pressed; // since the game last read it: also what went down and up again in between
+
+		// What was held while the game went from driving to a menu, or back, is not a press there.
+		bool wasDriving;
+		u16 given; // to the game, the last time
+		u16 heldOver;
 	};
 
 	Pad g_pads[kPads];
+
+	// The player drives: the game says so with each update that it reads the pads for it.
+	const double kDrivesOn = 0.3; // seconds after the last time
+	double g_drivesAt = -1;
+	bool g_isOtherStyle; // of the two layouts in the game's options
+
+	void h_PadDrives(int isOtherStyle)
+	{
+		std::lock_guard<std::mutex> hold(g_userLock);
+		g_drivesAt = Seconds();
+		g_isOtherStyle = isOtherStyle != 0;
+	}
+
+	int16_t StickValue(float part)
+	{
+		return int16_t(part < -1 ? -32767 : part > 1 ? 32767 : part * 32767);
+	}
+
+	u8 TriggerValue(float part)
+	{
+		return u8(part < 0 ? 0 : part > 1 ? 255 : part * 255);
+	}
+
+	bool IsPadLogged()
+	{
+		static const bool s_isLogged = getenv("SASRT_PADLOG") != nullptr;
+		return s_isLogged;
+	}
+
+	PadValues ValuesForGame(Pad& pad)
+	{
+		PadValues values = pad.values;
+		values.buttons |= pad.pressed;
+		pad.pressed = 0;
+		const bool isDriving = g_drivesAt >= 0 && Seconds() - g_drivesAt < kDrivesOn;
+		if (isDriving)
+		{
+			values = pad.choice.Apply(values, g_isOtherStyle);
+		}
+		if (isDriving != pad.wasDriving)
+		{
+			pad.wasDriving = isDriving;
+			pad.heldOver = values.buttons & ~pad.given;
+		}
+		pad.heldOver &= values.buttons;
+		values.buttons &= ~pad.heldOver;
+		if (IsPadLogged() && values.buttons != pad.given)
+		{
+			Log("pad gives %x to %s", values.buttons, isDriving ? "the race" : "the menu");
+		}
+		pad.given = values.buttons;
+		return values;
+	}
 
 	u32 U_XInputGetState(u32 number, PadState* out)
 	{
@@ -156,16 +221,11 @@ namespace
 			return kNoSuchPad;
 		}
 		Pad& pad = g_pads[number];
-		*out = pad.state;
-		out->buttons |= pad.pressed;
-		pad.pressed = 0;
+		const PadValues values = ValuesForGame(pad);
+		*out = {pad.changes, values.buttons, TriggerValue(values.triggers[0]), TriggerValue(values.triggers[1]),
+			StickValue(values.sticks[0]), StickValue(values.sticks[1]), StickValue(values.sticks[2]),
+			StickValue(values.sticks[3])};
 		return 0;
-	}
-
-	// (the pad's motors: not used)
-	u32 U_XInputSetState(u32 number, void*)
-	{
-		return number < kPads && g_pads[number].isThere ? 0 : kNoSuchPad;
 	}
 
 	int h_PadThere(u32 number)
@@ -174,14 +234,21 @@ namespace
 		return number < kPads && g_pads[number].isThere;
 	}
 
-	int16_t StickValue(float part)
+	// XINPUT_VIBRATION
+	struct PadMotors
 	{
-		return int16_t(part < -1 ? -32767 : part > 1 ? 32767 : part * 32767);
-	}
+		u16 heavy, light;
+	};
 
-	u8 TriggerValue(float part)
+	// (The game only stops them with this; it shakes a pad by events of its sound.)
+	u32 U_XInputSetState(u32 number, const PadMotors* motors)
 	{
-		return u8(part < 0 ? 0 : part > 1 ? 255 : part * 255);
+		if (number >= kPads || !h_PadThere(number))
+		{
+			return kNoSuchPad;
+		}
+		HostShake(int(number), motors->heavy / 65535.0f, motors->light / 65535.0f);
+		return 0;
 	}
 
 	const Export input[] = {
@@ -192,9 +259,68 @@ namespace
 		USER_EXPORT(XInputGetState),
 		USER_EXPORT(XInputSetState),
 		{"_h_PadThere", (void*)&h_PadThere},
+		{"_h_PadDrives", (void*)&h_PadDrives},
 	};
 	EXPORTS(input);
 } // namespace
+
+namespace
+{
+	std::mutex g_shakeLock;
+	std::condition_variable g_shakeChanged;
+	int g_shakesWanted[kPads], g_shakesTold[kPads]; // the heavy motor << 8 | the light one
+
+	// what the player made of the strength in the launcher (Options.shakeStrength): 1 is as on PC
+	float ShakeShare()
+	{
+		static const char* const s_percent = getenv("SASRT_SHAKE");
+		static const float s_share = s_percent != nullptr ? float(atof(s_percent)) / 100 : 1.0f;
+		return s_share;
+	}
+} // namespace
+
+void HostShake(int number, float heavy, float light)
+{
+	// In 32 steps: each other one takes a message to the pad, and nobody feels the difference.
+	const auto level = [](float strength)
+	{
+		return int(lroundf(std::clamp(strength * ShakeShare(), 0.0f, 1.0f) * 31)) * 255 / 31;
+	};
+	const int wanted = level(heavy) << 8 | level(light);
+	{
+		std::lock_guard<std::mutex> hold(g_shakeLock);
+		if (g_shakesWanted[number] == wanted)
+		{
+			return;
+		}
+		g_shakesWanted[number] = wanted;
+	}
+	g_shakeChanged.notify_one();
+}
+
+int HostNextShake()
+{
+	usleep(16000); // a frame: what changes meanwhile goes to the pad as one message
+	std::unique_lock<std::mutex> hold(g_shakeLock);
+	while (true)
+	{
+		for (int i = 0; i < kPads; ++i)
+		{
+			if (g_shakesTold[i] != g_shakesWanted[i])
+			{
+				g_shakesTold[i] = g_shakesWanted[i];
+				static bool s_hasShaken;
+				if (IsPadLogged() || !s_hasShaken)
+				{
+					s_hasShaken = true; // (the first time always: whether the game asks for it at all)
+					Log("pad %d shakes: %d %d", i, g_shakesTold[i] >> 8, g_shakesTold[i] & 0xff);
+				}
+				return i << 16 | g_shakesTold[i];
+			}
+		}
+		g_shakeChanged.wait(hold);
+	}
+}
 
 void HostTouch(const int* idXYFlags, int count)
 {
@@ -257,8 +383,7 @@ void HostPad(int number, int buttons, const float* triggersAndSticks)
 		buttons = 0;
 	}
 	const float* const values = triggersAndSticks;
-	static const bool isLogged = getenv("SASRT_PADLOG") != nullptr;
-	if (isLogged)
+	if (IsPadLogged())
 	{
 		Log("pad %d: buttons %x, %.2f %.2f, %.2f %.2f %.2f %.2f", number, buttons, values[0], values[1], values[2],
 			values[3], values[4], values[5]);
@@ -267,6 +392,17 @@ void HostPad(int number, int buttons, const float* triggersAndSticks)
 	std::lock_guard<std::mutex> hold(g_userLock);
 	Pad& pad = g_pads[number];
 	pad.pressed |= u16(buttons);
-	pad.state = {pad.state.packet + 1, u16(buttons), TriggerValue(values[0]), TriggerValue(values[1]),
-		StickValue(values[2]), StickValue(values[3]), StickValue(values[4]), StickValue(values[5])};
+	pad.values.buttons = u16(buttons);
+	std::copy(values, values + 2, pad.values.triggers);
+	std::copy(values + 2, values + 6, pad.values.sticks);
+	++pad.changes;
+}
+
+void HostPadButtons(int number, const int* buttons)
+{
+	if (number >= 0 && number < kPads)
+	{
+		std::lock_guard<std::mutex> hold(g_userLock);
+		g_pads[number].choice.Choose(buttons);
+	}
 }

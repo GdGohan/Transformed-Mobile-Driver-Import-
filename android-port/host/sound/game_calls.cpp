@@ -72,6 +72,11 @@ namespace
 		{
 			std::lock_guard<std::mutex> hold(g_packagesLock);
 			g_engine->Render(out);
+			for (int player = 0; player < sound::Engine::kPlayers; ++player)
+			{
+				const sound::Engine::Strength strength = g_engine->ShakingOf(player);
+				HostShake(player, strength.heavy, strength.light);
+			}
 		}
 		AddSoundOfMovie(out);
 	}
@@ -91,6 +96,10 @@ namespace
 			if (!HostInFront())
 			{
 				output.Close();
+				for (int player = 0; player < sound::Engine::kPlayers; ++player)
+				{
+					HostShake(player, 0, 0);
+				}
 				usleep(30000);
 				continue;
 			}
@@ -465,6 +474,23 @@ namespace
 		}
 	}
 
+	// Below 0: stays as it is.
+	void h_SndShaker(u32 player, int isOn, int listener)
+	{
+		if (!g_engine || player >= u32(sound::Engine::kPlayers))
+		{
+			return;
+		}
+		if (isOn >= 0)
+		{
+			g_engine->SetShaker(int(player), isOn != 0);
+		}
+		if (listener >= 0 && listener < sound::GameValues::kListeners)
+		{
+			g_engine->SetShakerListener(int(player), listener);
+		}
+	}
+
 #define SOUND(name) {"_h_Snd" #name, (void*)&h_Snd##name}
 	const Export soundCalls[] = {
 		SOUND(Hash),
@@ -488,6 +514,7 @@ namespace
 		SOUND(Position),
 		SOUND(Listener),
 		SOUND(ListenerMode),
+		SOUND(Shaker),
 		SOUND(ObjectListeners),
 		SOUND(ObjectScale),
 		SOUND(ObjectBlocked),

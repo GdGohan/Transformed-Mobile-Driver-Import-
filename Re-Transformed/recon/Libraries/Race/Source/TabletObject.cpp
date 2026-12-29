@@ -20,6 +20,7 @@
 #include "HUDObjectNames.h"
 #ifdef __ANDROID__
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "TouchEdits.h"
 #endif
 #include "Libraries/Race/Source/RacingGame/HudMsgParam.h"
 #include "SmoVector2.h"
@@ -96,6 +97,44 @@ namespace HUD
 		m_scaleY = 1.0f;
 	}
 
+#ifdef __ANDROID__
+	// Not in the original: the button's place as the player wants it, for the Windows version's buttons; always true.
+	bool TabletObject::MoveAsEdited(float* x, float* y) const
+	{
+		const TouchEdits::Edit edit = TouchEdits::Get(TouchEdits::Of(m_eObjectID));
+		*x += edit.m_across + m_movedX;  // (the wheel, which can come to the thumb)
+		*y += edit.m_down + m_movedY;
+		if (edit.m_size == 1.0f)
+		{
+			return true;
+		}
+		// its middle stays where it is when it gets larger
+		CObjectEntry* const area = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_object2C].m_hashes[m_viewColumn]);
+		CObjectEntry* const group = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[m_eObjectID].m_hashes[m_viewColumn]);
+		float scaleX = 1.0f;
+		float scaleY = 1.0f;
+		if (area == 0 || group == 0 || group->GetKeyFrameState() == 0 ||
+			GameDatabase::m_HUDSetup->m_tablet.GetScale(m_eObjectID, &scaleX, &scaleY) == 0)
+		{
+			return true;
+		}
+		float corners[8];
+		area->GetCornerVerts(corners);
+		const CurrentKeyFrameState* const now = group->GetKeyFrameState();
+		*x += ((corners[0] + corners[2]) * 0.5f - now->m_x) * scaleX / now->m_scaleX * (1.0f - edit.m_size);
+		*y += ((corners[1] + corners[5]) * 0.5f - now->m_y) * scaleY / now->m_scaleY * (1.0f - edit.m_size);
+		return true;
+	}
+
+	bool TabletObject::ScaleAsEdited(float* x, float* y) const
+	{
+		const float size = TouchEdits::Get(TouchEdits::Of(m_eObjectID)).m_size;
+		*x *= size;
+		*y *= size;
+		return true;
+	}
+#endif
+
 	void TabletObject::Update(float deltaTime)
 	{
 		if (m_on == 0)
@@ -116,7 +155,7 @@ namespace HUD
 			::User* const user = racer->m_pUser;
 			if (user != 0 && GameDatabase::m_HUDSetup->m_tablet.GetPosition(m_eObjectID, user->m_controlOptions.m_buttonPosition, &x, &y) != 0 &&
 #ifdef __ANDROID__
-				HudOverlay::MoveToCorner(&x, &y) &&
+				HudOverlay::MoveToCorner(&x, &y) && MoveAsEdited(&x, &y) &&
 #endif
 				(x != m_x || y != m_y))
 			{
@@ -133,7 +172,11 @@ namespace HUD
 #ifdef __ANDROID__
 		if (!touchLayout)
 #endif
-		if (GameDatabase::m_HUDSetup->m_tablet.GetScale(m_eObjectID, &x, &y) != 0 && (x != m_scaleX || y != m_scaleY))
+		if (GameDatabase::m_HUDSetup->m_tablet.GetScale(m_eObjectID, &x, &y) != 0 &&
+#ifdef __ANDROID__
+			ScaleAsEdited(&x, &y) &&
+#endif
+			(x != m_scaleX || y != m_scaleY))
 		{
 			SetOverride8(x, y);
 			m_scaleX = x;

@@ -51,7 +51,12 @@ ENGINE_RUNS = {
                'wait 500 object 2 at 60 0 -9 post Play_TankEngine wait 1000 post Play_Tank_Hit_Damage wait 600 '
                'post Play_WaterSurfaces wait 700 stop wait 800 object 1 post Play_AS_Reload wait 1000',
     'every': 'load all every',
+    'shake': 'load all shaker post Play_Rumble_Level_2 wait 600 post Play_Rumble_Level_3_FallOff wait 1000 '
+             'post Stop_Rumble_Level_3_FallOff wait 300 post Play_Pulse_Heavy_Loop wait 1500 '
+             'post Stop_Pulse_Heavy_Loop wait 300 post Play_Short_Lrg wait 700',
 }
+
+SAID = {'every': 'every event', 'shake': 'shaking'}  # what these runs are held against; of the others it is the sound
 
 
 def must(result):
@@ -95,8 +100,8 @@ def decode(package):
 
 def play(name):
     is_right, said = start(f'./engine_test {PROGRAM} {FOLDER} {name}.wav {ENGINE_RUNS[name]}')
-    if name == 'every' or not is_right:
-        return is_right, said, told(said, 'every event')
+    if name in SAID or not is_right:
+        return is_right, said, told(said, SAID.get(name, 'every event'))
     adb('pull', f'{ON_DEVICE}/{name}.wav', WORK)
     return True, said, hashlib.sha256((WORK / f'{name}.wav').read_bytes()).hexdigest()
 

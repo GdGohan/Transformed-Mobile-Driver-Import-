@@ -49,6 +49,7 @@ public:
 	int m_index; // +0x5B8
 	SlInputDevice* m_pLastUsed; // +0x5BC
 	int m_lastUsedIsTouch; // +0x5C0
+	bool m_isPadPressed;  // not in the original: something on a game pad is pressed now
 };
 
 #ifdef GetClassName

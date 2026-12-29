@@ -34,6 +34,11 @@ namespace art
 	// (small, without room for a word), resume.png and quit.png, and a _red one of each for when it is pressed.
 	void MakeTestButtons(const std::string& ios, const std::string& out);
 
+	// Makes the touch buttons as pictures in out, for the page on which the player moves them: wheel.png, drift.png,
+	// item.png and pause.png, and of the Windows version also stunt.png and lookback.png.
+	void MakeIosButtonPictures(const std::string& ios, const std::string& out);
+	void MakeWindowsButtonPictures(const std::string& data, const std::string& out);
+
 	// Unpacks Deflate64, from one file to another. Whoever reads the outcome sees by its size and sum whether all of it
 	// came.
 	void UnpackDeflate64(int from, int64_t offset, int64_t size, int to);

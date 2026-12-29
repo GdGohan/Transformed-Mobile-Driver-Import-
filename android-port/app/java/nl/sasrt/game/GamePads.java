@@ -2,11 +2,16 @@ package nl.sasrt.game;
 
 import android.content.Context;
 import android.hardware.input.InputManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import java.util.ArrayList;
 import java.util.List;
+import nl.sasrt.common.PadMotors;
+import nl.sasrt.common.PadState;
+import nl.sasrt.settings.PadChoice;
 
 /**
  * The controllers, handed to the game as the four that Windows knows (XInput). One that goes away keeps its place, for
@@ -15,50 +20,23 @@ import java.util.List;
 final class GamePads {
   private static final int MOST = 4;
   private static final int NONE = -1;
-
-  // The buttons, each by its bit.
-  private static final int UP = 1;
-  private static final int DOWN = 2;
-  private static final int LEFT = 4;
-  private static final int RIGHT = 8;
-  /** The key of each bit; 0 where there is no button. */
-  private static final int[] KEYS = {KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
-      KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT,
-      KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_L1,
-      KeyEvent.KEYCODE_BUTTON_R1, 0, 0, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X,
-      KeyEvent.KEYCODE_BUTTON_Y};
+  /** Milliseconds; it is told to stop long before. */
+  private static final int LONGEST_SHAKE = 10000;
 
   private static final class Pad {
     /** What stays the same when it is connected again. */
     String descriptor;
     /** Android's number of it at the moment, or NONE. */
     int device;
-    int buttons;
-    /** The directions of a pad that tells them as a movement and not as keys. */
-    int hat;
-    float leftTrigger;
-    float rightTrigger;
-    float leftX;
-    float leftY;
-    float rightX;
-    float rightY;
-
-    void letGo() {
-      buttons = 0;
-      hat = 0;
-      leftTrigger = 0;
-      rightTrigger = 0;
-      leftX = 0;
-      leftY = 0;
-      rightX = 0;
-      rightY = 0;
-    }
+    final PadState state = new PadState();
   }
 
   private final List<Pad> pads = new ArrayList<>();
+  private Context context;
 
   /** Tells the game which pads there are, from here on also when one comes or goes. */
-  void watch(Context context) {
+  void watch(Context game) {
+    context = game;
     InputManager manager = context.getSystemService(InputManager.class);
     manager.registerInputDeviceListener(new InputManager.InputDeviceListener() {
       @Override
@@ -78,6 +56,23 @@ final class GamePads {
     for (int device : manager.getInputDeviceIds()) {
       added(device);
     }
+    Handler here = new Handler(Looper.getMainLooper());
+    Thread shaker = new Thread(() -> {
+      while (true) {
+        int shake = GameActivity.nextShake();
+        here.post(() -> shake(shake >> 16, shake >> 8 & 0xff, shake & 0xff));
+      }
+    }, "shaker");
+    shaker.setDaemon(true);
+    shaker.start();
+  }
+
+  /** heavy, light: how strong its motors go from now on, 0 to 255. */
+  private void shake(int slot, int heavy, int light) {
+    InputDevice device = slot < pads.size() ? InputDevice.getDevice(pads.get(slot).device) : null;
+    if (device != null) {
+      PadMotors.shake(device, heavy, light, LONGEST_SHAKE);
+    }
   }
 
   private void added(int number) {
@@ -92,7 +87,7 @@ final class GamePads {
     for (Pad pad : pads) {
       if (pad.device == device) {
         pad.device = NONE;
-        pad.letGo();
+        pad.state.letGo();
         GameActivity.pad(pads.indexOf(pad), NONE, 0, 0, 0, 0, 0, 0);
       }
     }
@@ -109,67 +104,53 @@ final class GamePads {
     String descriptor = device == null ? "" : device.getDescriptor();
     for (Pad pad : pads) {
       if (pad.device == NONE && pad.descriptor.equals(descriptor)) { // the same one again
-        pad.device = number;
-        return pad;
+        return take(pad, number, device, descriptor);
       }
     }
     for (Pad pad : pads) {
       if (pad.device == NONE) {
-        pad.device = number;
-        pad.descriptor = descriptor;
-        return pad;
+        return take(pad, number, device, descriptor);
       }
     }
     if (pads.size() == MOST) {
       return pads.get(0);
     }
     Pad pad = new Pad();
+    pads.add(pad);
+    return take(pad, number, device, descriptor);
+  }
+
+  /** From now on the pad with this number of Android's, with the buttons that the player chose for that one. */
+  private Pad take(Pad pad, int number, InputDevice device, String descriptor) {
     pad.device = number;
     pad.descriptor = descriptor;
-    pads.add(pad);
+    if (device != null && context != null) {
+      GameActivity.padButtons(pads.indexOf(pad), new PadChoice(context, device).forGame());
+      GameActivity.padKind(pads.indexOf(pad), device.getVendorId(), device.getProductId(), PadMotors.count(device));
+    }
     return pad;
   }
 
   private void send(Pad pad) {
-    GameActivity.pad(pads.indexOf(pad), pad.buttons | pad.hat, pad.leftTrigger, pad.rightTrigger, pad.leftX, pad.leftY,
-        pad.rightX, pad.rightY);
+    PadState state = pad.state;
+    GameActivity.pad(pads.indexOf(pad), state.buttons(), state.leftTrigger(), state.rightTrigger(), state.leftX, state.leftY,
+        state.rightX, state.rightY);
   }
 
   /** Whether this was a button of a pad. */
   boolean onKey(KeyEvent event) {
-    if ((event.getSource() & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) {
+    if (!PadState.isButton(event)) {
       return false;
     }
-    for (int bit = 0; bit < KEYS.length; bit++) {
-      if (KEYS[bit] != 0 && KEYS[bit] == event.getKeyCode()) {
-        Pad pad = padOf(event.getDeviceId());
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-          pad.buttons |= 1 << bit;
-        } else {
-          pad.buttons &= ~(1 << bit);
-        }
-        send(pad);
-        return true;
-      }
-    }
-    return false;
+    Pad pad = padOf(event.getDeviceId());
+    pad.state.onKey(event);
+    send(pad);
+    return true;
   }
 
-  /** The sticks, the triggers, and the directions of some pads. Up is more for the game, and less for Android. */
   void onMotion(MotionEvent event) {
     Pad pad = padOf(event.getDeviceId());
-    pad.leftX = event.getAxisValue(MotionEvent.AXIS_X);
-    pad.leftY = -event.getAxisValue(MotionEvent.AXIS_Y);
-    pad.rightX = event.getAxisValue(MotionEvent.AXIS_Z);
-    pad.rightY = -event.getAxisValue(MotionEvent.AXIS_RZ);
-    pad.leftTrigger =
-        Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE));
-    pad.rightTrigger =
-        Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS));
-    float hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X);
-    float hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
-    pad.hat =
-        (hatY < -0.5f ? UP : 0) | (hatY > 0.5f ? DOWN : 0) | (hatX < -0.5f ? LEFT : 0) | (hatX > 0.5f ? RIGHT : 0);
+    pad.state.onMotion(event);
     send(pad);
   }
 }

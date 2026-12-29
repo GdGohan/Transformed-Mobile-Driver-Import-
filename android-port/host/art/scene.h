@@ -71,9 +71,27 @@ namespace art
 		uint32_t offset; // in the scene's object data
 	};
 
+	// A picture as it is drawn at a moment, with everything around it that moves it taken into account.
+	struct DrawnPicture
+	{
+		uint32_t layer; // the highest is drawn first
+		Id object, picture;
+		double width, height;            // before the transform; everything in heights of the scene
+		std::array<double, 6> transform; // x' = [0] x + [1] y + [4], y' = [2] x + [3] y + [5]
+		double opacity;
+		double colour[3];
+
+		void Middle(double& x, double& y) const;
+	};
+
+	// At which moment each object is (0 when it isn't named).
+	using Moments = std::unordered_map<Id, double>;
+
 	class Scene
 	{
 	public:
+		explicit Scene(double aspect) : m_aspect(aspect) {}
+
 		virtual ~Scene() = default;
 
 		std::map<std::string, Bytes> chunks; // the parts of the file: OBJS, KFRM, FONT, TEXT, PTEX, SCNE
@@ -96,6 +114,15 @@ namespace art
 		const Picture& PictureOf(Id name);            // to calculate with; stays in memory
 
 		const Picture& LoadedPicture(Id name) const { return m_pictures.at(name); } // (PictureOf was there before)
+
+		struct State
+		{
+			double width, height, originX, originY, x, y, scaleX, scaleY, rotation, opacity;
+			double colour[3];
+		};
+
+		State StateOf(Id object, double moment) const;
+		void Draw(Id object, const Moments& moments, std::vector<DrawnPicture>& to) const;
 
 	protected:
 		struct PlaceOnSheet
@@ -120,6 +147,10 @@ namespace art
 		void ReadTexts();
 		void ReadMovements();
 		void ReadObjects();
+		void DrawUnder(Id object, const Moments& moments, const std::array<double, 6>& around, int depth,
+			std::vector<DrawnPicture>& to) const;
+
+		const double m_aspect;
 
 		Bytes m_movementData, m_objectData;
 		std::unordered_map<Id, MovementPlace> m_movements;
@@ -145,22 +176,6 @@ namespace art
 		std::vector<Part> m_sheetParts;
 	};
 
-	// A picture as it is drawn at a moment, with everything around it that moves it taken into account.
-	struct DrawnPicture
-	{
-		uint32_t layer; // the highest is drawn first
-		Id object, picture;
-		double width, height;            // before the transform; everything in heights of the scene
-		std::array<double, 6> transform; // x' = [0] x + [1] y + [4], y' = [2] x + [3] y + [5]
-		double opacity;
-		double colour[3];
-
-		void Middle(double& x, double& y) const;
-	};
-
-	// At which moment each object is (0 when it isn't named).
-	using Moments = std::unordered_map<Id, double>;
-
 	class IosScene : public Scene
 	{
 	public:
@@ -170,15 +185,6 @@ namespace art
 		// whether the app kept it
 		static bool IsKept(const std::string& folder, const std::string& name);
 
-		struct State
-		{
-			double width, height, originX, originY, x, y, scaleX, scaleY, rotation, opacity;
-			double colour[3];
-		};
-
-		State StateOf(Id object, double moment) const;
-		void Draw(Id object, const Moments& moments, std::vector<DrawnPicture>& to) const;
-
 		std::map<std::string, Bytes> relocations; // of each chunk the places of the addresses in it
 
 	private:
@@ -187,8 +193,6 @@ namespace art
 			uint32_t width, height, bitsPerPixel, kind, offset, size;
 		};
 
-		void DrawUnder(Id object, const Moments& moments, const std::array<double, 6>& around, int depth,
-			std::vector<DrawnPicture>& to) const;
 		void ReadRelocations(const Bytes& data);
 		Sheet UnpackSheet(uint32_t number) const override;
 

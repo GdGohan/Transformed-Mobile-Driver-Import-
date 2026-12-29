@@ -29,13 +29,56 @@
 #include "SlInput/PcDx9/SlInput_Platform.h"
 #include "SlInput/Common/SlGamepadVirtual_Platform.h"
 #include "SlInput/Common/SlGamepadTouchTilt_Platform.h"
+#include "SlInput/Common/SlTouchPad.h"
 #include "RaceNetworkManager.h"
 #include "VehicleAudioTweaks.h"
 #include <stdio.h>
 #include <vector>
 
 #ifdef __ANDROID__
-extern "C" void h_WantTilt();  // (the host's) the sensor runs only while the player steers with it
+// the host's
+extern "C" void h_WantTilt();  // the sensor runs only while the player steers with it
+extern "C" int h_PadThere(unsigned int pad);
+
+static bool s_isPadInUse;
+
+bool UserControlOptions::IsPadInUse()
+{
+	return s_isPadInUse;
+}
+
+// A game pad is in use from when it is connected or something on it is pressed, until the screen is touched in a race or it
+// goes. A tap in a menu changes nothing, nor does a finger that is still down as the race goes on, nor a touch while something
+// on the pad is pressed.
+void UserControlOptions::FollowControl(bool isDriving)
+{
+	static bool s_wasThere;
+	static bool s_isOldTouch;
+
+	bool isThere = false;
+	for (unsigned int i = 0; i < 4; ++i)
+	{
+		isThere = isThere || h_PadThere(i) != 0;
+	}
+	const SlTouchPad* const screen = g_pTouchScreenDevice != 0 && g_pTouchScreenDevice->m_touchConnected != 0 ?
+		g_pTouchScreenDevice->m_pTouchPads[0] : 0;
+	const bool isTouched = screen != 0 && screen->m_eventCounts[0] != 0;
+	s_isOldTouch = isTouched && (!isDriving || s_isOldTouch);
+
+	const SlInputDevice* const first = g_pInputDevices != 0 && g_pInputDevices->size() != 0 ? (*g_pInputDevices)[0] : 0;
+	const SlGamepadVirtual_Platform* const pad = static_cast<const SlGamepadVirtual_Platform*>(first);
+	const bool isPressed = pad != 0 && pad->m_isPadPressed;
+
+	if (isThere && (!s_wasThere || isPressed))
+	{
+		s_isPadInUse = true;
+	}
+	else if (!isThere || (isTouched && !s_isOldTouch))
+	{
+		s_isPadInUse = false;
+	}
+	s_wasThere = isThere;
+}
 #endif
 // the tutorials' names by index (their icon and screen names)
 extern const char g_User_TutorialNames[32][32] =
@@ -404,24 +447,27 @@ void User::UpdateTutorials()
 	}
 }
 
+#ifdef __ANDROID__
+// The player chooses it in the app (SART_TILT). It leaves that out as long as it doesn't know: up to its version 1.14 it was
+// chosen here, and is in the player's progress.
+bool UserControlOptions::IsTiltChosen() const
+{
+	static const char* const s_chosen = getenv("SART_TILT");
+	const bool isWanted = s_chosen != 0 ? *s_chosen == '1' : m_altControl == kAltControl_Tilt;
+	return (isWanted || SeApp::ms_pSingleton->FindCommandLineArg("tilt") != 0) && IsTiltSensorAvailable();
+}
+#endif
+
 int UserControlOptions::GetActiveAltControl()
 {
 #ifdef __ANDROID__
-	// Not in the original (there it is an option): the control player 1 used last, the touch screen until a game pad is
-	// used. The option can still ask for tilt; with more players on the screen each has a pad.
-	if (RaceHandler::m_pWorld != 0 && RaceHandler::GetNumLocalHumanRacers() > 1)
+	// Not in the original (there it is an option): the game pad when it is in use (FollowControl), else what is chosen in the
+	// app; with more players on the screen each has a pad.
+	if (s_isPadInUse || (RaceHandler::m_pWorld != 0 && RaceHandler::GetNumLocalHumanRacers() > 1))
 	{
 		return kAltControl_Pad;
 	}
-	const SlInputDevice* const first = g_pInputDevices != 0 && g_pInputDevices->size() != 0 ? (*g_pInputDevices)[0] : 0;
-	const SlGamepadVirtual_Platform* const pad = static_cast<const SlGamepadVirtual_Platform*>(first);
-	if (pad != 0 && pad->m_lastUsedIsTouch == 0 && pad->m_pLastUsed != 0 && pad->m_pLastUsed != g_pTouchScreenDevice &&
-		pad->m_pLastUsed->GetType() == SlInputDeviceType_Gamepad && pad->m_pLastUsed->m_present != 0)
-	{
-		return kAltControl_Pad;
-	}
-	const bool tilt = m_altControl == kAltControl_Tilt || SeApp::ms_pSingleton->FindCommandLineArg("tilt") != 0;
-	if (tilt && IsTiltSensorAvailable())
+	if (IsTiltChosen())
 	{
 		h_WantTilt();
 		return kAltControl_Tilt;

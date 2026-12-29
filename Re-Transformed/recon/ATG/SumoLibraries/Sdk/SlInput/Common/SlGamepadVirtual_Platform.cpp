@@ -399,12 +399,14 @@ void SlGamepadVirtual_Platform::ProcessState()
 	float analogs[32];
 	memset(analogs, 0, sizeof(analogs));
 	unsigned int buttons = 0;
+	m_isPadPressed = false;
 	for (unsigned int i = 0; i < m_buttonMappings.size(); ++i)
 	{
 		if (IsMappedButtonDown(i) != 0)
 		{
 			m_pLastUsed = m_buttonMappings[i].m_device;
 			m_lastUsedIsTouch = 0;
+			m_isPadPressed = m_isPadPressed || (m_pLastUsed != 0 && m_pLastUsed->GetType() == SlInputDeviceType_Gamepad);
 			buttons |= 1u << (m_buttonMappings[i].m_target & 0x1F);
 		}
 	}
@@ -416,6 +418,7 @@ void SlGamepadVirtual_Platform::ProcessState()
 		{
 			m_pLastUsed = m_analogMappings[i].m_device;
 			m_lastUsedIsTouch = 0;
+			m_isPadPressed = m_isPadPressed || (m_pLastUsed != 0 && m_pLastUsed->GetType() == SlInputDeviceType_Gamepad);
 		}
 		float& target = values[m_analogMappings[i].m_target];
 		if (value < target)
@@ -471,6 +474,7 @@ SlGamepadVirtual_Platform::SlGamepadVirtual_Platform()
 {
 	m_index = -1;
 	m_lastUsedIsTouch = 0;
+	m_isPadPressed = false;
 	m_analogMappings.clear();
 	m_buttonMappings.clear();
 }

@@ -470,9 +470,10 @@ void WeaponObject_Mine::Init_Mine(WeaponLaunchProperties* props, SlSimdMath::SlV
 		m_normal = m_pWeapon->m_pOwnerRacer->GetPhysicsBody()->m_shapeTransform.row[1];
 	}
 	m_targetPoint = m_normal;
-	if (fromOwner)
+	SeInstanceTransformNode* const vehicle = fromOwner ? m_pWeapon->m_pOwnerRacer->GetEntity(eVehicleType_Current) : 0;
+	if (vehicle != 0) // not in the original: a racer whose files are missing has none
 	{
-		m_targetPoint = m_pWeapon->m_pOwnerRacer->GetEntity(eVehicleType_Current)->m_world.row[1];
+		m_targetPoint = vehicle->m_world.row[1];
 	}
 	SlVector4& start = m_pWeapon->m_position;
 	const SlVector4 up = SlVec(kMineUp);

@@ -30,6 +30,7 @@
 #include "Libraries/SeSumoTool/SumoTool/Hash.h"
 #include "MsgID.h"
 #include "MobilePauseMenu.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
 #include "HUDTests.h"
 #include "VehicleAudioTweaks.h"
 #include <new>
@@ -85,6 +86,7 @@ namespace HUD
 				m_instances[i]->Update(deltaTime);
 			}
 		}
+		m_wasShown = false;
 		if (m_overlayScene != 0)
 		{
 			m_overlayScene->Update(deltaTime);
@@ -95,6 +97,7 @@ namespace HUD
 	void HUDManager::ShowHud()
 	{
 		m_visible = 1;
+		m_wasShown = true;
 		for (unsigned int i = 0; i < kMaxInstances; ++i)
 		{
 			if (m_instances[i] != 0)
@@ -124,6 +127,7 @@ namespace HUD
 	void HUDManager::HideHud()
 	{
 		m_visible = 0;
+		m_wasShown = false;
 		for (unsigned int i = 0; i < kMaxInstances; ++i)
 		{
 			if (m_instances[i] != 0)
@@ -182,6 +186,9 @@ namespace HUD
 	{
 		if (keep == 0)
 		{
+#ifdef __ANDROID__
+			HudOverlay::Use(!UserControlOptions::IsPadInUse());
+#endif
 			Create(a, b, c);
 		}
 		Reset();
@@ -234,6 +241,7 @@ namespace HUD
 	HUDManager::HUDManager()
 	{
 		m_visible = 0;
+		m_wasShown = false;
 		m_numInstances = 0;
 		m_running = 1;
 		m_overlayScene = 0;

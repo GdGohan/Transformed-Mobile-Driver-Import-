@@ -115,6 +115,15 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
   static native void pad(int slot, int buttons, float leftTrigger, float rightTrigger, float leftX, float leftY,
       float rightX, float rightY);
 
+  /** Which of the pad's buttons does what in a race (PadChoice.forGame). */
+  static native void padButtons(int slot, int[] buttons);
+
+  /** For the log: which controller it is, and how many motors Android knows of it. */
+  static native void padKind(int slot, int maker, int product, int motors);
+
+  /** Waits until a pad is to shake in another way: slot << 16 | heavy motor << 8 | light motor, up to 255. */
+  static native int nextShake();
+
   // ---- coming and going
 
   @Override
@@ -239,6 +248,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     if (tilting() != isHeld) {
       isHeld = !isHeld;
       if (isHeld) {
+        Options.noteTilt(this, getIntent().getStringExtra(OPTIONS));
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);
       } else {
         Lying.ask(this);
@@ -280,6 +290,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     });
     view.setFocusable(true);
     view.setFocusableInTouchMode(true);
+    view.setDefaultFocusHighlightEnabled(false); // with a controller Android lays a white haze over what has the focus
     FrameLayout picture = new FrameLayout(this);
     picture.addView(view);
     try {

@@ -61,6 +61,7 @@ namespace sound
 		std::unordered_map<Id, float> rtpcDefaults;
 		std::unordered_map<Id, Attenuation> attenuations;
 		std::unordered_map<Id, Effect> effects;
+		std::unordered_map<Id, Shake> shakes;
 		BlockedCurves obstruction; // something is between the sound and the listener, in the same room
 		BlockedCurves occlusion;   // they are in different rooms
 		float threshold = -48;     // decibels: what is softer isn't heard

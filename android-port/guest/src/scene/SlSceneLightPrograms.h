@@ -65,8 +65,9 @@ namespace OnePass
 		kBroad = 2,   // with a wide shadow filter
 		kGroundFog = 4,
 		kUnshadowed = 8,
-		kMatte = 16, // without the shine of the sun and of the ambient light
-		kKinds = 32
+		kMatte = 16,     // without the shine of the sun and of the ambient light
+		kWorldOnly = 32, // only the shadow of the world itself, from one split
+		kKinds = 64
 	};
 
 	// Each is made at its first use; 0 when that can't be done.

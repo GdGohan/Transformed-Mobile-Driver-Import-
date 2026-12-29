@@ -87,6 +87,7 @@
 #include "VehicleAudioTweaks.h"
 #ifdef __ANDROID__
 #include "Libraries/SeSumoTool/SumoTool/Siff/HudOverlay.h"
+#include "Libraries/SeSumoTool/SumoTool/Siff/HudRequests.h"
 #endif
 #include <math.h>
 #include <string.h>
@@ -1902,12 +1903,10 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 				const float x = params[0].m_float;
 				const float y = params[1].m_float;
 #ifdef __ANDROID__
-				if (pad->m_touchLayout)
-				{
-					*params[2].m_pResult = static_cast<HUD::TabletObject*>(m_elements[HUDElement_TabletSteering])->MoveTo(x, y);
-					break;
-				}
-#endif
+				// not in the original, which drags the other buttons along: only the wheel, when it comes to the thumb
+				*params[2].m_pResult = static_cast<HUD::TabletObject*>(m_elements[HUDElement_TabletSteering])->MoveTo(x, y);
+				break;
+#else
 				CObjectEntry* const object = HUD_GetSumoObject(pad->m_viewColumn, pad->m_object2C);
 				if (object != 0)
 				{
@@ -1942,6 +1941,7 @@ void HUD::HUDInstance::HandleMessage(HUD::MsgID id, const HUD::MsgParam* params,
 						}
 					}
 				}
+#endif
 			}
 		}
 		break;
@@ -2117,7 +2117,7 @@ void HUD::HUDInstance::Update(float dt)
 	case kHudState_Transforming:
 		break;
 	case kHudState_Hidden:
-		if (RaceHandler::m_pWorld->m_pHUDManager->m_visible == 0)
+		if (RaceHandler::m_pWorld->m_pHUDManager->m_visible == 0 && !RaceHandler::m_pWorld->m_pHUDManager->m_wasShown)
 		{
 			return;
 		}
@@ -2167,6 +2167,10 @@ void HUD::HUDInstance::Update(float dt)
 void HUD::HUDInstance::Create(unsigned int enabled, GenHashTable_HUDHashes scene)
 {
 	m_sceneHash = static_cast<unsigned int>(scene);
+#ifdef __ANDROID__
+	m_enabled = enabled;
+	HudRequests::Clear();
+#endif
 	const bool hidden = SartTestHooks::HideHUD();
 	if (RaceHandler::m_pWorld->m_pHUDManager->m_numInstances == 1 && !hidden)
 	{
@@ -2239,6 +2243,47 @@ void HUD::HUDInstance::Create(unsigned int enabled, GenHashTable_HUDHashes scene
 	}
 	m_elements[HUDElement_SmallAirReticule]->Hide(1);
 }
+
+#ifdef __ANDROID__
+void HUD::HUDInstance::ChangeScreen(bool isMobile)
+{
+	if (HudOverlay::IsUsed() == isMobile)
+	{
+		return;
+	}
+	SceneManager* const scenes = ToolSceneManager();
+	const HudRequests::KeptScene kept(m_sceneHash);
+	scenes->KillScene(m_sceneHash);
+	HudOverlay::Use(isMobile);
+	scenes->CreateScene(m_sceneHash, true, m_displayList.Get() != 0 ? m_displayList->m_renderList : 0);
+	kept.GiveBack();
+	static_cast<HUD::HUDObject_Position*>(m_elements[HUDElement_Position])->ScreenChanged();
+	static_cast<HUD::HUDObject_GMBattle*>(m_elements[HUDElement_Battle])->ScreenChanged();
+	static_cast<HUD::HUDObject_GMTimeAttackWT*>(m_elements[HUDElement_TimeAttackWT])->ScreenChanged();
+}
+
+bool HUD::HUDInstance::IsHidden() const
+{
+	const CObjectEntry* const place = ToolSceneManager()->GetSumoObject(g_HUDObjectNames[HUD::HUD_OBJ_POS_GROUP].m_hashes[m_viewport]);
+	return place == 0 || place->m_deactivated != 0;
+}
+
+void HUD::HUDInstance::ShowPadParts()
+{
+	const unsigned int kParts[] = { HUDElement_MiniMap, HUDElement_ScoringMoveText };
+	for (unsigned int i = 0; i < sizeof(kParts) / sizeof(kParts[0]); ++i)
+	{
+		if ((m_enabled & g_HUD_ElementFlags[kParts[i]]) != 0)
+		{
+			m_elements[kParts[i]]->Enable();
+			m_elements[kParts[i]]->Show(1);
+		}
+	}
+	const HUD::MsgParam own[2] = { HUD::MsgParam(0.0f), HUD::MsgParam(0.0f) };
+	HandleMessage(HUD::HUD_MSG_MINIMAP_SET_MARKER_SCALE, own, 2);
+	m_elements[HUDElement_VersusBar]->Reset();  // (from where touch had it to its own place)
+}
+#endif
 
 int HUD::DisplayListNode::OnCreate()
 {

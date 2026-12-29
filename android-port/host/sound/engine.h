@@ -10,6 +10,7 @@
 //   engine_music.cpp        music: one segment after the other, on the beat
 //   engine_voices.cpp       starting and ending a sound, and which one goes when there are too many
 //   engine_mix.cpp          one sound: how loud, from which side, how high and dull; and into the mix
+//   engine_shake.cpp        what a controller feels
 #pragma once
 #include "buses.h"
 #include "game_values.h"
@@ -89,6 +90,8 @@ namespace sound
 		void SetListenerActive(int listener, bool isActive);
 		void SetListenerSpatial(int listener, bool isSpatial);
 		void SetBusSpeakerVolume(Id bus, float volume);
+		void SetShaker(int player, bool isOn); // whether the player's controller shakes
+		void SetShakerListener(int player, int listener);
 
 		// The next thing that the game wanted to hear; false: nothing.
 		bool TakeCallback(Callback& callback);
@@ -100,6 +103,16 @@ namespace sound
 
 		// The next kBufferFrames frames: left, right, left, ...
 		void Render(float* out);
+
+		// How strong the motors of a player's controller go in that buffer, 0 to 1.
+		struct Strength
+		{
+			float heavy = 0, light = 0;
+		};
+
+		static const int kPlayers = 4;
+
+		Strength ShakingOf(int player) const { return m_shakers[player].strength; }
 
 		// ---- for the log and the tests
 
@@ -238,6 +251,12 @@ namespace sound
 		void AddToMix(const Voice& voice, const Heard& heard, int frames, float* out) const;
 		void AddToSends(const Voice& voice, const Heard& heard, int first, int frames);
 
+		// ---- engine_shake.cpp
+
+		void StartShaking(const Node& node, Playing& playing, float fade);
+		void StopShaking(Shaking& shaking, float fade);
+		void ShakeControllers();
+
 		Library m_library;
 		Id m_language = 0;
 
@@ -270,11 +289,21 @@ namespace sound
 
 		std::unordered_map<Id, std::unique_ptr<Playing>> m_playing;
 		std::vector<std::unique_ptr<Voice>> m_voices;
+		std::vector<std::unique_ptr<Shaking>> m_shakings;
 		std::vector<std::unique_ptr<ActiveContainer>> m_containers;
 		std::vector<std::unique_ptr<PlayingMusic>> m_music;
 		std::unordered_map<Id, std::unique_ptr<Sequence>> m_sequences;
 		std::vector<DelayedAction> m_delayedActions;
 		std::unordered_map<const uint8_t*, std::weak_ptr<const Wave>> m_waves; // those in use, by their data
+
+		struct Shaker
+		{
+			bool isOn = false;
+			int listener = 0;
+			Strength strength;
+		};
+
+		Shaker m_shakers[kPlayers];
 
 		std::unordered_map<Id, std::deque<Id>> m_recentPicks; // of each random container
 		std::unordered_map<Id, size_t> m_turns;               // of each container that goes by turns
