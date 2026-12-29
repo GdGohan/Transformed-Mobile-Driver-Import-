@@ -10,7 +10,7 @@ MANIFEST = pathlib.Path('android-port/app/AndroidManifest.xml')
 PACKAGE = 'nl.sasrt.vkt'
 
 PATCH = r'''diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
-index cf8f37d..5f41f51 100644
+index cf8f37d..76dc159 100644
 --- a/android-port/app/AndroidManifest.xml
 +++ b/android-port/app/AndroidManifest.xml
 @@ -9,7 +9,7 @@
@@ -22,12 +22,18 @@ index cf8f37d..5f41f51 100644
      <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config"/>
      <meta-data android:name="nl.sasrt.updates" android:value="@string/updates"/>
      <meta-data android:name="nl.sasrt.reports" android:value="@string/reports"/>
-@@ -22,5 +22,8 @@
+@@ -22,5 +22,14 @@
      </activity>
      <activity android:name="nl.sasrt.game.GameActivity" android:process=":game" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
                android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode"/>
 +    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Driver Sonic">
 +      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
++    </activity>
++      <activity android:name="nl.sasrt.ModsActivity" android:exported="true" android:label="Mods Sonic">
++      <intent-filter>
++        <action android:name="android.intent.action.MAIN"/>
++        <category android:name="android.intent.category.LAUNCHER"/>
++      </intent-filter>
 +    </activity>
    </application>
  </manifest>
@@ -261,6 +267,540 @@ index 0000000..58ebd78
 +    file.delete();
 +  }
 +}
+diff --git a/android-port/app/java/nl/sasrt/ModPacks.java b/android-port/app/java/nl/sasrt/ModPacks.java
+new file mode 100644
+index 0000000..6ea1734
+--- /dev/null
++++ b/android-port/app/java/nl/sasrt/ModPacks.java
+@@ -0,0 +1,264 @@
++package nl.sasrt;
++
++import java.io.*;
++import java.nio.*;
++import java.nio.file.*;
++import java.util.*;
++
++/** Builds the folder the game reads before its own files. Mods replace files, also files inside a pack (.toc + .Mxx). */
++public final class ModPacks {
++  private static final class Pack {
++    File toc;
++    ByteBuffer table;
++    final Map<Integer, File> changed = new TreeMap<>(); // entry (byte offset in the table) -> new data
++  }
++
++  static String say(String english, String portuguese) {
++    return Locale.getDefault().getLanguage().equals("pt") ? portuguese : english;
++  }
++
++  // The graphics settings of the enabled mods, after the chosen level's: a later value wins.
++  public static String options(File game, String chosen) {
++    try {
++      File active = new File(game, "mods/graphics.active");
++      return active.isFile() ? chosen + " " + new String(Files.readAllBytes(active.toPath()), "UTF-8") : chosen;
++    } catch (IOException e) {
++      return chosen;
++    }
++  }
++
++  static void unmunge(byte[] data) {
++    for (int i = 0; i < data.length; i++) {
++      int key = PackKey.at(i & 1023);
++      data[i] ^= (byte) (key << 4 | key >> 4);
++    }
++  }
++
++  static ByteBuffer table(File toc) throws IOException {
++    byte[] data = Files.readAllBytes(toc.toPath());
++    boolean munged = data.length >= 28;
++    int[] mark = {136, 186, 0, 126, 105, 70, 218, 208, 254, 151, 1, 166, 150, 187, 91, 26};
++    for (int i = 0; munged && i < 16; i++) munged = (data[i] & 255) == mark[i];
++    if (munged) unmunge(data);
++    return ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
++  }
++
++  private static int hash(String name) {
++    if (name.startsWith("#")) return (int) Long.parseLong(name.substring(1));
++    int hash = 0x811C9DC5;
++    for (char c : name.toLowerCase(Locale.ROOT).toCharArray()) hash = hash * 0x01000193 ^ (byte) c;
++    return hash;
++  }
++
++  private static int entry(ByteBuffer t, int index) {
++    return t.getInt(20) + index * 24;
++  }
++
++  /** The entry of a file inside a pack, or -1. */
++  static int find(ByteBuffer t, List<String> parts) {
++    int at = entry(t, 0);
++    for (String part : parts) {
++      if ((t.get(at + 4) & 1) == 0) return -1;
++      int wanted;
++      try {
++        wanted = hash(part);
++      } catch (NumberFormatException e) {
++        return -1;
++      }
++      int first = t.getInt(at + 12), count = t.getInt(at + 16), found = -1;
++      for (int i = 0; i < count && found < 0; i++) {
++        if (t.getInt(entry(t, first + i)) == wanted) found = entry(t, first + i);
++      }
++      if (found < 0) return -1;
++      at = found;
++    }
++    return (t.get(at + 4) & 1) == 0 ? at : -1;
++  }
++
++  private static File child(File folder, String name) {
++    String[] names = folder.list();
++    if (names != null) {
++      for (String n : names) if (n.equalsIgnoreCase(name)) return new File(folder, n);
++    }
++    return null;
++  }
++
++  static File packData(File toc, int index) {
++    String name = toc.getName().substring(0, toc.getName().length() - 4);
++    return child(toc.getParentFile(), String.format(Locale.ROOT, "%s.M%02d", name, index));
++  }
++
++  private static void files(File folder, String prefix, Map<String, File> into) {
++    File[] all = folder.listFiles();
++    if (all == null) return;
++    for (File f : all) {
++      if (f.isDirectory()) files(f, prefix + f.getName() + "/", into);
++      else into.put((prefix + f.getName()).toLowerCase(Locale.ROOT), f);
++    }
++  }
++
++  private static String relative(File game, File file) {
++    return file.getPath().substring(game.getPath().length() + 1);
++  }
++
++  /** mods: the highest priority first. Returns what was done, for the screen. */
++  static String apply(File game, List<File> mods, File overlay) throws IOException {
++    List<Map.Entry<String, File>> wanted = new ArrayList<>();
++    for (File mod : mods) { // the highest first: it claims a target before the others
++      Map<String, File> own = new TreeMap<>();
++      files(mod, "", own);
++      wanted.addAll(own.entrySet());
++    }
++    Set<String> claimed = new HashSet<>();
++    File next = new File(game, overlay.getName() + ".new");
++    delete(next);
++    Map<File, Pack> packs = new HashMap<>();
++    int loose = 0, inside = 0;
++    Map<String, String> graphics = new TreeMap<>();
++    List<String> unknown = new ArrayList<>();
++    for (Map.Entry<String, File> one : wanted) {
++      List<String> parts = Arrays.asList(one.getKey().split("/"));
++      if (parts.get(parts.size() - 1).equals("graphics.txt") && !parts.contains("data")) {
++        for (String line : Files.readAllLines(one.getValue().toPath())) {
++          String[] pair = line.trim().split("=");
++          // the highest mod came first, so it keeps its value
++          if (pair.length == 2 && pair[0].matches("SART_[A-Z]+") && pair[1].matches("-?\\d+")) graphics.putIfAbsent(pair[0], pair[1]);
++        }
++        continue;
++      }
++      int data = parts.indexOf("data"); // whatever folder wraps the mod is left out
++      File at = game;
++      boolean done = false;
++      for (int i = data; i >= 0 && i < parts.size() && !done; i++) {
++        String part = parts.get(i);
++        File here = child(at, part);
++        boolean last = i == parts.size() - 1;
++        if (here != null && last && here.isFile()) {
++          if (claimed.add(here.getPath())) {
++            copy(one.getValue(), new File(next, relative(game, here)));
++            loose++;
++          }
++          done = true;
++        } else if (here != null && here.isDirectory()) {
++          at = here;
++        } else {
++          File toc = child(at, part.endsWith(".toc") ? part : part + ".toc");
++          if (toc == null || last) break;
++          Pack pack = packs.get(toc);
++          if (pack == null) {
++            pack = new Pack();
++            pack.toc = toc;
++            pack.table = table(toc);
++            packs.put(toc, pack);
++          }
++          int found = find(pack.table, parts.subList(i + 1, parts.size()));
++          if (found < 0) break;
++          if (claimed.add(toc.getPath() + "|" + found)) {
++            pack.changed.put(found, one.getValue());
++            inside++;
++          }
++          done = true;
++        }
++      }
++      if (!done) unknown.add(one.getKey());
++    }
++    for (Pack pack : packs.values()) write(game, pack, next);
++    File active = new File(game, "mods/graphics.active");
++    active.delete();
++    if (!graphics.isEmpty()) {
++      String text = "";
++      for (Map.Entry<String, String> one : graphics.entrySet()) text += one.getKey() + "=" + one.getValue() + " ";
++      active.getParentFile().mkdirs();
++      Files.write(active.toPath(), text.getBytes("UTF-8"));
++    }
++    delete(overlay);
++    if (loose + inside > 0 && !next.renameTo(overlay)) throw new IOException(say("could not rename ", "não consegui renomear ") + next);
++    String text = say("Loose files: ", "Arquivos soltos: ") + loose + say("\nInside packs: ", "\nDentro de pacotes: ") + inside
++        + say("\nGraphics settings: ", "\nAjustes gráficos: ") + graphics.size() + say("\nIgnored: ", "\nIgnorados: ") + unknown.size();
++    for (int i = 0; i < unknown.size() && i < 8; i++) text += "\n  " + unknown.get(i);
++    return text;
++  }
++
++  // The new data goes at the end of a copy of its pack, so that packs loaded whole into memory work too.
++  private static void write(File game, Pack pack, File next) throws IOException {
++    ByteBuffer t = pack.table;
++    for (Map.Entry<Integer, File> one : pack.changed.entrySet()) {
++      int at = one.getKey();
++      File original = packData(pack.toc, t.getInt(at + 8));
++      if (original == null) throw new IOException(say("missing pack data for ", "falta o pacote de ") + pack.toc.getName());
++      File copy = new File(next, relative(game, original));
++      if (!copy.isFile()) copy(original, copy);
++      try (RandomAccessFile out = new RandomAccessFile(copy, "rw"); InputStream in = new FileInputStream(one.getValue())) {
++        long start = (out.length() + 2047) & ~2047L;
++        if (start + one.getValue().length() > 0xFFFFFFFFL) throw new IOException(say("pack would exceed 4 GB", "pacote passaria de 4 GB"));
++        out.seek(start);
++        pump(in, out::write);
++        t.putInt(at + 12, (int) start);
++        t.putInt(at + 16, (int) one.getValue().length());
++      }
++    }
++    File toc = new File(next, relative(game, pack.toc));
++    toc.getParentFile().mkdirs();
++    Files.write(toc.toPath(), t.array());
++  }
++
++  /** Writes a pack out as folders, ready to be edited and put into a mod. */
++  static int extract(File toc, File into) throws IOException {
++    return extract(toc, table(toc), 0, into, 0);
++  }
++
++  private static int extract(File toc, ByteBuffer t, int index, File into, int depth) throws IOException {
++    int at = entry(t, index), count = 0;
++    if ((t.get(at + 4) & 1) != 0) {
++      if (depth > 32) throw new IOException(say("invalid pack", "pacote inválido"));
++      into.mkdirs();
++      for (int i = 0; i < t.getInt(at + 16); i++) {
++        int child = t.getInt(at + 12) + i, c = entry(t, child);
++        String name = "#" + (t.getInt(c) & 0xFFFFFFFFL);
++        if (t.getInt(24) != 0) {
++          int start = t.getInt(24) + t.getInt(c + 20), end = start;
++          while (t.get(end) != 0) end++;
++          name = new String(t.array(), start, end - start, "UTF-8");
++          if (name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
++        }
++        count += extract(toc, t, child, new File(into, name), depth + 1);
++      }
++      return count;
++    }
++    File data = packData(toc, t.getInt(at + 8));
++    if (data == null) throw new IOException(say("missing pack data for ", "falta o pacote de ") + toc.getName());
++    try (RandomAccessFile in = new RandomAccessFile(data, "r"); OutputStream out = new FileOutputStream(into)) {
++      in.seek(t.getInt(at + 12) & 0xFFFFFFFFL);
++      byte[] buffer = new byte[1 << 16];
++      for (long left = t.getInt(at + 16) & 0xFFFFFFFFL; left > 0; ) {
++        int n = in.read(buffer, 0, (int) Math.min(left, buffer.length));
++        if (n < 0) throw new IOException(say("truncated pack", "pacote cortado"));
++        out.write(buffer, 0, n);
++        left -= n;
++      }
++    }
++    return 1;
++  }
++
++  interface Sink {
++    void write(byte[] data, int from, int length) throws IOException;
++  }
++
++  static void pump(InputStream in, Sink out) throws IOException {
++    byte[] buffer = new byte[1 << 16];
++    for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
++  }
++
++  static void copy(File from, File to) throws IOException {
++    to.getParentFile().mkdirs();
++    try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
++      pump(in, out::write);
++    }
++  }
++
++  static void delete(File file) {
++    File[] all = file.listFiles();
++    if (all != null) for (File f : all) delete(f);
++    file.delete();
++  }
++}
+diff --git a/android-port/app/java/nl/sasrt/ModsActivity.java b/android-port/app/java/nl/sasrt/ModsActivity.java
+new file mode 100644
+index 0000000..1c05879
+--- /dev/null
++++ b/android-port/app/java/nl/sasrt/ModsActivity.java
+@@ -0,0 +1,258 @@
++package nl.sasrt;
++
++import android.app.Activity;
++import android.app.ActivityManager;
++import android.app.AlertDialog;
++import android.content.Intent;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Process;
++import android.provider.DocumentsContract;
++import android.provider.DocumentsContract.Document;
++import android.provider.OpenableColumns;
++import android.widget.Button;
++import android.widget.CheckBox;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.TextView;
++import java.io.*;
++import java.nio.file.Files;
++import java.util.*;
++import java.util.zip.ZipEntry;
++import java.util.zip.ZipInputStream;
++
++/** The mods screen: import, order by priority, apply. */
++public final class ModsActivity extends Activity {
++  private static final int ZIP = 1, FOLDER = 2;
++
++  private interface Job {
++    String run() throws Exception;
++  }
++
++  private File game, mods;
++  private final List<String> order = new ArrayList<>(); // "+name" or "-name", the highest priority first
++  private LinearLayout page;
++  private boolean busy;
++
++  @Override
++  protected void onCreate(Bundle state) {
++    super.onCreate(state);
++    game = getExternalFilesDir(null);
++    mods = new File(game, "mods");
++    mods.mkdirs();
++    page = new LinearLayout(this);
++    page.setOrientation(LinearLayout.VERTICAL);
++    page.setPadding(32, 32, 32, 32);
++    ScrollView scroll = new ScrollView(this);
++    scroll.setFitsSystemWindows(true);
++    scroll.addView(page);
++    setContentView(scroll);
++    load();
++  }
++
++  private void load() {
++    order.clear();
++    try {
++      File list = new File(mods, "order.txt");
++      if (list.isFile()) order.addAll(Files.readAllLines(list.toPath()));
++    } catch (IOException e) {
++      say(e.toString());
++    }
++    order.removeIf(line -> line.length() < 2 || !new File(mods, line.substring(1)).isDirectory());
++    File[] found = mods.listFiles(File::isDirectory); // folders copied by hand count too
++    if (found != null) {
++      for (File f : found) {
++        if (!order.contains("+" + f.getName()) && !order.contains("-" + f.getName())) order.add(0, "+" + f.getName());
++      }
++    }
++    show();
++  }
++
++  private void save() {
++    try {
++      Files.write(new File(mods, "order.txt").toPath(), order);
++    } catch (IOException e) {
++      say(e.toString());
++    }
++  }
++
++  private Button button(String text, Runnable then) {
++    Button b = new Button(this);
++    b.setText(text);
++    b.setOnClickListener(v -> then.run());
++    return b;
++  }
++
++  private void show() {
++    page.removeAllViews();
++    TextView help = new TextView(this);
++    help.setText(say("Mods: the top one has priority. After any change, tap Apply.\nLayout: Data/... (inside a pack: Data/<pack>/path)",
++        "Mods: o de cima tem prioridade. Depois de mudar, toque em Aplicar.\nEstrutura: Data/... (dentro de um pacote: Data/<pacote>/caminho)"));
++    page.addView(help);
++    page.addView(button(say("Import .zip", "Importar .zip"), () -> pick(ZIP)));
++    page.addView(button(say("Import folder", "Importar pasta"), () -> pick(FOLDER)));
++    for (int i = 0; i < order.size(); i++) {
++      final int at = i;
++      String line = order.get(i), name = line.substring(1);
++      LinearLayout row = new LinearLayout(this);
++      CheckBox on = new CheckBox(this);
++      on.setText(name);
++      on.setChecked(line.startsWith("+"));
++      on.setOnCheckedChangeListener((v, is) -> {
++        order.set(at, (is ? "+" : "-") + name);
++        save();
++      });
++      row.addView(on, new LinearLayout.LayoutParams(0, -2, 1));
++      row.addView(button("↑", () -> move(at, -1)), new LinearLayout.LayoutParams(130, -2));
++      row.addView(button("↓", () -> move(at, 1)), new LinearLayout.LayoutParams(130, -2));
++      row.addView(button("X", () -> new AlertDialog.Builder(this).setMessage(say("Delete ", "Apagar ") + name + "?")
++          .setPositiveButton(say("Delete", "Apagar"), (d, w) -> run(() -> {
++            ModPacks.delete(new File(mods, name));
++            return say("Deleted. Tap Apply.", "Apagado. Toque em Aplicar.");
++          })).setNegativeButton(say("Cancel", "Cancelar"), null).show()), new LinearLayout.LayoutParams(130, -2));
++      page.addView(row);
++    }
++    page.addView(button(say("Apply", "Aplicar"), () -> run(() -> {
++      List<File> enabled = new ArrayList<>();
++      for (String line : order) if (line.startsWith("+")) enabled.add(new File(mods, line.substring(1)));
++      return ModPacks.apply(game, enabled, new File(game, "mods_overlay"));
++    })));
++    page.addView(button(say("Extract a pack", "Extrair um pacote"), this::choosePack));
++  }
++
++  private void move(int at, int by) {
++    if (at + by < 0 || at + by >= order.size()) return;
++    Collections.swap(order, at, at + by);
++    save();
++    show();
++  }
++
++  private void choosePack() {
++    List<String> packs = new ArrayList<>();
++    findPacks(new File(game, "Data"), packs);
++    Collections.sort(packs);
++    new AlertDialog.Builder(this).setTitle(say("Pack", "Pacote")).setItems(packs.toArray(new String[0]), (d, i) -> run(() -> {
++      String path = packs.get(i);
++      File into = new File(game, "extraidos/" + path.substring(0, path.length() - 4));
++      return ModPacks.extract(new File(game, path), into) + " "  + say("files in", "arquivos em") + " " + into;
++    })).show();
++  }
++
++  private void findPacks(File folder, List<String> into) {
++    File[] all = folder.listFiles();
++    if (all == null) return;
++    for (File f : all) {
++      if (f.isDirectory()) findPacks(f, into);
++      else if (f.getName().toLowerCase(Locale.ROOT).endsWith(".toc")) into.add(f.getPath().substring(game.getPath().length() + 1));
++    }
++  }
++
++  private static String say(String english, String portuguese) {
++    return ModPacks.say(english, portuguese);
++  }
++
++  private void say(String text) {
++    new AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK", null).show();
++  }
++
++  /** Long work, away from the screen. The game must not be running while its files change. */
++  private void run(Job job) {
++    if (busy) return;
++    busy = true;
++    ActivityManager manager = getSystemService(ActivityManager.class);
++    for (ActivityManager.RunningAppProcessInfo p : manager.getRunningAppProcesses()) {
++      if (p.processName.endsWith(":game")) Process.killProcess(p.pid);
++    }
++    AlertDialog wait = new AlertDialog.Builder(this).setMessage(say("Working... do not close.", "Trabalhando... não feche.")).setCancelable(false).show();
++    getWindow().addFlags(128); // keep the screen on
++    new Thread(() -> {
++      String result;
++      try {
++        result = job.run();
++      } catch (Exception e) {
++        result = say("Failed: ", "Falhou: ") + e.getMessage();
++      }
++      String text = result;
++      runOnUiThread(() -> {
++        busy = false;
++        if (isDestroyed()) return;
++        wait.dismiss();
++        load();
++        say(text);
++      });
++    }).start();
++  }
++
++  private void pick(int what) {
++    Intent intent = new Intent(what == ZIP ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT_TREE);
++    if (what == ZIP) intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
++    startActivityForResult(intent, what);
++  }
++
++  private String nameOf(Uri uri) {
++    try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
++      if (c != null && c.moveToFirst()) return c.getString(0).replaceAll("(?i)\\.zip$", "").replaceAll("[/\\\\\\n]", "_");
++    }
++    return "mod";
++  }
++
++  @Override
++  protected void onActivityResult(int what, int result, Intent data) {
++    if (result != RESULT_OK || data == null) return;
++    Uri uri = data.getData();
++    run(() -> {
++      Uri root = what == FOLDER ? DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) : uri;
++      String name = nameOf(root).replaceFirst("^\\.+", "");
++      File into = new File(mods, name.isEmpty() ? "mod" : name);
++      if (into.exists()) throw new IOException(say("a mod with this name already exists", "já existe um mod com esse nome"));
++      File part = new File(game, "mod.part");
++      ModPacks.delete(part);
++      part.mkdirs();
++      if (what == FOLDER) {
++        tree(uri, DocumentsContract.getTreeDocumentId(uri), part);
++      } else {
++        try (ZipInputStream zip = new ZipInputStream(getContentResolver().openInputStream(uri))) {
++          for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
++            File out = new File(part, e.getName().replace('\\', '/'));
++            if (!out.getCanonicalPath().startsWith(part.getCanonicalPath() + "/")) throw new IOException(say("invalid zip", "zip inválido"));
++            if (e.isDirectory()) continue;
++            out.getParentFile().mkdirs();
++            try (OutputStream o = new FileOutputStream(out)) {
++              ModPacks.pump(zip, o::write);
++            }
++          }
++        }
++      }
++      // a folder that is itself "Data" keeps that name inside the mod
++      if (name.equalsIgnoreCase("Data")) {
++        into.mkdirs();
++        if (!part.renameTo(new File(into, "Data"))) throw new IOException(say("could not save", "não consegui salvar"));
++      } else if (!part.renameTo(into)) {
++        throw new IOException(say("could not save", "não consegui salvar"));
++      }
++      return say("Imported: ", "Importado: ") + into.getName() + say(". Tap Apply.", ". Toque em Aplicar.");
++    });
++  }
++
++  private void tree(Uri uri, String id, File into) throws IOException {
++    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id);
++    String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
++    try (Cursor c = getContentResolver().query(children, columns, null, null, null)) {
++      while (c != null && c.moveToNext()) {
++        String name = c.getString(1);
++        if (name.contains("/") || name.equals("..") || name.equals(".")) continue;
++        File out = new File(into, name);
++        if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
++          out.mkdirs();
++          tree(uri, c.getString(0), out);
++        } else {
++          try (InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0)));
++              OutputStream o = new FileOutputStream(out)) {
++            ModPacks.pump(in, o::write);
++          }
++        }
++      }
++    }
++  }
++}
 diff --git a/android-port/app/java/nl/sasrt/VideoDriver.java b/android-port/app/java/nl/sasrt/VideoDriver.java
 index 88e50bf..ab67cd9 100644
 --- a/android-port/app/java/nl/sasrt/VideoDriver.java
@@ -279,6 +819,19 @@ index 88e50bf..ab67cd9 100644
  
    static {
      System.loadLibrary("sasrt");
+diff --git a/android-port/app/java/nl/sasrt/game/GameActivity.java b/android-port/app/java/nl/sasrt/game/GameActivity.java
+index ae3c3fa..0dad51a 100644
+--- a/android-port/app/java/nl/sasrt/game/GameActivity.java
++++ b/android-port/app/java/nl/sasrt/game/GameActivity.java
+@@ -427,7 +427,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
+       File save = saveFolder();
+       new RunLogs(gameFolder).keepLast(TEST_RESULT);
+       start(gameFolder.getPath(), save.getPath(), getCacheDir().getPath(), image.getPath(),
+-          getApplicationInfo().nativeLibraryDir, allOptions());
++          getApplicationInfo().nativeLibraryDir, nl.sasrt.ModPacks.options(gameFolder, allOptions()));
+       pads.watch(this);
+     } catch (IOException | PackageManager.NameNotFoundException e) {
+       throw new RuntimeException(e);
 diff --git a/android-port/build.py b/android-port/build.py
 index 8043a4d..7f5d133 100644
 --- a/android-port/build.py
@@ -811,6 +1364,36 @@ index 0000000..7091b5c
 +	}
 +	return function;
 +}
+diff --git a/android-port/host/windows/host_path.cpp b/android-port/host/windows/host_path.cpp
+index 9a18358..9cdcb51 100644
+--- a/android-port/host/windows/host_path.cpp
++++ b/android-port/host/windows/host_path.cpp
+@@ -114,7 +114,7 @@ void ForgetFolderOf(const std::string& path)
+ 	g_folders.erase(path.substr(0, path.rfind('/')));
+ }
+ 
+-std::string HostPath(const char* windowsPath, bool /* create */)
++std::string HostPath(const char* windowsPath, bool create)
+ {
+ 	std::string path = WithoutWindows(windowsPath);
+ 	if (IsPortsOwn(path))
+@@ -129,5 +129,15 @@ std::string HostPath(const char* windowsPath, bool /* create */)
+ 	{
+ 		path = g_gameFolder + "/" + path;
+ 	}
+-	return IsThere(path) ? path : Respelled(path);
++	std::string found = IsThere(path) ? path : Respelled(path);
++	// Mods: what ModPacks built is read in place of the game's own file. Writing goes to the game's own.
++	if (!create && !found.compare(0, g_gameFolder.size() + 1, g_gameFolder + "/"))
++	{
++		const std::string modded = g_gameFolder + "/mods_overlay" + found.substr(g_gameFolder.size());
++		if (!access(modded.c_str(), R_OK))
++		{
++			return modded;
++		}
++	}
++	return found;
+ }
 diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
 index 7d1a166..0882469 100644
 --- a/android-port/patches/dxvk.patch
@@ -990,6 +1573,18 @@ def set_package(package):
     print('pacote:', package)
 
 
+def write_pack_key():
+    """The key of the game's tables of contents, taken from the game's source, as a Java class for the mods."""
+    source = pathlib.Path('Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp')
+    found = re.search(r'g_random\[1024\]\s*=\s*\{(.*?)\};', source.read_text(errors='replace'), re.S)
+    numbers = bytes(int(n) for n in re.findall(r'\d+', found[1])) if found else b''
+    if len(numbers) != 1024:
+        sys.exit('não achei a chave dos pacotes em ' + str(source))
+    pathlib.Path('android-port/app/java/nl/sasrt/PackKey.java').write_text(
+        'package nl.sasrt;\n\nfinal class PackKey {\n  private static final String KEY = "' + numbers.hex() + '";\n\n'
+        '  static int at(int i) {\n    return Integer.parseInt(KEY.substring(i * 2, i * 2 + 2), 16);\n  }\n}\n')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--package', default=PACKAGE)
@@ -1002,6 +1597,7 @@ def main():
             sys.exit('o patch não aplicou:\n' + result.stderr.decode(errors='replace'))
         print('patch aplicado')
     set_package(arguments.package)
+    write_pack_key()
 
 
 if __name__ == '__main__':
