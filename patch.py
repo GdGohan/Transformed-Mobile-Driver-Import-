@@ -273,10 +273,25 @@ index 88e50bf..ab67cd9 100644
    static {
      System.loadLibrary("sasrt");
 diff --git a/android-port/build.py b/android-port/build.py
-index 8043a4d..7f5d133 100644
+index 8043a4d..3467a85 100644
 --- a/android-port/build.py
 +++ b/android-port/build.py
-@@ -84,6 +84,7 @@ def build():
+@@ -73,6 +73,14 @@ def fetch_dxvk():
+     step('DXVK kept as fetched', *AS_IT_IS, 'commit', '-q', '-m', 'DXVK 3.2.1 with its submodules, as fetched', folder=DXVK)
+     step('DXVK changed for Android', *AS_IT_IS, 'apply', '--whitespace=nowarn', PATCHES / 'dxvk.patch',
+          folder=DXVK)
++    # Adreno 610 has no 8 and 16 bit storage buffers: DXVK would refuse it
++    device_info = DXVK / 'src/dxvk/dxvk_device_info.cpp'
++    text = device_info.read_bytes()
++    for feature in (b'vk11, storageBuffer16BitAccess', b'vk12, storageBuffer8BitAccess'):
++        required = b'ENABLE_FEATURE(' + feature + b', true)'
++        assert required in text, feature
++        text = text.replace(required, b'ENABLE_FEATURE(' + feature + b', ANDROID_OPTIONAL)')
++    device_info.write_bytes(text)
+ 
+ 
+ def build():
+@@ -84,6 +92,7 @@ def build():
      script('shaders listed', 'shader_variants.py')
      script('shaders made', 'make_shaders.py', 'local')
      script('graphics layer (DXVK)', 'build_dxvk.py', '-i')
