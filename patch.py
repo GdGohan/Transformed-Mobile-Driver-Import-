@@ -200,10 +200,10 @@ index 0ca5a95..b763c43 100644
  	}
 diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h
 new file mode 100644
-index 0000000..86cd23c
+index 0000000..2b8e5e6
 --- /dev/null
 +++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,154 @@
 +#pragma once
 +// Mods (Android port): a pixel shader (Direct3D 9, ps_3_0) as the mobile version would draw it. Every read of a normal
 +// map gives a flat normal and every read of a specular map gives nothing; the rest of the program stays. The samplers
@@ -261,7 +261,13 @@ index 0000000..86cd23c
 +				memcpy(&set, table + first + i * 20 + 4, 2);
 +				memcpy(&index, table + first + i * 20 + 6, 2);
 +				memcpy(&registers, table + first + i * 20 + 8, 2);
-+				if (nameAt >= size || memchr(table + nameAt, 0, size - nameAt) == 0)
++				// (not memchr: the Android host does not give the game that function)
++				unsigned int end = nameAt;
++				while (end < size && table[end] != 0)
++				{
++					++end;
++				}
++				if (end >= size)
 +				{
 +					return false;
 +				}
