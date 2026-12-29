@@ -1,6 +1,13 @@
 """Aplica o Turnip (driver importável) e usa -mcpu=generic (sem LSE). Rodar na raiz do repositório: python patch.py"""
+import argparse
+import pathlib
+import re
 import subprocess
 import sys
+
+MANIFEST = pathlib.Path('android-port/app/AndroidManifest.xml')
+# The package of the built app. Change it here, or with: python patch.py --package nl.sasrt.app
+PACKAGE = 'nl.sasrt.vkt'
 
 PATCH = r'''diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
 index cf8f37d..5f41f51 100644
@@ -961,14 +968,30 @@ def git_apply(*options):
     return subprocess.run(['git', 'apply', '--whitespace=nowarn', *options, '-'], input=data, capture_output=True)
 
 
+def set_package(package):
+    """Renames the app in the source manifest, so that the build makes own_manifest.bin and the icon signature for it."""
+    if not re.fullmatch(r'[A-Za-z]\w*(\.[A-Za-z]\w*)+', package):
+        sys.exit(f'nome de pacote inválido: {package}')
+    text = MANIFEST.read_bytes()
+    text, count = re.subn(rb'(<manifest\b[^>]*?\spackage=")[^"]*(")', lambda m: m[1] + package.encode() + m[2], text)
+    if count != 1:
+        sys.exit('não achei o package no AndroidManifest.xml')
+    MANIFEST.write_bytes(text)
+    print('pacote:', package)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--package', default=PACKAGE)
+    arguments = parser.parse_args()
     if git_apply('--reverse', '--check').returncode == 0:
         print('patch já estava aplicado')
-        return
-    result = git_apply()
-    if result.returncode:
-        sys.exit('o patch não aplicou:\n' + result.stderr.decode(errors='replace'))
-    print('patch aplicado')
+    else:
+        result = git_apply()
+        if result.returncode:
+            sys.exit('o patch não aplicou:\n' + result.stderr.decode(errors='replace'))
+        print('patch aplicado')
+    set_package(arguments.package)
 
 
 if __name__ == '__main__':
