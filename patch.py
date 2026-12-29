@@ -458,10 +458,10 @@ index cf8f37d..ac278eb 100644
      </activity>
      <activity android:name="nl.sasrt.game.GameActivity" android:process=":game" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
                android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode"/>
-+    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Driver Sonic">
++    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Sonic Transformed: Driver Settings">
 +      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 +    </activity>
-+      <activity android:name="nl.sasrt.ModsActivity" android:exported="true" android:label="Mods Sonic">
++      <activity android:name="nl.sasrt.ModsActivity" android:exported="true" android:label="Sonic Transformed: Mods Settings">
 +      <intent-filter>
 +        <action android:name="android.intent.action.MAIN"/>
 +        <category android:name="android.intent.category.LAUNCHER"/>
