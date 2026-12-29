@@ -33,7 +33,7 @@ index cf8f37d..5f41f51 100644
  </manifest>
 diff --git a/android-port/app/java/nl/sasrt/DriverActivity.java b/android-port/app/java/nl/sasrt/DriverActivity.java
 new file mode 100644
-index 0000000..26f8fda
+index 0000000..58ebd78
 --- /dev/null
 +++ b/android-port/app/java/nl/sasrt/DriverActivity.java
 @@ -0,0 +1,224 @@
@@ -107,7 +107,7 @@ index 0000000..26f8fda
 +        say("Built-in Turnip", "Turnip embutido"),
 +        custom == null ? say("Imported: none yet", "Importado: nenhum") : say("Imported: ", "Importado: ") + custom};
 +    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-+        .setTitle(say("Graphics driver (Adreno)", "Driver de vídeo (Adreno)"))
++        .setTitle(say("Graphics driver (Adreno / Mali)", "Driver de vídeo (Adreno / Mali)"))
 +        .setSingleChoiceItems(names, now, new DialogInterface.OnClickListener() {
 +          @Override
 +          public void onClick(DialogInterface dialog, int which) {
@@ -280,7 +280,7 @@ index 88e50bf..ab67cd9 100644
    static {
      System.loadLibrary("sasrt");
 diff --git a/android-port/build.py b/android-port/build.py
-index 8043a4d..3467a85 100644
+index 8043a4d..7f5d133 100644
 --- a/android-port/build.py
 +++ b/android-port/build.py
 @@ -84,6 +84,7 @@ def build():
@@ -342,10 +342,10 @@ index 0000000..a0efaa9
 +OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 diff --git a/android-port/host/turnip/README.md b/android-port/host/turnip/README.md
 new file mode 100644
-index 0000000..916b336
+index 0000000..fde7077
 --- /dev/null
 +++ b/android-port/host/turnip/README.md
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,16 @@
 +# Turnip for Adreno chips with an old driver
 +
 +The game needs Vulkan 1.3. Many Adreno phones stop at 1.1 with their own driver; Mesa's Turnip gives them 1.3 or newer.
@@ -359,13 +359,15 @@ index 0000000..916b336
 +The log tag is `vkturn`.
 +
 +The libraries have to be unpacked at install (`extractNativeLibs="true"`), as libadrenotools loads them by folder.
-+Mali, Xclipse and PowerVR are not touched.
++On a Mali with the kbase driver (`/dev/mali0`) an imported PanVK (.zip for adrenotools, for instance from
++zenithblue-oss/panvk-kbase-android) can be chosen; without one the device's own driver is used. Xclipse and PowerVR are
++not touched.
 diff --git a/android-port/host/turnip/vkturn.cpp b/android-port/host/turnip/vkturn.cpp
 new file mode 100644
-index 0000000..43ae251
+index 0000000..7091b5c
 --- /dev/null
 +++ b/android-port/host/turnip/vkturn.cpp
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,443 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// libvkturn.so: Vulkan driver selector with persistent diagnostics.
 +#include <dlfcn.h>
@@ -654,9 +656,11 @@ index 0000000..43ae251
 +
 +		char libraries[512] = {};
 +		const bool kgsl = access("/dev/kgsl-3d0", F_OK) == 0;
++		const bool mali = access("/dev/mali0", F_OK) == 0; // Mali on kbase: an imported PanVK only
 +		LOG("KGSL device: %s", kgsl ? "available" : "unavailable");
++		LOG("Mali kbase device: %s", mali ? "available" : "unavailable");
 +
-+		if (!strcmp(mode, "system") || !kgsl || !Libraries(libraries))
++		if (!strcmp(mode, "system") || (!kgsl && !mali) || !Libraries(libraries))
 +		{
 +			LOG("Selected system Vulkan driver (Turnip bypassed)");
 +			return;
@@ -687,6 +691,12 @@ index 0000000..43ae251
 +				return;
 +			}
 +			LOG("System Vulkan driver does not expose Vulkan 1.3; trying Turnip");
++		}
++
++		if (!kgsl) // Turnip is for Adreno only
++		{
++			LOG("Selected system Vulkan driver");
++			return;
 +		}
 +
 +		if (const auto turnip = Load(libraries, libraries, "libvulkan_turnip.so"))
@@ -802,10 +812,10 @@ index 0000000..43ae251
 +	return function;
 +}
 diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
-index 175faf2..bba2fec 100644
+index 7d1a166..0882469 100644
 --- a/android-port/patches/dxvk.patch
 +++ b/android-port/patches/dxvk.patch
-@@ -2868,7 +2868,7 @@ index 9de9003..f5e86b0 100644
+@@ -2914,7 +2914,7 @@ index 9de9003..f5e86b0 100644
       args.srcOffset = srcRect.offset;
       args.srcExtent = srcRect.extent;
  diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
@@ -814,7 +824,7 @@ index 175faf2..bba2fec 100644
  --- a/src/vulkan/vulkan_loader.cpp
  +++ b/src/vulkan/vulkan_loader.cpp
  @@ -7,6 +7,10 @@
-@@ -2882,7 +2882,16 @@ index a9d8ffb..a234195 100644
+@@ -2928,7 +2928,16 @@ index a9d8ffb..a234195 100644
   namespace dxvk::vk {
   
     static std::pair<HMODULE, PFN_vkGetInstanceProcAddr> loadVulkanLibrary() {
