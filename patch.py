@@ -370,10 +370,10 @@ index 0000000..916b336
 +Mali, Xclipse and PowerVR are not touched.
 diff --git a/android-port/host/turnip/vkturn.cpp b/android-port/host/turnip/vkturn.cpp
 new file mode 100644
-index 0000000..96a4716
+index 0000000..43ae251
 --- /dev/null
 +++ b/android-port/host/turnip/vkturn.cpp
-@@ -0,0 +1,393 @@
+@@ -0,0 +1,435 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// libvkturn.so: Vulkan driver selector with persistent diagnostics.
 +#include <dlfcn.h>
@@ -396,6 +396,7 @@ index 0000000..96a4716
 +{
 +	PFN_vkGetInstanceProcAddr chosen;
 +	void* selectedLibrary = nullptr;
++	bool imported = false; // a driver from a .zip is in use
 +	pthread_once_t once = PTHREAD_ONCE_INIT;
 +	pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 +
@@ -678,6 +679,7 @@ index 0000000..96a4716
 +				if (const auto custom = Load(libraries, path, name))
 +				{
 +					chosen = custom;
++					imported = true;
 +					LOG("Selected imported driver: %s", name);
 +					return;
 +				}
@@ -703,6 +705,32 @@ index 0000000..96a4716
 +		else
 +			LOG("ERROR: built-in Turnip unavailable; retaining system driver");
 +		LOG("========== Vulkan driver initialization finished ==========");
++	}
++
++	// Imported drivers only: tells DXVK that there is Vulkan 1.3. This changes the number, not what the driver can do.
++	PFN_vkGetPhysicalDeviceProperties realProperties = nullptr;
++	PFN_vkGetPhysicalDeviceProperties2 realProperties2 = nullptr;
++
++	void Raise(VkPhysicalDeviceProperties& properties)
++	{
++		if (properties.apiVersion >= VK_API_VERSION_1_3)
++			return;
++		LOG("FORCED Vulkan 1.3: %s really reports %u.%u.%u", properties.deviceName,
++			VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion),
++			VK_VERSION_PATCH(properties.apiVersion));
++		properties.apiVersion = VK_API_VERSION_1_3;
++	}
++
++	void VKAPI_CALL ForcedProperties(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties* properties)
++	{
++		realProperties(physicalDevice, properties);
++		Raise(*properties);
++	}
++
++	void VKAPI_CALL ForcedProperties2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties2* properties)
++	{
++		realProperties2(physicalDevice, properties);
++		Raise(properties->properties);
 +	}
 +
 +	VkInstance lastInstance = VK_NULL_HANDLE;
@@ -765,6 +793,20 @@ index 0000000..96a4716
 +	const PFN_vkVoidFunction function = chosen(instance, name);
 +	if (!function)
 +		LOG("GIPA returned NULL: instance=%p symbol=%s", instance, name);
++	if (function && imported)
++	{
++		if (strcmp(name, "vkGetPhysicalDeviceProperties") == 0)
++		{
++			realProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(function);
++			return reinterpret_cast<PFN_vkVoidFunction>(&ForcedProperties);
++		}
++		if (strcmp(name, "vkGetPhysicalDeviceProperties2") == 0 ||
++			strcmp(name, "vkGetPhysicalDeviceProperties2KHR") == 0)
++		{
++			realProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(function);
++			return reinterpret_cast<PFN_vkVoidFunction>(&ForcedProperties2);
++		}
++	}
 +	return function;
 +}
 diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
@@ -852,7 +894,7 @@ index 31b8b24..c8a030a 100644
      '-fms-extensions', '-fms-volatile', '-fshort-wchar', '-fdelayed-template-parsing', '-fno-exceptions',
 diff --git a/android-port/scripts/build_turnip.py b/android-port/scripts/build_turnip.py
 new file mode 100644
-index 0000000..c27797e
+index 0000000..2e8545f
 --- /dev/null
 +++ b/android-port/scripts/build_turnip.py
 @@ -0,0 +1,57 @@
@@ -871,9 +913,9 @@ index 0000000..c27797e
 +
 +ADRENOTOOLS = PORT / 'third_party/libadrenotools'
 +ADRENOTOOLS_COMMIT = '8fae8ce254dfc1344527e05301e43f37dea2df80'
-+DRIVER = 'https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/v26.0.0-rc08/Turnip_v26.0.0_R8.zip'
-+DRIVER_SHA256 = 'e634db0f929e2205e95511c769071817d0390180ec72c8e690bc76375e813715'
-+IN_ZIP = 'vulkan.ad07xx.so'  # (for Adreno 6xx too)
++DRIVER = 'https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/download/v26.1.0-R5/Turnip_v26.1.0_R5.zip'
++DRIVER_SHA256 = 'dd6cb64b1242ee26a23a9b6eaa628edad5c0615cd58677bb2ca09a922a5dbf4a'
++IN_ZIP = 'vulkan.ad07XX.so'
 +OUT = BUILD / 'turnip'
 +LIBRARIES = ('libvkturn.so', 'libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', 'libgsl_alloc_hook.so',
 +             'libvulkan_turnip.so')
