@@ -1,4 +1,4 @@
-"""Aplica o Turnip (driver importável) e usa -mcpu=generic (sem LSE). Rodar na raiz do repositório: python patch.py"""
+"""Aplica o Turnip (driver importável), o modloader, o modo gráfico mobile e usa -mcpu=generic (sem LSE). Rodar na raiz do repositório: python patch.py"""
 import argparse
 import pathlib
 import re
@@ -9,10 +9,387 @@ MANIFEST = pathlib.Path('android-port/app/AndroidManifest.xml')
 # The package of the built app. Change it here, or with: python patch.py --package nl.sasrt.app
 PACKAGE = 'nl.sasrt.vkt'
 
-PATCH = r'''diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
-index cf8f37d..76dc159 100644
+PATCH = r'''diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp
+index 867fe73..190901f 100644
+--- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp
+@@ -342,9 +342,109 @@ const SlPackFileTOCEntry* SlFileSystemPackFile::FindTOCEntryByName(const SlStrin
+ 	return 0;
+ }
+ 
++#ifdef __ANDROID__
++// Mods (Android port): a file under mods_files/<the game's path, in lower case> is read in place of the one in the
++// pack. The table of contents and the packs stay as they are.
++namespace
++{
++	bool ModPath(const char* name, char* path, unsigned int size)
++	{
++		unsigned int at = sprintf_s(path, size, "mods_files/");
++		const unsigned int start = at;
++		for (; *name != '\0'; ++name)
++		{
++			const char c = SlPackFile_NormalisePathChar(*name);
++			if (c == '/' && (at == start || path[at - 1] == '/'))
++			{
++				continue;
++			}
++			if (at + 1 >= size)
++			{
++				return false;
++			}
++			path[at++] = c;
++		}
++		path[at] = '\0';
++		return at > start;
++	}
++
++	FILE* OpenMod(const char* name, unsigned int& size)
++	{
++		char path[512];
++		if (!ModPath(name, path, sizeof(path)))
++		{
++			return 0;
++		}
++		FILE* const file = fopen(path, "rb");
++		if (file == 0)
++		{
++			return 0;
++		}
++		// (a folder opens too, and then has no size to give)
++		long length = -1;
++		if (fseek(file, 0, SEEK_END) == 0)
++		{
++			length = ftell(file);
++		}
++		if (length < 0 || length >= 0x7FFFFFFF)
++		{
++			fclose(file);
++			return 0;
++		}
++		size = static_cast<unsigned int>(length);
++		return file;
++	}
++
++	class SlFileHandleMod : public SlFileHandle
++	{
++	public:
++		SlFileHandleMod(FILE* file, unsigned int size, const SlStringT<char>& path) : m_file(file), m_size(size), m_path(path) {}
++		virtual ~SlFileHandleMod() { fclose(m_file); }
++		virtual unsigned int GetSize() const override { return m_size; }
++		virtual SlFileDevice GetDevice() const override { return SlFileDevice_Default; }
++		virtual const SlStringT<char>& GetPathAndFilename() const override { return m_path; }
++		virtual bool FileThread_IsFileOpen() override { return true; }
++		virtual unsigned int FileThread_Open() override { return (m_flags & 0xFF) >> 3 & 1; }
++		virtual unsigned int FileThread_Write(const void*, unsigned int) override { return kResult_Failed; }
++		virtual unsigned int FileThread_Close() override { return kResult_Ok; }
++		virtual unsigned int FileThread_Seek(unsigned int position) override
++		{
++			if (position >= m_size)
++			{
++				return kResult_Failed;
++			}
++			SetPositionInFile(position);
++			return kResult_Ok;
++		}
++		virtual unsigned int FileThread_Read(void* buffer, unsigned int size) override
++		{
++			if (fseek(m_file, GetPositionInFile(), SEEK_SET) != 0)
++			{
++				return kResult_Failed;
++			}
++			const unsigned int read = static_cast<unsigned int>(fread(buffer, 1, size, m_file));
++			memset(static_cast<char*>(buffer) + read, 0, size - read);
++			return kResult_Ok;
++		}
++
++	private:
++		FILE* m_file;
++		unsigned int m_size;
++		SlStringT<char> m_path;
++	};
++}
++#endif
++
+ // a handle of a file in one of the packs
+ SlFileHandle* SlFileSystemPackFile::CreateFileHandle(const SlStringT<char>& name, unsigned int)
+ {
++#ifdef __ANDROID__
++	unsigned int modSize = 0;
++	if (FILE* const mod = OpenMod(name.AsChar(), modSize))
++	{
++		return new SlFileHandleMod(mod, modSize, name);
++	}
++#endif
+ 	const SlPackFileTOCEntry* const entry = FindTOCEntryByName(name, false, 0);
+ 	if (entry != 0 && (entry->m_flags & 1) == 0)
+ 	{
+@@ -355,6 +455,13 @@ SlFileHandle* SlFileSystemPackFile::CreateFileHandle(const SlStringT<char>& name
+ 
+ bool SlFileSystemPackFile::GetFileSize(unsigned int& size, const SlStringT<char>& name) const
+ {
++#ifdef __ANDROID__
++	if (FILE* const mod = OpenMod(name.AsChar(), size))
++	{
++		fclose(mod);
++		return true;
++	}
++#endif
+ 	const SlPackFileTOCEntry* const entry = FindTOCEntryByName(name, false, 0);
+ 	if (entry != 0)
+ 	{
+@@ -426,6 +533,14 @@ bool SlFileSystemPackFile::DoesDirectoryExist(const SlStringT<char>& path) const
+ 
+ bool SlFileSystemPackFile::DoesFileExist(const SlStringT<char>& name) const
+ {
++#ifdef __ANDROID__
++	unsigned int modSize = 0;
++	if (FILE* const mod = OpenMod(name.AsChar(), modSize))
++	{
++		fclose(mod);
++		return true;
++	}
++#endif
+ 	const SlPackFileTOCEntry* const entry = FindTOCEntryByName(name, false, 0);
+ 	if (entry == 0)
+ 	{
+diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp
+index 0ca5a95..b763c43 100644
+--- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp
+@@ -16,6 +16,9 @@
+ #include "SlSceneManager/Common/SlUpscaling.h"
+ #include "SlCore/Common/SlDebug.h"
+ #include <d3d9.h>
++#include <stdlib.h>
++#include <string.h>
++#include <vector>
+ 
+ namespace
+ {
+@@ -109,6 +112,10 @@ void __stdcall SlMaterialBinding_PlatformRegister(SlMaterialBinding* binding, Sl
+ 	}
+ }
+ 
++#ifdef __ANDROID__
++#include "SlMobileShader.h"
++#endif
++
+ void SlShader_PlatformRegister(SlRenderContext* context, SlShader* shader)
+ {
+ 	for (unsigned int i = 0; i < shader->m_vertexProgramCount; ++i)
+@@ -132,6 +139,20 @@ void SlShader_PlatformRegister(SlRenderContext* context, SlShader* shader)
+ 		}
+ 		else
+ 		{
++#ifdef __ANDROID__
++			// the mobile look (SART_MOBILE, the mods' graphics.txt): flat normal maps and no specular maps
++			const char* const mobile = getenv("SART_MOBILE");
++			if (mobile != 0 && mobile[0] == '1')
++			{
++				std::vector<unsigned int> simple;
++				if (SlMobileShader_Simplify(reinterpret_cast<const unsigned int*>(program->m_pProgram->m_pCode),
++						0x10000, simple) && // (it stops at the program's end token)
++					context->m_pDevice->CreatePixelShader(reinterpret_cast<const DWORD*>(&simple[0]), &program->m_pPixelShader) == D3D_OK)
++				{
++					continue;
++				}
++			}
++#endif
+ 			context->m_pDevice->CreatePixelShader(program->m_pProgram->m_pCode, &program->m_pPixelShader);
+ 		}
+ 	}
+diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h
+new file mode 100644
+index 0000000..86cd23c
+--- /dev/null
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h
+@@ -0,0 +1,148 @@
++#pragma once
++// Mods (Android port): a pixel shader (Direct3D 9, ps_3_0) as the mobile version would draw it. Every read of a normal
++// map gives a flat normal and every read of a specular map gives nothing; the rest of the program stays. The samplers
++// are told apart by their names in the program's constant table. A read is as long as or longer than the move that
++// takes its place, so no jump in the program moves.
++#include <string.h>
++#include <vector>
++
++// false (and 'out' unused): nothing to change in this program, or it isn't one this can read
++inline bool SlMobileShader_Simplify(const unsigned int* code, unsigned int words, std::vector<unsigned int>& out)
++{
++	if (words < 2 || code[0] != 0xFFFF0300u)
++	{
++		return false;
++	}
++	int value[16];           // of each sampler: -1 as it is, 0 a flat normal, 1 nothing
++	bool used[224] = {};     // the float constants that are taken
++	for (int i = 0; i < 16; ++i)
++	{
++		value[i] = -1;
++	}
++	bool wanted = false;
++	bool ended = false;
++	unsigned int at = 1;
++	while (at < words && !ended)
++	{
++		const unsigned int token = code[at];
++		const unsigned int op = token & 0xFFFF;
++		if (op == 0xFFFF)
++		{
++			ended = true;
++			break;
++		}
++		const unsigned int length = op == 0xFFFE ? token >> 16 & 0x7FFF : token >> 24 & 0xF;
++		if (length >= words - at)
++		{
++			return false;
++		}
++		if (op == 0xFFFE && length >= 8 && code[at + 1] == 0x42415443u) // the constant table, "CTAB"
++		{
++			const char* const table = reinterpret_cast<const char*>(code + at + 2);
++			const unsigned int size = (length - 1) * 4;
++			unsigned int count, first;
++			memcpy(&count, table + 12, 4);
++			memcpy(&first, table + 16, 4);
++			if (first > size || count > (size - first) / 20)
++			{
++				return false;
++			}
++			for (unsigned int i = 0; i < count; ++i)
++			{
++				unsigned int nameAt;
++				unsigned short set, index, registers;
++				memcpy(&nameAt, table + first + i * 20, 4);
++				memcpy(&set, table + first + i * 20 + 4, 2);
++				memcpy(&index, table + first + i * 20 + 6, 2);
++				memcpy(&registers, table + first + i * 20 + 8, 2);
++				if (nameAt >= size || memchr(table + nameAt, 0, size - nameAt) == 0)
++				{
++					return false;
++				}
++				const char* const name = table + nameAt;
++				if (set == 2) // float constants
++				{
++					for (unsigned int r = index; r < static_cast<unsigned int>(index) + registers && r < 224; ++r)
++					{
++						used[r] = true;
++					}
++				}
++				else if (set == 3 && index < 16) // a sampler
++				{
++					if (strcmp(name, "gNormalTexture") == 0 || strcmp(name, "gDetailNormalTexture") == 0)
++					{
++						value[index] = 0;
++						wanted = true;
++					}
++					else if (strcmp(name, "gSpecularTexture") == 0)
++					{
++						value[index] = 1;
++						wanted = true;
++					}
++				}
++			}
++		}
++		else if (op == 81 && length == 5 && (code[at + 1] & 0x7FF) < 224) // def c#
++		{
++			used[code[at + 1] & 0x7FF] = true;
++		}
++		at += 1 + length;
++	}
++	if (!wanted || !ended)
++	{
++		return false;
++	}
++	int constant[2] = { -1, -1 };
++	for (int r = 223, found = 0; r >= 0 && found < 2; --r)
++	{
++		if (!used[r])
++		{
++			constant[found++] = r;
++		}
++	}
++	if (constant[1] < 0)
++	{
++		return false;
++	}
++	// (0.5, 0.5, 1, 0.5) is a flat normal both for maps kept in rgb and for those kept in alpha and green
++	static const float kValues[2][4] = { { 0.5f, 0.5f, 1.0f, 0.5f }, { 0.0f, 0.0f, 0.0f, 0.0f } };
++	out.clear();
++	out.push_back(code[0]);
++	for (int i = 0; i < 2; ++i)
++	{
++		out.push_back(0x05000051u);
++		out.push_back(0xA00F0000u | constant[i]);
++		unsigned int bits[4];
++		memcpy(bits, kValues[i], sizeof(bits));
++		out.insert(out.end(), bits, bits + 4);
++	}
++	bool changed = false;
++	at = 1;
++	while (code[at] != 0x0000FFFFu)
++	{
++		const unsigned int token = code[at];
++		const unsigned int op = token & 0xFFFF;
++		const unsigned int length = op == 0xFFFE ? token >> 16 & 0x7FFF : token >> 24 & 0xF;
++		// texld, texldd, texldl, without a predicate
++		if ((op == 66 || op == 93 || op == 95) && length >= 3 && (token & 0x10000000u) == 0)
++		{
++			const unsigned int sampler = code[at + 3];
++			const unsigned int type = (sampler >> 28 & 7) | (sampler >> 8 & 0x18);
++			const unsigned int number = sampler & 0x7FF;
++			if (type == 10 && number < 16 && value[number] >= 0)
++			{
++				out.push_back(0x02000001u); // mov
++				out.push_back(code[at + 1]);
++				out.push_back(0xA0000000u | (sampler & 0x00FF0000u) | constant[value[number]]);
++				out.insert(out.end(), length - 2, 0u); // nop
++				at += 1 + length;
++				changed = true;
++				continue;
++			}
++		}
++		out.insert(out.end(), code + at, code + at + 1 + length);
++		at += 1 + length;
++	}
++	out.push_back(0x0000FFFFu);
++	return changed;
++}
+diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
+index ae755e6..eb8c82c 100644
+--- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
+@@ -8,6 +8,7 @@
+ #include "SlResPtr.h"
+ #include "SlRender/PcDx9/SlRenderContext.h"
+ #include "SlSceneTonalBloomColourGradingTask.h"
++#include <stdlib.h>
+ #include "SlAntiAliasing.h"
+ #include "SlMotionVectors.h"
+ #include "SlUpscaling.h"
+@@ -1134,7 +1135,14 @@ void SlSceneTonalBloomColourGradingTask::FinalComposite(SlRenderContext& context
+ 	grade.SetAddressW(SlTextureAddress_Clamp);
+ 	m_post->SetTexture(context, 0, &scene);
+ 	m_post->SetSamplerState(context, 0, point);
++#ifdef __ANDROID__
++	// not in the original: the mobile look has no bloom (SART_MOBILE); without a texture the sampler reads black
++	const char* const mobile = getenv("SART_MOBILE");
++	const TexturePtr noBloom;
++	m_post->SetTexture(context, 1, mobile != 0 && mobile[0] == '1' ? &noBloom : &bloom);
++#else
+ 	m_post->SetTexture(context, 1, &bloom);
++#endif
+ 	m_post->SetSamplerState(context, 1, linear);
+ 	m_post->SetTexture(context, 2, &luminance);
+ 	m_post->SetSamplerState(context, 2, point);
+diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
+index cf8f37d..ac278eb 100644
 --- a/android-port/app/AndroidManifest.xml
 +++ b/android-port/app/AndroidManifest.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="nl.sasrt.app">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="nl.sasrt.vkt">
+   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
+   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" android:required="true"/>
+   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 @@ -9,7 +9,7 @@
    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
@@ -269,10 +646,10 @@ index 0000000..58ebd78
 +}
 diff --git a/android-port/app/java/nl/sasrt/ModPacks.java b/android-port/app/java/nl/sasrt/ModPacks.java
 new file mode 100644
-index 0000000..6ea1734
+index 0000000..f9fc059
 --- /dev/null
 +++ b/android-port/app/java/nl/sasrt/ModPacks.java
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,324 @@
 +package nl.sasrt;
 +
 +import java.io.*;
@@ -280,14 +657,11 @@ index 0000000..6ea1734
 +import java.nio.file.*;
 +import java.util.*;
 +
-+/** Builds the folder the game reads before its own files. Mods replace files, also files inside a pack (.toc + .Mxx). */
++/**
++ * Builds what the game reads before its own files: mods_overlay/ for whole files, and mods_files/ for files that are inside
++ * a pack. The game reads the latter in place of the pack's file (SlFileSystemPackFile), so no pack or .toc is changed.
++ */
 +public final class ModPacks {
-+  private static final class Pack {
-+    File toc;
-+    ByteBuffer table;
-+    final Map<Integer, File> changed = new TreeMap<>(); // entry (byte offset in the table) -> new data
-+  }
-+
 +  static String say(String english, String portuguese) {
 +    return Locale.getDefault().getLanguage().equals("pt") ? portuguese : english;
 +  }
@@ -376,68 +750,142 @@ index 0000000..6ea1734
 +    return file.getPath().substring(game.getPath().length() + 1);
 +  }
 +
++  private static final String[][] ENCRYPTED = {{".xml", ".zml"}, {".dat", ".zat"}, {".dat", ".zdat"}};
++
++  // The game's scrambling of its .zml and .zat files (GameDatabase.cpp): first the halves swapped, then the bytes swapped
++  // in mirrored pairs with a 16 byte key taken off. encrypt is the way back.
++  private static void swapHalves(byte[] data) {
++    for (int i = 0, half = data.length / 2; i < half; i++) {
++      byte first = data[i];
++      data[i] = data[i + half];
++      data[i + half] = first;
++    }
++  }
++
++  static byte[] decrypt(byte[] from) {
++    byte[] data = from.clone();
++    swapHalves(data);
++    int half = data.length / 2;
++    for (int i = 0, j = data.length - 1; i < half; i++, j--) {
++      byte front = (byte) (data[i] - ZatKey.at(i & 15));
++      data[i] = (byte) (data[j] - ZatKey.at(j & 15));
++      data[j] = front;
++    }
++    if ((data.length & 1) != 0) data[half] -= ZatKey.at(half & 15);
++    return data;
++  }
++
++  static byte[] encrypt(byte[] from) {
++    byte[] data = from.clone();
++    int half = data.length / 2;
++    for (int i = 0, j = data.length - 1; i < half; i++, j--) {
++      byte back = (byte) (data[i] + ZatKey.at(j & 15));
++      data[i] = (byte) (data[j] + ZatKey.at(i & 15));
++      data[j] = back;
++    }
++    if ((data.length & 1) != 0) data[half] += ZatKey.at(half & 15);
++    swapHalves(data);
++    return data;
++  }
++
++  /** The .toc files of the game, by the pack's name in lower case. */
++  private static Map<String, ByteBuffer> tables(File game) throws IOException {
++    Map<String, ByteBuffer> tables = new TreeMap<>();
++    File data = child(game, "data");
++    File[] all = data == null ? null : data.listFiles();
++    if (all != null) {
++      for (File f : all) {
++        String name = f.getName().toLowerCase(Locale.ROOT);
++        if (name.endsWith(".toc")) tables.put(name.substring(0, name.length() - 4), table(f));
++      }
++    }
++    return tables;
++  }
++
++  private static boolean packed(Map<String, ByteBuffer> tables, List<String> parts) {
++    for (ByteBuffer t : tables.values()) {
++      if (find(t, parts) >= 0) return true;
++    }
++    return false;
++  }
++
 +  /** mods: the highest priority first. Returns what was done, for the screen. */
 +  static String apply(File game, List<File> mods, File overlay) throws IOException {
-+    List<Map.Entry<String, File>> wanted = new ArrayList<>();
++    Map<String, ByteBuffer> tables = tables(game);
++    File next = new File(game, overlay.getName() + ".new"), files = new File(game, "mods_files");
++    File nextFiles = new File(game, "mods_files.new");
++    delete(next);
++    delete(nextFiles);
++    Set<String> claimed = new HashSet<>();
++    int loose = 0, inside = 0, encrypted = 0;
++    Map<String, String> graphics = new TreeMap<>();
++    List<String> unknown = new ArrayList<>(), added = new ArrayList<>();
 +    for (File mod : mods) { // the highest first: it claims a target before the others
 +      Map<String, File> own = new TreeMap<>();
 +      files(mod, "", own);
-+      wanted.addAll(own.entrySet());
-+    }
-+    Set<String> claimed = new HashSet<>();
-+    File next = new File(game, overlay.getName() + ".new");
-+    delete(next);
-+    Map<File, Pack> packs = new HashMap<>();
-+    int loose = 0, inside = 0;
-+    Map<String, String> graphics = new TreeMap<>();
-+    List<String> unknown = new ArrayList<>();
-+    for (Map.Entry<String, File> one : wanted) {
-+      List<String> parts = Arrays.asList(one.getKey().split("/"));
-+      if (parts.get(parts.size() - 1).equals("graphics.txt") && !parts.contains("data")) {
-+        for (String line : Files.readAllLines(one.getValue().toPath())) {
-+          String[] pair = line.trim().split("=");
-+          // the highest mod came first, so it keeps its value
-+          if (pair.length == 2 && pair[0].matches("SART_[A-Z]+") && pair[1].matches("-?\\d+")) graphics.putIfAbsent(pair[0], pair[1]);
++      List<String> names = new ArrayList<>(own.keySet());
++      // decrypted files go first: they win over an untouched encrypted one beside them
++      names.sort((a, b) -> Boolean.compare(!(a.endsWith(".xml") || a.endsWith(".dat")), !(b.endsWith(".xml") || b.endsWith(".dat"))));
++      for (String name : names) {
++        File source = own.get(name);
++        List<String> parts = Arrays.asList(name.split("/"));
++        if (parts.get(parts.size() - 1).equals("graphics.txt") && !parts.contains("data")) {
++          for (String line : Files.readAllLines(source.toPath())) {
++            String[] pair = line.trim().split("=");
++            // the highest mod came first, so it keeps its value
++            if (pair.length == 2 && pair[0].matches("SART_[A-Z]+") && pair[1].matches("-?\\d+")) graphics.putIfAbsent(pair[0], pair[1]);
++          }
++          continue;
 +        }
-+        continue;
-+      }
-+      int data = parts.indexOf("data"); // whatever folder wraps the mod is left out
-+      File at = game;
-+      boolean done = false;
-+      for (int i = data; i >= 0 && i < parts.size() && !done; i++) {
-+        String part = parts.get(i);
-+        File here = child(at, part);
-+        boolean last = i == parts.size() - 1;
-+        if (here != null && last && here.isFile()) {
++        int data = parts.indexOf("data"); // whatever folder wraps the mod is left out
++        if (data < 0 || data == parts.size() - 1) {
++          unknown.add(name);
++          continue;
++        }
++        // a file of the game's own, outside the packs?
++        File here = game;
++        for (int i = data; i < parts.size() && here != null; i++) here = child(here, parts.get(i));
++        if (here != null && here.isFile()) {
 +          if (claimed.add(here.getPath())) {
-+            copy(one.getValue(), new File(next, relative(game, here)));
++            copy(source, new File(next, relative(game, here)));
 +            loose++;
 +          }
-+          done = true;
-+        } else if (here != null && here.isDirectory()) {
-+          at = here;
-+        } else {
-+          File toc = child(at, part.endsWith(".toc") ? part : part + ".toc");
-+          if (toc == null || last) break;
-+          Pack pack = packs.get(toc);
-+          if (pack == null) {
-+            pack = new Pack();
-+            pack.toc = toc;
-+            pack.table = table(toc);
-+            packs.put(toc, pack);
-+          }
-+          int found = find(pack.table, parts.subList(i + 1, parts.size()));
-+          if (found < 0) break;
-+          if (claimed.add(toc.getPath() + "|" + found)) {
-+            pack.changed.put(found, one.getValue());
-+            inside++;
-+          }
-+          done = true;
++          continue;
 +        }
++        // inside a pack, written as Data/<path> or as Data/<pack>/<path>
++        List<String> path = new ArrayList<>(parts.subList(data + 1, parts.size()));
++        List<String> short_ = path.size() > 1 && tables.containsKey(path.get(0)) ? path.subList(1, path.size()) : null;
++        List<String> target = packed(tables, path) ? path : short_ != null && packed(tables, short_) ? short_ : null;
++        boolean encrypt = false;
++        for (int e = 0; target == null && e < ENCRYPTED.length; e++) {
++          if (!name.endsWith(ENCRYPTED[e][0])) continue;
++          for (List<String> maybe : Arrays.asList(path, short_)) {
++            if (target != null || maybe == null) continue;
++            List<String> other = new ArrayList<>(maybe);
++            String last = other.get(other.size() - 1);
++            other.set(other.size() - 1, last.substring(0, last.length() - 4) + ENCRYPTED[e][1]);
++            if (packed(tables, other)) {
++              target = other;
++              encrypt = true;
++            }
++          }
++        }
++        boolean isNew = target == null;
++        if (isNew) target = short_ != null ? short_ : path;
++        String virtual = "data/" + String.join("/", target);
++        if (!claimed.add(virtual)) continue;
++        File into = new File(nextFiles, virtual);
++        if (encrypt) {
++          into.getParentFile().mkdirs();
++          Files.write(into.toPath(), encrypt(Files.readAllBytes(source.toPath())));
++          encrypted++;
++        } else {
++          copy(source, into);
++        }
++        if (isNew) added.add(name);
++        else inside++;
 +      }
-+      if (!done) unknown.add(one.getKey());
 +    }
-+    for (Pack pack : packs.values()) write(game, pack, next);
 +    File active = new File(game, "mods/graphics.active");
 +    active.delete();
 +    if (!graphics.isEmpty()) {
@@ -447,34 +895,16 @@ index 0000000..6ea1734
 +      Files.write(active.toPath(), text.getBytes("UTF-8"));
 +    }
 +    delete(overlay);
-+    if (loose + inside > 0 && !next.renameTo(overlay)) throw new IOException(say("could not rename ", "não consegui renomear ") + next);
-+    String text = say("Loose files: ", "Arquivos soltos: ") + loose + say("\nInside packs: ", "\nDentro de pacotes: ") + inside
-+        + say("\nGraphics settings: ", "\nAjustes gráficos: ") + graphics.size() + say("\nIgnored: ", "\nIgnorados: ") + unknown.size();
-+    for (int i = 0; i < unknown.size() && i < 8; i++) text += "\n  " + unknown.get(i);
++    delete(files);
++    if (next.exists() && !next.renameTo(overlay)) throw new IOException(say("could not rename ", "não consegui renomear ") + next);
++    if (nextFiles.exists() && !nextFiles.renameTo(files)) throw new IOException(say("could not rename ", "não consegui renomear ") + nextFiles);
++    String text = say("Loose files: ", "Arquivos soltos: ") + loose + say("\nIn place of packed files: ", "\nNo lugar de arquivos de pacotes: ") + inside
++        + say("\nEncrypted on the way: ", "\nCriptografados ao aplicar: ") + encrypted
++        + say("\nGraphics settings: ", "\nAjustes gráficos: ") + graphics.size() + say("\nNot in any pack (kept as new): ", "\nFora dos pacotes (mantidos como novos): ")
++        + added.size() + say("\nIgnored: ", "\nIgnorados: ") + unknown.size();
++    added.addAll(unknown);
++    for (int i = 0; i < added.size() && i < 8; i++) text += "\n  " + added.get(i);
 +    return text;
-+  }
-+
-+  // The new data goes at the end of a copy of its pack, so that packs loaded whole into memory work too.
-+  private static void write(File game, Pack pack, File next) throws IOException {
-+    ByteBuffer t = pack.table;
-+    for (Map.Entry<Integer, File> one : pack.changed.entrySet()) {
-+      int at = one.getKey();
-+      File original = packData(pack.toc, t.getInt(at + 8));
-+      if (original == null) throw new IOException(say("missing pack data for ", "falta o pacote de ") + pack.toc.getName());
-+      File copy = new File(next, relative(game, original));
-+      if (!copy.isFile()) copy(original, copy);
-+      try (RandomAccessFile out = new RandomAccessFile(copy, "rw"); InputStream in = new FileInputStream(one.getValue())) {
-+        long start = (out.length() + 2047) & ~2047L;
-+        if (start + one.getValue().length() > 0xFFFFFFFFL) throw new IOException(say("pack would exceed 4 GB", "pacote passaria de 4 GB"));
-+        out.seek(start);
-+        pump(in, out::write);
-+        t.putInt(at + 12, (int) start);
-+        t.putInt(at + 16, (int) one.getValue().length());
-+      }
-+    }
-+    File toc = new File(next, relative(game, pack.toc));
-+    toc.getParentFile().mkdirs();
-+    Files.write(toc.toPath(), t.array());
 +  }
 +
 +  /** Writes a pack out as folders, ready to be edited and put into a mod. */
@@ -512,6 +942,13 @@ index 0000000..6ea1734
 +        left -= n;
 +      }
 +    }
++    String lower = into.getName().toLowerCase(Locale.ROOT);
++    for (String[] pair : ENCRYPTED) {
++      if (!lower.endsWith(pair[1])) continue;
++      File plain = new File(into.getParentFile(), into.getName().substring(0, into.getName().length() - pair[1].length()) + pair[0]);
++      if (!plain.exists()) Files.write(plain.toPath(), decrypt(Files.readAllBytes(into.toPath())));
++      break;
++    }
 +    return 1;
 +  }
 +
@@ -539,7 +976,7 @@ index 0000000..6ea1734
 +}
 diff --git a/android-port/app/java/nl/sasrt/ModsActivity.java b/android-port/app/java/nl/sasrt/ModsActivity.java
 new file mode 100644
-index 0000000..1c05879
+index 0000000..8a487cd
 --- /dev/null
 +++ b/android-port/app/java/nl/sasrt/ModsActivity.java
 @@ -0,0 +1,258 @@
@@ -632,8 +1069,8 @@ index 0000000..1c05879
 +  private void show() {
 +    page.removeAllViews();
 +    TextView help = new TextView(this);
-+    help.setText(say("Mods: the top one has priority. After any change, tap Apply.\nLayout: Data/... (inside a pack: Data/<pack>/path)",
-+        "Mods: o de cima tem prioridade. Depois de mudar, toque em Aplicar.\nEstrutura: Data/... (dentro de um pacote: Data/<pacote>/caminho)"));
++    help.setText(say("Mods: the top one has priority. After any change, tap Apply.\nLayout: Data/... as in an extracted pack. .xml and .dat are encrypted when applied.",
++        "Mods: o de cima tem prioridade. Depois de mudar, toque em Aplicar.\nEstrutura: Data/... como no pacote extraído. .xml e .dat são criptografados ao aplicar."));
 +    page.addView(help);
 +    page.addView(button(say("Import .zip", "Importar .zip"), () -> pick(ZIP)));
 +    page.addView(button(say("Import folder", "Importar pasta"), () -> pick(FOLDER)));
@@ -1573,16 +2010,23 @@ def set_package(package):
     print('pacote:', package)
 
 
-def write_pack_key():
-    """The key of the game's tables of contents, taken from the game's source, as a Java class for the mods."""
-    source = pathlib.Path('Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp')
-    found = re.search(r'g_random\[1024\]\s*=\s*\{(.*?)\};', source.read_text(errors='replace'), re.S)
+def write_key(name, source, pattern, size):
+    """A key of the game, taken from the game's source, as a Java class for the mods."""
+    source = pathlib.Path(source)
+    found = re.search(pattern, source.read_text(errors='replace'), re.S)
     numbers = bytes(int(n) for n in re.findall(r'\d+', found[1])) if found else b''
-    if len(numbers) != 1024:
-        sys.exit('não achei a chave dos pacotes em ' + str(source))
-    pathlib.Path('android-port/app/java/nl/sasrt/PackKey.java').write_text(
-        'package nl.sasrt;\n\nfinal class PackKey {\n  private static final String KEY = "' + numbers.hex() + '";\n\n'
+    if len(numbers) != size:
+        sys.exit('não achei a chave em ' + str(source))
+    pathlib.Path(f'android-port/app/java/nl/sasrt/{name}.java').write_text(
+        f'package nl.sasrt;\n\nfinal class {name} {{\n  private static final String KEY = "' + numbers.hex() + '";\n\n'
         '  static int at(int i) {\n    return Integer.parseInt(KEY.substring(i * 2, i * 2 + 2), 16);\n  }\n}\n')
+
+
+def write_keys():
+    write_key('PackKey', 'Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp',
+              r'g_random\[1024\]\s*=\s*\{(.*?)\};', 1024)
+    write_key('ZatKey', 'Re-Transformed/recon/Libraries/Race/Source/GameDatabase.cpp',
+              r'g_GameDatabase_zatKey\[16\]\s*=\s*\{(.*?)\};', 16)
 
 
 def main():
@@ -1597,7 +2041,7 @@ def main():
             sys.exit('o patch não aplicou:\n' + result.stderr.decode(errors='replace'))
         print('patch aplicado')
     set_package(arguments.package)
-    write_pack_key()
+    write_keys()
 
 
 if __name__ == '__main__':
