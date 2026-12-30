@@ -458,10 +458,10 @@ index cf8f37d..ac278eb 100644
      </activity>
      <activity android:name="nl.sasrt.game.GameActivity" android:process=":game" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
                android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode"/>
-+    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Sonic Transformed: Driver Settings">
++    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Driver Sonic">
 +      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 +    </activity>
-+      <activity android:name="nl.sasrt.ModsActivity" android:exported="true" android:label="Sonic Transformed: Mods Settings">
++      <activity android:name="nl.sasrt.ModsActivity" android:exported="true" android:label="Mods Sonic">
 +      <intent-filter>
 +        <action android:name="android.intent.action.MAIN"/>
 +        <category android:name="android.intent.category.LAUNCHER"/>
@@ -701,10 +701,10 @@ index 0000000..58ebd78
 +}
 diff --git a/android-port/app/java/nl/sasrt/ModPacks.java b/android-port/app/java/nl/sasrt/ModPacks.java
 new file mode 100644
-index 0000000..f9fc059
+index 0000000..582abfe
 --- /dev/null
 +++ b/android-port/app/java/nl/sasrt/ModPacks.java
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,428 @@
 +package nl.sasrt;
 +
 +import java.io.*;
@@ -941,6 +941,8 @@ index 0000000..f9fc059
 +        else inside++;
 +      }
 +    }
++    int[] cameos = {0, 0}; // files changed, cameo blocks left out
++    if ("0".equals(graphics.get("SART_CAMEOS"))) removeCameos(game, tables, next, nextFiles, cameos);
 +    File active = new File(game, "mods/graphics.active");
 +    active.delete();
 +    if (!graphics.isEmpty()) {
@@ -957,9 +959,111 @@ index 0000000..f9fc059
 +        + say("\nEncrypted on the way: ", "\nCriptografados ao aplicar: ") + encrypted
 +        + say("\nGraphics settings: ", "\nAjustes gráficos: ") + graphics.size() + say("\nNot in any pack (kept as new): ", "\nFora dos pacotes (mantidos como novos): ")
 +        + added.size() + say("\nIgnored: ", "\nIgnorados: ") + unknown.size();
++    if ("0".equals(graphics.get("SART_CAMEOS"))) {
++      text += say("\nCameos removed: ", "\nCameos removidos: ") + cameos[1] + say(" in files: ", " em arquivos: ") + cameos[0];
++    }
 +    added.addAll(unknown);
 +    for (int i = 0; i < added.size() && i < 8; i++) text += "\n  " + added.get(i);
 +    return text;
++  }
++
++  private static final int RELOCATIONS = 0x0EB411B1, NODE = 0x0C39B215;
++
++  /**
++   * A level's .cpu.spc without its cameo objects (the mobile version's levels have none), or null when there is nothing to
++   * take out, the file is not understood, or a block that stays points at one that would go.
++   */
++  static byte[] withoutCameos(byte[] data, int[] removed) {
++    ByteBuffer in = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
++    ByteArrayOutputStream out = new ByteArrayOutputStream(data.length);
++    Set<Integer> gone = new HashSet<>();
++    List<int[]> kept = new ArrayList<>();
++    boolean dropping = false;
++    for (int at = 0; at < data.length; ) {
++      if (data.length - at < 32) return null;
++      int kind = in.getInt(at), size = in.getInt(at + 8);
++      if (size < 32 || size > data.length - at) return null;
++      if (kind != RELOCATIONS) { // a block's relocations go where the block goes
++        dropping = false;
++        if (kind == NODE && size >= 56 && in.getInt(at + 20) == 0) {
++          int name = in.getInt(at + 40);
++          if (name > 0 && name < size - 32 - 11 && new String(data, at + 32 + name, 11, java.nio.charset.StandardCharsets.US_ASCII).equals("CameoObject")) {
++            dropping = true;
++            gone.add(in.getInt(at + 52));
++          }
++        }
++        if (!dropping) kept.add(new int[] {at, size});
++      }
++      if (!dropping) out.write(data, at, size);
++      at += size;
++    }
++    if (gone.isEmpty()) return null;
++    for (int[] block : kept) {
++      for (int at = block[0] + 32; at + 4 <= block[0] + block[1]; at += 4) {
++        if (gone.contains(in.getInt(at))) return null;
++      }
++    }
++    removed[0] += 1;
++    removed[1] += gone.size();
++    return out.toByteArray();
++  }
++
++  private static void removeCameos(File game, Map<String, ByteBuffer> tables, File overlay, File files, int[] removed) throws IOException {
++    // level files of the game's own, outside the packs
++    File data = child(game, "data");
++    if (data == null) return;
++    Map<String, File> loose = new TreeMap<>();
++    files(data, "", loose);
++    for (File f : loose.values()) {
++      if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".cpu.spc")) continue;
++      File into = new File(overlay, relative(game, f)); // a mod's copy is the one to change
++      byte[] stripped = withoutCameos(Files.readAllBytes((into.isFile() ? into : f).toPath()), removed);
++      if (stripped == null) continue;
++      into.getParentFile().mkdirs();
++      Files.write(into.toPath(), stripped);
++    }
++    File[] all = data.listFiles();
++    if (all == null) return;
++    for (File toc : all) {
++      String name = toc.getName().toLowerCase(Locale.ROOT);
++      if (!name.endsWith(".toc")) continue;
++      ByteBuffer t = tables.get(name.substring(0, name.length() - 4));
++      if (t != null && t.getInt(24) != 0) removeCameos(toc, t, 0, "data", files, removed, 0);
++    }
++  }
++
++  private static void removeCameos(File toc, ByteBuffer t, int index, String path, File files, int[] removed, int depth) throws IOException {
++    int at = entry(t, index);
++    if ((t.get(at + 4) & 1) != 0) {
++      if (depth > 32) return;
++      for (int i = 0; i < t.getInt(at + 16); i++) {
++        int child = t.getInt(at + 12) + i;
++        int start = t.getInt(24) + t.getInt(entry(t, child) + 20), end = start;
++        while (t.get(end) != 0) end++;
++        String name = new String(t.array(), start, end - start, "UTF-8").toLowerCase(Locale.ROOT);
++        if (name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
++        removeCameos(toc, t, child, path + "/" + name, files, removed, depth + 1);
++      }
++      return;
++    }
++    if (!path.endsWith(".cpu.spc")) return;
++    File into = new File(files, path); // a mod's copy is the one to change
++    byte[] bytes;
++    if (into.isFile()) {
++      bytes = Files.readAllBytes(into.toPath());
++    } else {
++      File pack = packData(toc, t.getInt(at + 8));
++      if (pack == null) return;
++      bytes = new byte[t.getInt(at + 16)];
++      try (RandomAccessFile in = new RandomAccessFile(pack, "r")) {
++        in.seek(t.getInt(at + 12) & 0xFFFFFFFFL);
++        in.readFully(bytes);
++      }
++    }
++    byte[] stripped = withoutCameos(bytes, removed);
++    if (stripped == null) return;
++    into.getParentFile().mkdirs();
++    Files.write(into.toPath(), stripped);
 +  }
 +
 +  /** Writes a pack out as folders, ready to be edited and put into a mod. */
