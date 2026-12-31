@@ -1,2486 +1,2207 @@
-#!/usr/bin/env python3
-"""Adiciona o front end Android (GdGohan Edition) ao clone. Uso: python3 patch.py <pasta_do_repo>"""
-import pathlib, sys
+"""Aplica o Turnip (driver importável), o modloader, o modo gráfico mobile e usa -mcpu=generic (sem LSE). Rodar na raiz do repositório: python patch.py"""
+import argparse
+import pathlib
+import re
+import subprocess
+import sys
 
-root = pathlib.Path(sys.argv[1]).resolve()
+MANIFEST = pathlib.Path('android-port/app/AndroidManifest.xml')
+# The package of the built app. Change it here, or with: python patch.py --package nl.sasrt.app
+PACKAGE = 'nl.sasrt.vkt'
 
-def edit(rel, old, new):
-    p = root / rel
-    s = p.read_text()
-    if new in s:
-        return
-    if old not in s:
-        sys.exit(f"patch.py: trecho não encontrado em {rel}: {old!r} (o upstream mudou)")
-    p.write_text(s.replace(old, new, 1))
-
-def write(rel, text):
-    p = root / rel
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text)
-
-MAIN = r'''// Front end Android (NativeActivity) - GdGohan Edition
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
-#include <adrenotools/driver.h>
-#include <vulkan/vulkan.h>
-#include <sys/resource.h>
-#include <string>
-#include <android/log.h>
-#include <android/sensor.h>
-#include <android_native_app_glue.h>
-#include <dlfcn.h>
-#include <initializer_list>
-#include <jni.h>
-#include <pthread.h>
-#include <atomic>
-#include <fstream>
-#include <map>
-#include <vector>
-#include <sys/stat.h>
-#include <unistd.h>
-#include <cstdio>
-#include <cstring>
-#include "android/android.h"
-#include "audio_sink.h"
-#include "game_app.h"
-#include "gl_bridge.h"
-#include "host_config.h"
-#include "host_thread.h"
-#include "zip_extract.h"
-#include <dlfcn.h>
-#include <initializer_list>
-#include <signal.h>
-#include <ucontext.h>
-#include <unistd.h>
-#include <unwind.h>
-
-namespace guest { void gl_replace_window(void* window); }
-
-namespace A = guest::android;
-extern "C" void (*guest_fatal_hook)(const char* msg);
-
-// ---- registro de crash no log.txt (equivalente ao ios_crash.mm) ----
-namespace {
-struct Trace { int n; };
-void print_pc(int i, uintptr_t pc) {
-    Dl_info d{};
-    if (dladdr((void*)pc, &d) && d.dli_fname)
-        dprintf(2, "  #%02d %s +0x%lx %s\n", i, d.dli_fname, (unsigned long)(pc - (uintptr_t)d.dli_fbase),
-                d.dli_sname ? d.dli_sname : "");
-    else
-        dprintf(2, "  #%02d %p\n", i, (void*)pc);
-}
-_Unwind_Reason_Code on_frame(_Unwind_Context* c, void* arg) {
-    Trace* t = (Trace*)arg;
-    const uintptr_t pc = _Unwind_GetIP(c);
-    if (pc) print_pc(t->n++, pc);
-    return t->n < 40 ? _URC_NO_REASON : _URC_END_OF_STACK;
-}
-void backtrace_log() { Trace t{0}; _Unwind_Backtrace(on_frame, &t); }
-struct sigaction g_old[NSIG];
-void on_signal(int sig, siginfo_t* si, void* uc) {
-    dprintf(2, "*** CRASH sinal %d, endereco %p\n", sig, si ? si->si_addr : nullptr);
-#if defined(__aarch64__)
-    const auto& m = ((ucontext_t*)uc)->uc_mcontext;
-    print_pc(90, m.pc);        // onde falhou
-    print_pc(91, m.regs[30]);  // quem chamou
-#endif
-    backtrace_log();
-    sigaction(sig, &g_old[sig], nullptr);  // devolve ao Android (tombstone)
-    raise(sig);
-}
-void on_guest_fatal(const char* msg) {
-    dprintf(2, "*** ERRO FATAL do jogo: %s\n", msg);
-    backtrace_log();
-}
-void install_crash_log() {
-    struct sigaction a{};
-    a.sa_sigaction = on_signal;
-    a.sa_flags = SA_SIGINFO;
-    for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(sig, &a, &g_old[sig]);
-    guest_fatal_hook = on_guest_fatal;
-}
-}  // namespace
-namespace {
-android_app* g_app;
-bool g_booted = false;
-int g_es = 2;
-int g_rotation = 1, g_steer = -1;
-ANativeWindow* g_window = nullptr;
-std::string g_settings;
-
-// ---- Java (metodos estaticos da LauncherActivity) ----
-pthread_key_t g_env_key;
-JNIEnv* env() {
-    JNIEnv* e = nullptr;
-    if (g_app->activity->vm->GetEnv((void**)&e, JNI_VERSION_1_6) == JNI_OK) return e;
-    g_app->activity->vm->AttachCurrentThread(&e, nullptr);
-    pthread_setspecific(g_env_key, e);  // solta a thread quando ela terminar
-    return e;
-}
-jclass g_java;
-jmethodID g_text, g_vibrate, g_rot;
-void java_init() {
-    pthread_key_create(&g_env_key, [](void*) { g_app->activity->vm->DetachCurrentThread(); });
-    JNIEnv* e = env();
-    jobject act = g_app->activity->clazz;
-    jobject loader = e->CallObjectMethod(act, e->GetMethodID(e->GetObjectClass(act), "getClassLoader", "()Ljava/lang/ClassLoader;"));
-    jclass cl = (jclass)e->CallObjectMethod(loader,
-        e->GetMethodID(e->GetObjectClass(loader), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"),
-        e->NewStringUTF("gg.gdgohan.saart.LauncherActivity"));
-    g_java = (jclass)e->NewGlobalRef(cl);
-    g_text = e->GetStaticMethodID(g_java, "text", "([BF)[B");
-    g_vibrate = e->GetStaticMethodID(g_java, "vibrate", "(Landroid/content/Context;I)V");
-    g_rot = e->GetStaticMethodID(g_java, "rotation", "(Landroid/app/Activity;)I");
-}
-struct Sink : guest::AudioSink {
-    jobject track = nullptr;
-    jmethodID write_id = nullptr, release_id = nullptr, under_id = nullptr;
-    uint64_t next_report = 0;
-    int bytes_per_frame = 4;
-    guest::AudioSinkStats st;
-    ~Sink() override {
-        if (!track) return;
-        env()->CallVoidMethod(track, release_id);
-        env()->DeleteGlobalRef(track);
-    }
-    bool write(const void* pcm, uint32_t frames) override {
-        st.frames_written += frames;
-        JNIEnv* e = env();
-        const jsize n = (jsize)(frames * bytes_per_frame);
-        jbyteArray a = e->NewByteArray(n);
-        e->SetByteArrayRegion(a, 0, n, (const jbyte*)pcm);
-        const int w = e->CallIntMethod(track, write_id, a, 0, n);
-        e->DeleteLocalRef(a);
-        if (under_id && st.frames_written >= next_report) {  // ~a cada 5 s de som
-            next_report = st.frames_written + 240000;
-            fprintf(stderr, "[audio] bloco de %u frames, underruns do aparelho: %d\n", frames, e->CallIntMethod(track, under_id));
-        }
-        return w >= 0;
-    }
-    guest::AudioSinkStats stats() const override { return st; }
-};
-std::unique_ptr<guest::AudioSink> make_sink(int rate, int ch, int bits, std::string* err) {
-    setpriority(PRIO_PROCESS, 0, -16);  // thread de audio: prioridade de audio do Android
-    JNIEnv* e = env();
-    jobject t = bits == 16 ? e->CallStaticObjectMethod(g_java, e->GetStaticMethodID(g_java, "audio", "(II)Landroid/media/AudioTrack;"), rate, ch) : nullptr;
-    if (e->ExceptionCheck() || !t) { e->ExceptionClear(); *err = "AudioTrack falhou"; return nullptr; }
-    auto k = std::make_unique<Sink>();
-    k->bytes_per_frame = ch * 2;
-    k->track = e->NewGlobalRef(t);
-    jclass c = e->GetObjectClass(t);
-    k->write_id = e->GetMethodID(c, "write", "([BII)I");
-    k->release_id = e->GetMethodID(c, "release", "()V");
-    k->under_id = e->GetMethodID(c, "getUnderrunCount", "()I");  // Android 7+
-    if (e->ExceptionCheck()) { e->ExceptionClear(); k->under_id = nullptr; }
-    e->DeleteLocalRef(c);
-    e->DeleteLocalRef(t);
-    return k;
-}
-bool rasterize(const std::string& s, float size, int* w, int* h, std::vector<uint8_t>* mask) {
-    *w = *h = 0;
-    mask->clear();
-    if (s.empty()) return true;
-    JNIEnv* e = env();
-    if (e->PushLocalFrame(8) != 0) return false;
-    jbyteArray in = e->NewByteArray((jsize)s.size());
-    e->SetByteArrayRegion(in, 0, (jsize)s.size(), (const jbyte*)s.data());
-    jbyteArray out = (jbyteArray)e->CallStaticObjectMethod(g_java, g_text, in, size);
-    bool ok = !e->ExceptionCheck() && out;
-    if (!ok) e->ExceptionClear();
-    else {
-        std::vector<uint8_t> v((size_t)e->GetArrayLength(out));
-        e->GetByteArrayRegion(out, 0, (jsize)v.size(), (jbyte*)v.data());
-        *w = v[0] | v[1] << 8;
-        *h = v[2] | v[3] << 8;
-        mask->assign(v.begin() + 4, v.end());
-    }
-    e->PopLocalFrame(nullptr);
-    return ok;
-}
-void rumble() {
-    static int last = 0, tick = 0;
-    float amp = 0, sharp = 0;
-    bool engine = false;
-    int v = g_booted && !app::paused() && guest::gl_rumble_mix(&amp, &sharp, &engine) ? (int)(amp * 255) : 0;
-    if (v > 255) v = 255;
-    if (v < 12) v = 0;
-    if ((v == 0 && last == 0) || (v != 0 && ++tick < 3 && abs(v - last) < 40)) return;
-    tick = 0;
-    last = v;
-    env()->CallStaticVoidMethod(g_java, g_vibrate, g_app->activity->clazz, v);
-}
-void poll_rotation() {
-    static int n = 0;
-    if (n++ % 30 == 0) g_rotation = env()->CallStaticIntMethod(g_java, g_rot, g_app->activity->clazz);
-}
-
-// ---- opcoes gravadas pelo menu EXTRA OPTIONS do jogo ----
-std::map<std::string, double> g_saved;
-void load_settings() {
-    std::ifstream f(g_settings);
-    std::string k;
-    double v;
-    while (f >> k >> v) g_saved[k] = v;
-}
-void save_value(const char* key, double v, bool) {
-    g_saved[key] = v;
-    std::ofstream f(g_settings, std::ios::trunc);
-    for (auto& kv : g_saved) f << kv.first << ' ' << kv.second << '\n';
-}
-double saved(const char* k, double def) {
-    auto it = g_saved.find(k);
-    return it == g_saved.end() ? def : it->second;
-}
-void apply_config(guest::HostConfig& c) {
-    // valores fixos iguais aos do front end iOS
-    c.ui_fit = true;
-    // bloco fixo do front end iOS (platform/ios/ios_app.mm)
-    c.gpu_profile = 4;
-    c.aniso = 16, c.aniso_force = 16;
-    c.shadow_cache = true, c.slope_share = true;
-    c.dbg_glint = true, c.dbg_vertex_alpha = true, c.dbg_live_lights = true, c.dbg_vita_tonemap = true;
-    c.tonemap_bias = 1.3f, c.tonemap_vibrance = 0.0f, c.tone_saturation = 1.1f;
-    c.highlight_strength = 0.25f, c.light_gain = 2.0f, c.shadow_strength = 0.7f, c.shadow_near = 45.0f;
-    c.paint_reflect = 2.0f, c.fov_scale = (float)saved("fov_scale", 1.3);
-    c.menu_light = 1.5f, c.menu_shine = 6.0f, c.object_light = 0.8f;
-    c.pvs_sector_culling = true, c.dbg_track_specular = true, c.dbg_water13 = true;
-    c.hud_park_cull = true, c.bridge_reveal = true, c.colour_grading = true, c.blue_shift = true, c.heat_response = true;
-    c.shade_tint = 1.0f, c.normal_maps = true, c.sun_lit = true, c.normal_flip = false;
-    c.haze = true, c.haze_level = 0.5f, c.haze_amount = 0.4f;
-    c.shadow_far_trim = false, c.shadow_trim_dist = 250.0f, c.shadow_soft_mul = 1.6f;
-    c.contact_shade = true, c.contact_strength = 0.9f;
-    c.pc_water = true, c.water_swells = 1.0f, c.wave_size = 3.0f, c.wave_strength = 2.0f, c.water_sparkle = 0.5f;
-    c.water_flow_rot = 0, c.water_waves = 2.0f, c.expert_speed = 1.25f;
-    c.motion_blur = 0;
-    c.bloom_strength = (float)saved("bloom_strength", 0.5);
-    c.radial_blur_reach = 1.0f;
-    c.fsr_sharpness = (float)saved("fsr_sharpness", 1.0);
-    c.ssao_pc = true, c.ssao_scale = 2, c.ssao_radius = 2.0f, c.ssao_strength = 1.5f, c.ssao_strength_base = 0.749f;
-    c.haze_strength = 1.0f, c.shadow_ambient = 0.25f, c.point_light_gain = 1.0f, c.kart_sun = 0.3f;
-    c.normal_strength = 0.5f, c.tone_contrast = 1.0f;
-    c.pc_falloff = true, c.auto_exposure = true, c.shadow_depth16 = false;
-    // ajustaveis; sombras e AO comecam desligados (GPUs modestas)
-    const int shadow = (int)saved("shadow_level", 0), ao = (int)saved("ao_level", 0);
-    c.shadows = shadow > 0;
-    c.sun_only = shadow <= 0;
-    c.shadow_quality = (float)(shadow < 1 ? 1 : shadow);
-    c.ssao = ao > 0;
-    c.ao_quarter = ao == 1;
-    c.hdr = saved("hdr", 0) != 0;
-    c.edr_peak = c.edr_scene = 0.0f;  // sem tela HDR neste front end
-    c.render_scale = (float)saved("render_scale", 0.7);
-    c.render_mp_cap = (float)saved("render_mp_cap", 1.2);
-    c.race_fps = (float)saved("fps", 60);
-    c.aa_mode = (float)saved("aa_mode", 1);
-    if (c.aa_mode > 5) c.aa_mode = 1;  // MetalFX nao existe no Android
-    c.fsr = saved("fsr", 0) != 0;
-    c.bloom = saved("bloom_pc", 1) != 0;
-    c.bloom_pc = c.bloom != 0;
-    c.radial_blur = saved("radial_blur", 1) != 0;
-    c.show_fps = saved("show_fps", 0) != 0;
-    c.rumble = saved("rumble", 1) != 0;
-    c.foliage = saved("foliage", 1) > 0.5 ? 1.0f : 0.0f;
-    c.button_alpha = (float)saved("button_alpha", 1);
-    c.sdr_brightness = (float)saved("sdr_brightness", 1);
-    c.ssao_timing = saved("perf_timing", 0) != 0;
-    auto& m = c.settings;
-    m.shadow_level = (float)shadow, m.ao_level = (float)ao;
-    m.render_scale = (float)saved("render_scale", 0.7);
-    m.hdr = c.hdr != 0;
-    m.full_width = true;  // a tela inteira ja e usada
-    c.save_value = save_value;
-}
-
-// O jogo pede contexto ES 2; tenta ES 3 (efeitos do port) e cai para ES 2.
-// o driver aceita esta GPU? cria uma instancia Vulkan 1.1 e procura um dispositivo
-bool driver_works(void* vk, uint32_t* version) {
-    auto gipa = (PFN_vkGetInstanceProcAddr)dlsym(vk, "vkGetInstanceProcAddr");
-    if (!gipa) return false;
-    auto create = (PFN_vkCreateInstance)gipa(VK_NULL_HANDLE, "vkCreateInstance");
-    if (!create) return false;
-    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.apiVersion = VK_MAKE_VERSION(1, 1, 0);
-    VkInstanceCreateInfo ci{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-    ci.pApplicationInfo = &app;
-    VkInstance inst = VK_NULL_HANDLE;
-    const VkResult r = create(&ci, nullptr, &inst);
-    if (r != VK_SUCCESS) { fprintf(stderr, "[driver] vkCreateInstance = %d\n", (int)r); return false; }
-    auto devices = (PFN_vkEnumeratePhysicalDevices)gipa(inst, "vkEnumeratePhysicalDevices");
-    auto destroy = (PFN_vkDestroyInstance)gipa(inst, "vkDestroyInstance");
-    uint32_t n = 0;
-    bool ok = devices && devices(inst, &n, nullptr) == VK_SUCCESS && n > 0;
-    if (ok) {
-        std::vector<VkPhysicalDevice> list(n);
-        auto props = (PFN_vkGetPhysicalDeviceProperties)gipa(inst, "vkGetPhysicalDeviceProperties");
-        ok = props && devices(inst, &n, list.data()) == VK_SUCCESS;
-        if (ok) {
-            VkPhysicalDeviceProperties p{};
-            props(list[0], &p);
-            *version = p.apiVersion;
-            fprintf(stderr, "[driver] %s: Vulkan %u.%u\n", p.deviceName, VK_VERSION_MAJOR(p.apiVersion),
-                    VK_VERSION_MINOR(p.apiVersion));
-        }
-    }
-    if (destroy) destroy(inst, nullptr);
-    return ok;
-}
-// Driver Vulkan importado (Turnip / PanVK): o ANGLE recebe o libvulkan aberto pelo adrenotools
-void load_custom_driver(const std::string& internal) {
-    const std::string dir = internal + "/driver/";
-    std::ifstream f(dir + "name.txt");
-    std::string name;
-    if (!std::getline(f, name) || name.empty()) return;
-    Dl_info d{};
-    if (!dladdr((void*)&load_custom_driver, &d) || !d.dli_fname) return;
-    std::string hooks = d.dli_fname;
-    hooks.erase(hooks.rfind('/') + 1);
-    // o Turnip/Mesa escreve no log.txt o motivo de uma falha na inicializacao
-    setenv("MESA_LOG", "file", 1);
-    setenv("TU_DEBUG", "startup,noconform", 1);  // noconform: libera Vulkan 1.1+ na a610
-    void* vk = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, internal.c_str(), hooks.c_str(),
-                                          dir.c_str(), name.c_str(), nullptr, nullptr);
-    if (!vk) {
-        fprintf(stderr, "[driver] %s nao abriu (exige Android 9+): usando o driver do aparelho\n", name.c_str());
-        return;
-    }
-    uint32_t version = 0;
-    if (!driver_works(vk, &version)) {
-        fprintf(stderr, "[driver] %s nao inicializou neste aparelho: usando o driver do aparelho\n", name.c_str());
-        return;
-    }
-    char h[32];
-    snprintf(h, sizeof h, "%p", vk);
-    setenv("SAART_LIBVULKAN_HANDLE", h, 1);
-    fprintf(stderr, "[driver] pedido: %s (confira o GL_RENDERER abaixo)\n", name.c_str());
-}
-decltype(&eglCreateContext) g_create_context = nullptr;
-EGLContext create_context(EGLDisplay d, EGLConfig c, EGLContext share, const EGLint*) {
-    const EGLint a[] = {EGL_CONTEXT_CLIENT_VERSION, g_es, EGL_NONE};
-    return g_create_context(d, c, share, a);
-}
-bool g_angle = false;  // ANGLE (GLES sobre Vulkan) em vez do driver do aparelho
-void* get_proc(const char* name) {
-    static void* libs[3];
-    static bool loaded = false;
-    if (!loaded) {
-        loaded = true;
-        if (g_angle) {
-            libs[0] = dlopen("libEGL_angle.so", RTLD_NOW | RTLD_LOCAL);
-            libs[1] = dlopen("libGLESv2_angle.so", RTLD_NOW | RTLD_LOCAL);
-            if (!libs[0] || !libs[1]) {
-                fprintf(stderr, "[angle] nao carregou (%s): usando o OpenGL ES do aparelho\n", dlerror());
-                g_angle = false;
-                libs[0] = libs[1] = nullptr;
-            } else {
-                // se o ANGLE nao inicializa, volta ao OpenGL ES do aparelho em vez de fechar
-                auto display = (decltype(&eglGetDisplay))dlsym(libs[0], "eglGetDisplay");
-                auto init = (decltype(&eglInitialize))dlsym(libs[0], "eglInitialize");
-                if (display && init && init(display(EGL_DEFAULT_DISPLAY), nullptr, nullptr)) {
-                    fprintf(stderr, "[angle] carregado\n");
-                } else {
-                    fprintf(stderr, "[angle] nao inicializou: usando o OpenGL ES do aparelho\n");
-                    g_angle = false;
-                    libs[0] = libs[1] = nullptr;
-                }
-            }
-        }
-        if (!g_angle) {
-            libs[0] = dlopen("libEGL.so", RTLD_NOW);
-            libs[1] = dlopen("libGLESv3.so", RTLD_NOW);
-            libs[2] = dlopen("libGLESv2.so", RTLD_NOW);
-        }
-    }
-    if (!std::strcmp(name, "eglCreateContext")) {
-        g_create_context = (decltype(&eglCreateContext))dlsym(libs[0], name);
-        return (void*)&create_context;
-    }
-    for (void* l : libs)
-        if (l) if (void* p = dlsym(l, name)) return p;
-    if (g_angle) {
-        auto gpa = (void* (*)(const char*))dlsym(libs[0], "eglGetProcAddress");
-        return gpa ? gpa(name) : nullptr;
-    }
-    return (void*)eglGetProcAddress(name);
-}
-int probe_es() {
-    EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    eglInitialize(d, nullptr, nullptr);
-    const EGLint ca[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_NONE};
-    EGLConfig c; EGLint n = 0;
-    if (!eglChooseConfig(d, ca, &c, 1, &n) || n < 1) return 2;
-    const EGLint xa[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-    EGLContext x = eglCreateContext(d, c, EGL_NO_CONTEXT, xa);
-    if (x == EGL_NO_CONTEXT) return 2;
-    eglDestroyContext(d, x);
-    return 3;
-}
-
-void on_cmd(android_app* a, int32_t cmd) {
-    if (cmd == APP_CMD_INIT_WINDOW && a->window) {
-        // a janela antiga morre ao minimizar: entrega a nova para a thread de desenho
-        if (g_window) guest::gl_replace_window(a->window);
-        g_window = a->window;
-    }
-    if (!g_booted) return;
-    if (cmd == APP_CMD_PAUSE) app::request_pause();
-    if (cmd == APP_CMD_RESUME) app::request_resume();
-}
-int32_t on_input(android_app*, AInputEvent* e) {
-    if (!g_booted) return 0;
-    if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
-        int k = AKeyEvent_getKeyCode(e);
-        if (k == AKEYCODE_VOLUME_UP || k == AKEYCODE_VOLUME_DOWN) return 0;
-        if ((AInputEvent_getSource(e) & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD) guest::gl_set_gamepad_connected(true);
-        A::push_key(AKeyEvent_getAction(e), k);
-        return 1;
-    }
-    if ((AInputEvent_getSource(e) & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK) {
-        float ax[48];
-        for (int i = 0; i < 48; ++i) ax[i] = AMotionEvent_getAxisValue(e, i, 0);
-        guest::gl_set_gamepad_connected(true);
-        A::push_joystick(ax);
-        return 1;
-    }
-    int raw = AMotionEvent_getAction(e), act = raw & AMOTION_EVENT_ACTION_MASK;
-    size_t idx = (raw & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-    auto send = [&](int a, size_t i) {
-        A::push_touch(a, AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i));
-    };
-    guest::gl_set_gamepad_connected(false);  // tocou na tela: botoes de toque voltam
-    const float W = (float)guest::host_config().width, H = (float)guest::host_config().height;
-    for (size_t i = 0; i < AMotionEvent_getPointerCount(e); ++i) {
-        const int id = AMotionEvent_getPointerId(e, i);
-        const float x = AMotionEvent_getX(e, i) / W, y = AMotionEvent_getY(e, i) / H;
-        const bool down = (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) && i == idx;
-        const bool up = act == AMOTION_EVENT_ACTION_CANCEL ||
-                        ((act == AMOTION_EVENT_ACTION_UP || act == AMOTION_EVENT_ACTION_POINTER_UP) && i == idx);
-        if (down && g_steer < 0 && x < 0.5f) g_steer = id;
-        if (id == g_steer) {
-            guest::gl_set_steer_touch(x, y, !up);
-            if (up) g_steer = -1;
-        }
-    }
-    if (act == AMOTION_EVENT_ACTION_MOVE) for (size_t i = 0; i < AMotionEvent_getPointerCount(e); ++i) send(2, i);
-    else if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) send(0, idx);
-    else send(1, idx);
-    return 1;
-}
-ASensorEventQueue* g_sensors;
-void pump(int timeout) {
-    int ev; android_poll_source* src;
-    while (ALooper_pollOnce(timeout, nullptr, &ev, (void**)&src) >= 0) {
-        if (src) src->process(g_app, src);
-        if (ev == LOOPER_ID_USER) {
-            ASensorEvent s;
-            while (ASensorEventQueue_getEvents(g_sensors, &s, 1) > 0)
-            {
-                const float x = s.acceleration.x, y = s.acceleration.y;
-                const float up[4] = {y, x, -y, -x}, right[4] = {x, -y, -x, y};
-                A::set_accelerometer(up[g_rotation & 3], -right[g_rotation & 3], s.acceleration.z);
-            }
-        }
-        if (g_app->destroyRequested) _exit(0);
-        timeout = 0;
-    }
-}
-}  // namespace
-
-void android_main(android_app* state) {
-    g_app = state;
-    java_init();
-    state->onAppCmd = on_cmd;
-    state->onInputEvent = on_input;
-    while (!state->window) pump(-1);
-    std::string base = state->activity->externalDataPath;
-    for (const char* d : {"/original", "/original/obb", "/original/lib", "/original/lib/armeabi-v7a", "/userdata"})
-        mkdir((base + d).c_str(), 0770);
-    chdir(base.c_str());
-    freopen((base + "/log.txt").c_str(), "w", stderr);
-    setvbuf(stderr, nullptr, _IOLBF, 0);
-    install_crash_log();
-
-    ASensorManager* sm = ASensorManager_getInstance();
-    g_sensors = ASensorManager_createEventQueue(sm, state->looper, LOOPER_ID_USER, nullptr, nullptr);
-    if (const ASensor* acc = ASensorManager_getDefaultSensor(sm, ASENSOR_TYPE_ACCELEROMETER)) {
-        ASensorEventQueue_enableSensor(g_sensors, acc);
-        ASensorEventQueue_setEventRate(g_sensors, acc, 16666);
-    }
-
-    // O boot roda numa thread com pilha grande (o codigo recompilado usa a pilha do host).
-    // O looper continua nesta thread; o ciclo de vida e entregue pela thread do jogo.
-    g_es = probe_es();
-    auto& cfg = guest::host_config();
-    cfg.original_dir = base + "/original";
-    cfg.run_dir = base + "/userdata";
-    cfg.addon_file = cfg.original_dir + "/SAARTplus.zip";  // opcional (SASRT+); sem o arquivo usa so o OBB
-    cfg.gamepad = true;
-    cfg.width = ANativeWindow_getWidth(state->window);
-    cfg.height = ANativeWindow_getHeight(state->window);
-    cfg.gl = guest::HostConfig::Gl::kHost;
-    g_settings = cfg.run_dir + "/port_settings.txt";
-    load_settings();
-    apply_config(cfg);
-    A::set_text_rasterizer(rasterize);
-    const bool es2 = access((base + "/es2").c_str(), F_OK) == 0;
-    if (es2) g_es = 2;
-    if (es2 || access((base + "/compat").c_str(), F_OK) == 0) {
-        // modo de teste: sem os efeitos do port, e todo erro GL vai para o log
-        cfg.sun_lit = cfg.sun_only = cfg.pc_water = cfg.normal_maps = cfg.haze = cfg.contact_shade = false;
-        cfg.fsr = cfg.blue_shift = cfg.colour_grading = cfg.radial_blur = cfg.dbg_vita_tonemap = false;
-        cfg.dbg_live_lights = cfg.dbg_glint = cfg.dbg_track_specular = false;
-        cfg.shadows = cfg.ssao = cfg.bloom = cfg.hdr = 0;
-        cfg.bloom_pc = false;
-        cfg.aa_mode = cfg.kart_sun = 0.0f;
-        fprintf(stderr, "[teste] modo de compatibilidade\n");
-    }
-    if (access((base + "/noaddon").c_str(), F_OK) == 0) {
-        cfg.addon_file.clear();
-        fprintf(stderr, "[teste] sem SASRT+\n");
-    }
-    if (!cfg.addon_file.empty() && access(cfg.addon_file.c_str(), F_OK) != 0) cfg.addon_file.clear();
-    if (access((base + "/lite").c_str(), F_OK) == 0) {
-        // aparelhos fracos: sem os efeitos do port, resolucao menor, 30 FPS
-        cfg.sun_lit = cfg.sun_only = cfg.pc_water = cfg.normal_maps = cfg.haze = cfg.contact_shade = false;
-        cfg.colour_grading = cfg.radial_blur = cfg.port_shaders = cfg.bloom_pc = false;
-        cfg.shadows = cfg.ssao = cfg.bloom = cfg.hdr = 0;
-        cfg.render_scale = 0.5f, cfg.race_fps = 30.0f, cfg.aa_mode = 0.0f, cfg.fsr = false;
-        cfg.foliage = cfg.kart_sun = 0.0f;
-        cfg.paint_reflect = 1.0f, cfg.gpu_profile = 1;
-        fprintf(stderr, "[teste] modo leve\n");
-    }
-    if (es2 || g_es == 2 || access((base + "/compat").c_str(), F_OK) == 0)
-        cfg.port_shaders = false;  // sem os efeitos, os shaders com brilho por pixel nao ligam
-    if (g_es == 2) { cfg.save_value = nullptr; cfg.aa_mode = 0.0f; cfg.fsr = false; cfg.sun_lit = false; cfg.pc_water = false; cfg.normal_maps = false;
-                     cfg.ssao = cfg.shadows = cfg.bloom = cfg.motion_blur = 0; }
-    fprintf(stderr, "OpenGL ES %d, %dx%d\n", g_es, cfg.width, cfg.height);
-
-    g_angle = access((base + "/angle").c_str(), F_OK) == 0;
-    if (g_angle) {
-        setenv("ANGLE_DEFAULT_PLATFORM", "vulkan", 1);
-        load_custom_driver(state->activity->internalDataPath);
-    }
-    static guest::GlPlatform gl;
-    gl.get_proc = get_proc;
-    gl.native_display = (void*)EGL_DEFAULT_DISPLAY;
-    gl.native_window = state->window;
-    guest::gl_set_platform(gl);
-    guest::set_audio_sink_factory(make_sink);
-
-    std::string lib = cfg.original_dir + "/lib/armeabi-v7a/libASN_App_Android_10_Unity.so", err;
-    if (access(lib.c_str(), R_OK) != 0 &&
-        !app::zip_extract(cfg.original_dir + "/game.apk", "lib/armeabi-v7a/libASN_App_Android_10_Unity.so", lib, &err)) {
-        __android_log_print(ANDROID_LOG_ERROR, "saart", "coloque game.apk em %s (%s)", cfg.original_dir.c_str(), err.c_str());
-        fprintf(stderr, "coloque game.apk em original/ e o .obb em original/obb/: %s\n", err.c_str());
-        ANativeActivity_finish(state->activity);
-        for (;;) pump(-1);
-    }
-    guest::HostThread game([lib] {
-        app::BootOptions o; o.lib_path = lib;
-        std::string e;
-        if (!app::boot(o, &e)) { fprintf(stderr, "boot falhou: %s\n", e.c_str()); _exit(1); }
-        g_booted = true;
-        while (!A::finish_requested()) { app::process_lifecycle(); usleep(10000); }
-        _exit(0);
-    });
-    for (;;) {
-        pump(16);
-        poll_rotation();
-        rumble();
-    }
-}
+PATCH = r'''diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp
+index 867fe73..190901f 100644
+--- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp
+@@ -342,9 +342,109 @@ const SlPackFileTOCEntry* SlFileSystemPackFile::FindTOCEntryByName(const SlStrin
+ 	return 0;
+ }
+ 
++#ifdef __ANDROID__
++// Mods (Android port): a file under mods_files/<the game's path, in lower case> is read in place of the one in the
++// pack. The table of contents and the packs stay as they are.
++namespace
++{
++	bool ModPath(const char* name, char* path, unsigned int size)
++	{
++		unsigned int at = sprintf_s(path, size, "mods_files/");
++		const unsigned int start = at;
++		for (; *name != '\0'; ++name)
++		{
++			const char c = SlPackFile_NormalisePathChar(*name);
++			if (c == '/' && (at == start || path[at - 1] == '/'))
++			{
++				continue;
++			}
++			if (at + 1 >= size)
++			{
++				return false;
++			}
++			path[at++] = c;
++		}
++		path[at] = '\0';
++		return at > start;
++	}
++
++	FILE* OpenMod(const char* name, unsigned int& size)
++	{
++		char path[512];
++		if (!ModPath(name, path, sizeof(path)))
++		{
++			return 0;
++		}
++		FILE* const file = fopen(path, "rb");
++		if (file == 0)
++		{
++			return 0;
++		}
++		// (a folder opens too, and then has no size to give)
++		long length = -1;
++		if (fseek(file, 0, SEEK_END) == 0)
++		{
++			length = ftell(file);
++		}
++		if (length < 0 || length >= 0x7FFFFFFF)
++		{
++			fclose(file);
++			return 0;
++		}
++		size = static_cast<unsigned int>(length);
++		return file;
++	}
++
++	class SlFileHandleMod : public SlFileHandle
++	{
++	public:
++		SlFileHandleMod(FILE* file, unsigned int size, const SlStringT<char>& path) : m_file(file), m_size(size), m_path(path) {}
++		virtual ~SlFileHandleMod() { fclose(m_file); }
++		virtual unsigned int GetSize() const override { return m_size; }
++		virtual SlFileDevice GetDevice() const override { return SlFileDevice_Default; }
++		virtual const SlStringT<char>& GetPathAndFilename() const override { return m_path; }
++		virtual bool FileThread_IsFileOpen() override { return true; }
++		virtual unsigned int FileThread_Open() override { return (m_flags & 0xFF) >> 3 & 1; }
++		virtual unsigned int FileThread_Write(const void*, unsigned int) override { return kResult_Failed; }
++		virtual unsigned int FileThread_Close() override { return kResult_Ok; }
++		virtual unsigned int FileThread_Seek(unsigned int position) override
++		{
++			if (position >= m_size)
++			{
++				return kResult_Failed;
++			}
++			SetPositionInFile(position);
++			return kResult_Ok;
++		}
++		virtual unsigned int FileThread_Read(void* buffer, unsigned int size) override
++		{
++			if (fseek(m_file, GetPositionInFile(), SEEK_SET) != 0)
++			{
++				return kResult_Failed;
++			}
++			const unsigned int read = static_cast<unsigned int>(fread(buffer, 1, size, m_file));
++			memset(static_cast<char*>(buffer) + read, 0, size - read);
++			return kResult_Ok;
++		}
++
++	private:
++		FILE* m_file;
++		unsigned int m_size;
++		SlStringT<char> m_path;
++	};
++}
++#endif
++
+ // a handle of a file in one of the packs
+ SlFileHandle* SlFileSystemPackFile::CreateFileHandle(const SlStringT<char>& name, unsigned int)
+ {
++#ifdef __ANDROID__
++	unsigned int modSize = 0;
++	if (FILE* const mod = OpenMod(name.AsChar(), modSize))
++	{
++		return new SlFileHandleMod(mod, modSize, name);
++	}
++#endif
+ 	const SlPackFileTOCEntry* const entry = FindTOCEntryByName(name, false, 0);
+ 	if (entry != 0 && (entry->m_flags & 1) == 0)
+ 	{
+@@ -355,6 +455,13 @@ SlFileHandle* SlFileSystemPackFile::CreateFileHandle(const SlStringT<char>& name
+ 
+ bool SlFileSystemPackFile::GetFileSize(unsigned int& size, const SlStringT<char>& name) const
+ {
++#ifdef __ANDROID__
++	if (FILE* const mod = OpenMod(name.AsChar(), size))
++	{
++		fclose(mod);
++		return true;
++	}
++#endif
+ 	const SlPackFileTOCEntry* const entry = FindTOCEntryByName(name, false, 0);
+ 	if (entry != 0)
+ 	{
+@@ -426,6 +533,14 @@ bool SlFileSystemPackFile::DoesDirectoryExist(const SlStringT<char>& path) const
+ 
+ bool SlFileSystemPackFile::DoesFileExist(const SlStringT<char>& name) const
+ {
++#ifdef __ANDROID__
++	unsigned int modSize = 0;
++	if (FILE* const mod = OpenMod(name.AsChar(), modSize))
++	{
++		fclose(mod);
++		return true;
++	}
++#endif
+ 	const SlPackFileTOCEntry* const entry = FindTOCEntryByName(name, false, 0);
+ 	if (entry == 0)
+ 	{
+diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp
+index 0ca5a95..b763c43 100644
+--- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMaterialRegistration_Platform.cpp
+@@ -16,6 +16,9 @@
+ #include "SlSceneManager/Common/SlUpscaling.h"
+ #include "SlCore/Common/SlDebug.h"
+ #include <d3d9.h>
++#include <stdlib.h>
++#include <string.h>
++#include <vector>
+ 
+ namespace
+ {
+@@ -109,6 +112,10 @@ void __stdcall SlMaterialBinding_PlatformRegister(SlMaterialBinding* binding, Sl
+ 	}
+ }
+ 
++#ifdef __ANDROID__
++#include "SlMobileShader.h"
++#endif
++
+ void SlShader_PlatformRegister(SlRenderContext* context, SlShader* shader)
+ {
+ 	for (unsigned int i = 0; i < shader->m_vertexProgramCount; ++i)
+@@ -132,6 +139,20 @@ void SlShader_PlatformRegister(SlRenderContext* context, SlShader* shader)
+ 		}
+ 		else
+ 		{
++#ifdef __ANDROID__
++			// the mobile look (SART_MOBILE, the mods' graphics.txt): flat normal maps and no specular maps
++			const char* const mobile = getenv("SART_MOBILE");
++			if (mobile != 0 && mobile[0] == '1')
++			{
++				std::vector<unsigned int> simple;
++				if (SlMobileShader_Simplify(reinterpret_cast<const unsigned int*>(program->m_pProgram->m_pCode),
++						0x10000, simple) && // (it stops at the program's end token)
++					context->m_pDevice->CreatePixelShader(reinterpret_cast<const DWORD*>(&simple[0]), &program->m_pPixelShader) == D3D_OK)
++				{
++					continue;
++				}
++			}
++#endif
+ 			context->m_pDevice->CreatePixelShader(program->m_pProgram->m_pCode, &program->m_pPixelShader);
+ 		}
+ 	}
+diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h
+new file mode 100644
+index 0000000..2b8e5e6
+--- /dev/null
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlRender/PcDx9/SlMobileShader.h
+@@ -0,0 +1,154 @@
++#pragma once
++// Mods (Android port): a pixel shader (Direct3D 9, ps_3_0) as the mobile version would draw it. Every read of a normal
++// map gives a flat normal and every read of a specular map gives nothing; the rest of the program stays. The samplers
++// are told apart by their names in the program's constant table. A read is as long as or longer than the move that
++// takes its place, so no jump in the program moves.
++#include <string.h>
++#include <vector>
++
++// false (and 'out' unused): nothing to change in this program, or it isn't one this can read
++inline bool SlMobileShader_Simplify(const unsigned int* code, unsigned int words, std::vector<unsigned int>& out)
++{
++	if (words < 2 || code[0] != 0xFFFF0300u)
++	{
++		return false;
++	}
++	int value[16];           // of each sampler: -1 as it is, 0 a flat normal, 1 nothing
++	bool used[224] = {};     // the float constants that are taken
++	for (int i = 0; i < 16; ++i)
++	{
++		value[i] = -1;
++	}
++	bool wanted = false;
++	bool ended = false;
++	unsigned int at = 1;
++	while (at < words && !ended)
++	{
++		const unsigned int token = code[at];
++		const unsigned int op = token & 0xFFFF;
++		if (op == 0xFFFF)
++		{
++			ended = true;
++			break;
++		}
++		const unsigned int length = op == 0xFFFE ? token >> 16 & 0x7FFF : token >> 24 & 0xF;
++		if (length >= words - at)
++		{
++			return false;
++		}
++		if (op == 0xFFFE && length >= 8 && code[at + 1] == 0x42415443u) // the constant table, "CTAB"
++		{
++			const char* const table = reinterpret_cast<const char*>(code + at + 2);
++			const unsigned int size = (length - 1) * 4;
++			unsigned int count, first;
++			memcpy(&count, table + 12, 4);
++			memcpy(&first, table + 16, 4);
++			if (first > size || count > (size - first) / 20)
++			{
++				return false;
++			}
++			for (unsigned int i = 0; i < count; ++i)
++			{
++				unsigned int nameAt;
++				unsigned short set, index, registers;
++				memcpy(&nameAt, table + first + i * 20, 4);
++				memcpy(&set, table + first + i * 20 + 4, 2);
++				memcpy(&index, table + first + i * 20 + 6, 2);
++				memcpy(&registers, table + first + i * 20 + 8, 2);
++				// (not memchr: the Android host does not give the game that function)
++				unsigned int end = nameAt;
++				while (end < size && table[end] != 0)
++				{
++					++end;
++				}
++				if (end >= size)
++				{
++					return false;
++				}
++				const char* const name = table + nameAt;
++				if (set == 2) // float constants
++				{
++					for (unsigned int r = index; r < static_cast<unsigned int>(index) + registers && r < 224; ++r)
++					{
++						used[r] = true;
++					}
++				}
++				else if (set == 3 && index < 16) // a sampler
++				{
++					if (strcmp(name, "gNormalTexture") == 0 || strcmp(name, "gDetailNormalTexture") == 0)
++					{
++						value[index] = 0;
++						wanted = true;
++					}
++					else if (strcmp(name, "gSpecularTexture") == 0)
++					{
++						value[index] = 1;
++						wanted = true;
++					}
++				}
++			}
++		}
++		else if (op == 81 && length == 5 && (code[at + 1] & 0x7FF) < 224) // def c#
++		{
++			used[code[at + 1] & 0x7FF] = true;
++		}
++		at += 1 + length;
++	}
++	if (!wanted || !ended)
++	{
++		return false;
++	}
++	int constant[2] = { -1, -1 };
++	for (int r = 223, found = 0; r >= 0 && found < 2; --r)
++	{
++		if (!used[r])
++		{
++			constant[found++] = r;
++		}
++	}
++	if (constant[1] < 0)
++	{
++		return false;
++	}
++	// (0.5, 0.5, 1, 0.5) is a flat normal both for maps kept in rgb and for those kept in alpha and green
++	static const float kValues[2][4] = { { 0.5f, 0.5f, 1.0f, 0.5f }, { 0.0f, 0.0f, 0.0f, 0.0f } };
++	out.clear();
++	out.push_back(code[0]);
++	for (int i = 0; i < 2; ++i)
++	{
++		out.push_back(0x05000051u);
++		out.push_back(0xA00F0000u | constant[i]);
++		unsigned int bits[4];
++		memcpy(bits, kValues[i], sizeof(bits));
++		out.insert(out.end(), bits, bits + 4);
++	}
++	bool changed = false;
++	at = 1;
++	while (code[at] != 0x0000FFFFu)
++	{
++		const unsigned int token = code[at];
++		const unsigned int op = token & 0xFFFF;
++		const unsigned int length = op == 0xFFFE ? token >> 16 & 0x7FFF : token >> 24 & 0xF;
++		// texld, texldd, texldl, without a predicate
++		if ((op == 66 || op == 93 || op == 95) && length >= 3 && (token & 0x10000000u) == 0)
++		{
++			const unsigned int sampler = code[at + 3];
++			const unsigned int type = (sampler >> 28 & 7) | (sampler >> 8 & 0x18);
++			const unsigned int number = sampler & 0x7FF;
++			if (type == 10 && number < 16 && value[number] >= 0)
++			{
++				out.push_back(0x02000001u); // mov
++				out.push_back(code[at + 1]);
++				out.push_back(0xA0000000u | (sampler & 0x00FF0000u) | constant[value[number]]);
++				out.insert(out.end(), length - 2, 0u); // nop
++				at += 1 + length;
++				changed = true;
++				continue;
++			}
++		}
++		out.insert(out.end(), code + at, code + at + 1 + length);
++		at += 1 + length;
++	}
++	out.push_back(0x0000FFFFu);
++	return changed;
++}
+diff --git a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
+index ae755e6..616a3df 100644
+--- a/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
++++ b/Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlSceneManager/Common/SlSceneTonalBloomColourGradingTask.cpp
+@@ -8,6 +8,7 @@
+ #include "SlResPtr.h"
+ #include "SlRender/PcDx9/SlRenderContext.h"
+ #include "SlSceneTonalBloomColourGradingTask.h"
++#include <stdlib.h>
+ #include "SlAntiAliasing.h"
+ #include "SlMotionVectors.h"
+ #include "SlUpscaling.h"
+@@ -484,6 +485,14 @@ namespace
+ 	IDirect3DPixelShader9* g_SlComposite_programs[2] = { 0, 0 };
+ 	int g_SlComposite_broken = 0;
+ 
++	// a colour setting of the graphics mod, in percent (100 when not set)
++	int SlComposite_Percent(const char* name)
++	{
++		const char* const value = getenv(name);
++		const int percent = value != 0 ? atoi(value) : 100;
++		return percent < 0 ? 0 : percent > 300 ? 300 : percent;
++	}
++
+ 	// the program of pass 6 (0) or 7 (1), or 0 when it can't be made (the material's own is left)
+ 	IDirect3DPixelShader9* SlComposite_Get(IDirect3DDevice9* device, unsigned int motionBlur)
+ 	{
+@@ -496,6 +505,8 @@ namespace
+ 			"float4 control : register(c45);\n"
+ 			"float4 exposure : register(c48);\n"
+ 			"float4 blur : register(c49);\n"
++			"float4 lookScale : register(c220);\n"
++			"float4 look : register(c221);\n"  // x: contrast, y: saturation
+ 			"sampler2D scene : register(s0);\n"
+ 			"sampler2D bloom : register(s1);\n"
+ 			"sampler3D grading : register(s3);\n"
+@@ -511,6 +522,10 @@ namespace
+ 			"	c += bloomScale.rgb * b.rgb;\n"
+ 			"	c = exp2(log2(abs(c)) / control.w);\n"
+ 			"	c = lerp(c, tex3D(grading, c).rgb, gradingMul.w);\n"
++			// the graphics mod's colours: tint and brightness, contrast, saturation (all 1: unchanged)
++			"	c = (saturate(c) * lookScale.rgb - 0.5) * look.x + 0.5;\n"
++			"	c = lerp(dot(c, float3(0.299, 0.587, 0.114)).xxx, c, look.y);\n"
++			"	c = saturate(c);\n"
+ 			"	return saturate(float4(c, sqrt(dot(c, float3(0.299, 0.587, 0.114)))));\n"
+ 			"}\n"
+ 			"float4 Dither(float4 c, float2 pixel)\n"
+@@ -1134,7 +1149,14 @@ void SlSceneTonalBloomColourGradingTask::FinalComposite(SlRenderContext& context
+ 	grade.SetAddressW(SlTextureAddress_Clamp);
+ 	m_post->SetTexture(context, 0, &scene);
+ 	m_post->SetSamplerState(context, 0, point);
++#ifdef __ANDROID__
++	// not in the original: the mobile look has no bloom (SART_MOBILE); without a texture the sampler reads black
++	const char* const mobile = getenv("SART_MOBILE");
++	const TexturePtr noBloom;
++	m_post->SetTexture(context, 1, mobile != 0 && mobile[0] == '1' ? &noBloom : &bloom);
++#else
+ 	m_post->SetTexture(context, 1, &bloom);
++#endif
+ 	m_post->SetSamplerState(context, 1, linear);
+ 	m_post->SetTexture(context, 2, &luminance);
+ 	m_post->SetSamplerState(context, 2, point);
+@@ -1181,6 +1203,13 @@ void SlSceneTonalBloomColourGradingTask::FinalComposite(SlRenderContext& context
+ 	if (dithered != 0)
+ 	{
+ 		context.m_pDevice->SetPixelShader(dithered);
++		// the graphics mod's colours, as constants: the shader's text must not change, it is compiled when the app is built
++		const float brightness = SlComposite_Percent("SART_BRIGHTNESS") / 10000.0f;
++		const float colours[8] = {
++			SlComposite_Percent("SART_RED") * brightness, SlComposite_Percent("SART_GREEN") * brightness,
++			SlComposite_Percent("SART_BLUE") * brightness, 0.0f,
++			SlComposite_Percent("SART_CONTRAST") / 100.0f, SlComposite_Percent("SART_SATURATION") / 100.0f, 0.0f, 0.0f };
++		context.m_pDevice->SetPixelShaderConstantF(220, colours, 2);
+ 	}
+ 	float coords[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+ 	if (SlRenderer::ms_bRequestFlipH != 0)
+diff --git a/android-port/app/AndroidManifest.xml b/android-port/app/AndroidManifest.xml
+index cf8f37d..ac278eb 100644
+--- a/android-port/app/AndroidManifest.xml
++++ b/android-port/app/AndroidManifest.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="nl.sasrt.app">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="nl.sasrt.vkt">
+   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
+   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" android:required="true"/>
+   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+@@ -9,7 +9,7 @@
+   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+   <application android:label="Sonic Transformed" android:icon="@mipmap/icon" android:theme="@style/Game" android:appCategory="game" android:allowBackup="false"
+-               android:hasCode="true" android:extractNativeLibs="false" android:largeHeap="false" android:resizeableActivity="false">
++               android:hasCode="true" android:extractNativeLibs="true" android:largeHeap="false" android:resizeableActivity="false">
+     <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config"/>
+     <meta-data android:name="nl.sasrt.updates" android:value="@string/updates"/>
+     <meta-data android:name="nl.sasrt.reports" android:value="@string/reports"/>
+@@ -22,5 +22,14 @@
+     </activity>
+     <activity android:name="nl.sasrt.game.GameActivity" android:process=":game" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
+               android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode"/>
++    <activity android:name="nl.sasrt.DriverActivity" android:exported="true" android:label="Sonic Transformed: Driver Settings">
++      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
++    </activity>
++      <activity android:name="nl.sasrt.ModsActivity" android:exported="true" android:label="Sonic Transformed: Mods Settings">
++      <intent-filter>
++        <action android:name="android.intent.action.MAIN"/>
++        <category android:name="android.intent.category.LAUNCHER"/>
++      </intent-filter>
++    </activity>
+   </application>
+ </manifest>
+diff --git a/android-port/app/java/nl/sasrt/DriverActivity.java b/android-port/app/java/nl/sasrt/DriverActivity.java
+new file mode 100644
+index 0000000..58ebd78
+--- /dev/null
++++ b/android-port/app/java/nl/sasrt/DriverActivity.java
+@@ -0,0 +1,224 @@
++package nl.sasrt;
++
++import android.app.Activity;
++import android.app.ActivityManager;
++import android.app.AlertDialog;
++import android.content.DialogInterface;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Process;
++import android.widget.Toast;
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.nio.charset.Charset;
++import java.util.Locale;
++import java.util.zip.ZipEntry;
++import java.util.zip.ZipInputStream;
++import org.json.JSONObject;
++
++/**
++ * Chooses the graphics driver that libvkturn.so gives (host/turnip), also one out of a .zip as made for AdrenoTools
++ * (meta.json and the libraries). It has an icon of its own and never loads Vulkan, so it still opens when a driver
++ * makes the app crash.
++ */
++public final class DriverActivity extends Activity {
++  private static final int CHOOSE_ZIP = 1;
++  private static final long LARGEST = 256L << 20;
++  private static final Charset UTF8 = Charset.forName("UTF-8");
++  private static final String[] MODES = {"auto", "system", "turnip", "custom"};
++
++  @Override
++  protected void onCreate(Bundle state) {
++    super.onCreate(state);
++    if (state == null) {
++      ask();
++    }
++  }
++
++  private static String say(String english, String portuguese) {
++    return Locale.getDefault().getLanguage().equals("pt") ? portuguese : english;
++  }
++
++  private File folder() {
++    File folder = new File(getFilesDir(), "driver");
++    folder.mkdirs();
++    return folder;
++  }
++
++  private String imported() {
++    String name = read(new File(folder(), "name"));
++    return new File(folder(), "custom/main").isFile() ? name : null;
++  }
++
++  private void ask() {
++    String chosen = read(new File(folder(), "mode"));
++    int now = 0;
++    for (int i = 1; i < MODES.length; i++) {
++      if (MODES[i].equals(chosen)) {
++        now = i;
++      }
++    }
++    final String custom = imported();
++    String[] names = {say("Automatic", "Automático"), say("Device's own driver", "Driver do aparelho"),
++        say("Built-in Turnip", "Turnip embutido"),
++        custom == null ? say("Imported: none yet", "Importado: nenhum") : say("Imported: ", "Importado: ") + custom};
++    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
++        .setTitle(say("Graphics driver (Adreno / Mali)", "Driver de vídeo (Adreno / Mali)"))
++        .setSingleChoiceItems(names, now, new DialogInterface.OnClickListener() {
++          @Override
++          public void onClick(DialogInterface dialog, int which) {
++            if (which == 3 && custom == null) {
++              dialog.dismiss();
++              chooseZip();
++            } else {
++              dialog.dismiss();
++              use(MODES[which]);
++            }
++          }
++        })
++        .setPositiveButton(say("Import .zip", "Importar .zip"), new DialogInterface.OnClickListener() {
++          @Override
++          public void onClick(DialogInterface dialog, int which) {
++            chooseZip();
++          }
++        })
++        .setNegativeButton(say("Close", "Fechar"), new DialogInterface.OnClickListener() {
++          @Override
++          public void onClick(DialogInterface dialog, int which) {
++            finish();
++          }
++        })
++        .setOnCancelListener(new DialogInterface.OnCancelListener() {
++          @Override
++          public void onCancel(DialogInterface dialog) {
++            finish();
++          }
++        })
++        .show();
++  }
++
++  private void chooseZip() {
++    startActivityForResult(
++        new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CHOOSE_ZIP);
++  }
++
++  @Override
++  protected void onActivityResult(int request, int result, Intent data) {
++    if (request != CHOOSE_ZIP || result != RESULT_OK || data == null || data.getData() == null) {
++      ask();
++      return;
++    }
++    try {
++      importZip(data.getData());
++      use("custom");
++    } catch (Exception e) {
++      Toast.makeText(this, say("Not imported: ", "Não importado: ") + e.getMessage(), Toast.LENGTH_LONG).show();
++      ask();
++    }
++  }
++
++  /** Takes it apart next to the old one, which stays when this one is no good. */
++  private void importZip(Uri uri) throws Exception {
++    File fresh = new File(folder(), "new");
++    delete(fresh);
++    fresh.mkdirs();
++    long total = 0;
++    byte[] buffer = new byte[1 << 16];
++    try (InputStream in = getContentResolver().openInputStream(uri); ZipInputStream zip = new ZipInputStream(in)) {
++      for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
++        String name = new File(entry.getName()).getName(); // (no folders, so nothing lands outside)
++        if (entry.isDirectory() || name.isEmpty() || name.startsWith(".")) {
++          continue;
++        }
++        try (OutputStream out = new FileOutputStream(new File(fresh, name))) {
++          for (int n = zip.read(buffer); n > 0; n = zip.read(buffer)) {
++            total += n;
++            if (total > LARGEST) {
++              throw new IOException(say("too large", "grande demais"));
++            }
++            out.write(buffer, 0, n);
++          }
++        }
++      }
++    }
++    File meta = new File(fresh, "meta.json");
++    if (!meta.isFile()) {
++      throw new IOException(say("there is no meta.json in it", "o zip não tem meta.json"));
++    }
++    JSONObject about = new JSONObject(read(meta));
++    String library = about.getString("libraryName");
++    File driver = new File(fresh, library);
++    if (!library.equals(driver.getName()) || !isArm64(driver)) {
++      throw new IOException(say("no 64 bit driver in it", "não tem um driver ARM64"));
++    }
++    write(new File(fresh, "main"), library);
++    String name = about.optString("name", library);
++    File custom = new File(folder(), "custom");
++    delete(custom);
++    if (!fresh.renameTo(custom)) {
++      throw new IOException(say("could not be saved", "não foi possível salvar"));
++    }
++    write(new File(folder(), "name"), name);
++  }
++
++  private static boolean isArm64(File file) throws IOException {
++    byte[] head = new byte[20];
++    try (InputStream in = new FileInputStream(file)) {
++      return in.read(head) == head.length && head[0] == 0x7f && head[1] == 'E' && head[2] == 'L' && head[3] == 'F'
++          && head[4] == 2 && (head[18] & 0xff) == 183;
++    }
++  }
++
++  /** The app is ended, as a process keeps the driver it began with. */
++  private void use(String mode) {
++    try {
++      write(new File(folder(), "mode"), mode);
++    } catch (IOException e) {
++      Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
++      finish();
++      return;
++    }
++    Toast.makeText(getApplicationContext(), say("Saved. Open the game again.", "Salvo. Abra o jogo de novo."),
++        Toast.LENGTH_LONG).show();
++    finishAffinity();
++    ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
++    for (ActivityManager.RunningAppProcessInfo process : manager.getRunningAppProcesses()) {
++      if (process.pid != Process.myPid() && process.uid == Process.myUid()) {
++        Process.killProcess(process.pid);
++      }
++    }
++    Process.killProcess(Process.myPid());
++  }
++
++  private static String read(File file) {
++    try (InputStream in = new FileInputStream(file)) {
++      byte[] bytes = new byte[(int) Math.min(file.length(), 1 << 16)];
++      int length = 0;
++      for (int n = 0; length < bytes.length && (n = in.read(bytes, length, bytes.length - length)) > 0; length += n) {}
++      return new String(bytes, 0, length, UTF8).trim();
++    } catch (IOException e) {
++      return "";
++    }
++  }
++
++  private static void write(File file, String text) throws IOException {
++    try (OutputStream out = new FileOutputStream(file)) {
++      out.write(text.getBytes(UTF8));
++    }
++  }
++
++  private static void delete(File file) {
++    File[] inside = file.listFiles();
++    if (inside != null) {
++      for (File each : inside) {
++        delete(each);
++      }
++    }
++    file.delete();
++  }
++}
+diff --git a/android-port/app/java/nl/sasrt/ModPacks.java b/android-port/app/java/nl/sasrt/ModPacks.java
+new file mode 100644
+index 0000000..582abfe
+--- /dev/null
++++ b/android-port/app/java/nl/sasrt/ModPacks.java
+@@ -0,0 +1,428 @@
++package nl.sasrt;
++
++import java.io.*;
++import java.nio.*;
++import java.nio.file.*;
++import java.util.*;
++
++/**
++ * Builds what the game reads before its own files: mods_overlay/ for whole files, and mods_files/ for files that are inside
++ * a pack. The game reads the latter in place of the pack's file (SlFileSystemPackFile), so no pack or .toc is changed.
++ */
++public final class ModPacks {
++  static String say(String english, String portuguese) {
++    return Locale.getDefault().getLanguage().equals("pt") ? portuguese : english;
++  }
++
++  // The graphics settings of the enabled mods, after the chosen level's: a later value wins.
++  public static String options(File game, String chosen) {
++    try {
++      File active = new File(game, "mods/graphics.active");
++      return active.isFile() ? chosen + " " + new String(Files.readAllBytes(active.toPath()), "UTF-8") : chosen;
++    } catch (IOException e) {
++      return chosen;
++    }
++  }
++
++  static void unmunge(byte[] data) {
++    for (int i = 0; i < data.length; i++) {
++      int key = PackKey.at(i & 1023);
++      data[i] ^= (byte) (key << 4 | key >> 4);
++    }
++  }
++
++  static ByteBuffer table(File toc) throws IOException {
++    byte[] data = Files.readAllBytes(toc.toPath());
++    boolean munged = data.length >= 28;
++    int[] mark = {136, 186, 0, 126, 105, 70, 218, 208, 254, 151, 1, 166, 150, 187, 91, 26};
++    for (int i = 0; munged && i < 16; i++) munged = (data[i] & 255) == mark[i];
++    if (munged) unmunge(data);
++    return ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
++  }
++
++  private static int hash(String name) {
++    if (name.startsWith("#")) return (int) Long.parseLong(name.substring(1));
++    int hash = 0x811C9DC5;
++    for (char c : name.toLowerCase(Locale.ROOT).toCharArray()) hash = hash * 0x01000193 ^ (byte) c;
++    return hash;
++  }
++
++  private static int entry(ByteBuffer t, int index) {
++    return t.getInt(20) + index * 24;
++  }
++
++  /** The entry of a file inside a pack, or -1. */
++  static int find(ByteBuffer t, List<String> parts) {
++    int at = entry(t, 0);
++    for (String part : parts) {
++      if ((t.get(at + 4) & 1) == 0) return -1;
++      int wanted;
++      try {
++        wanted = hash(part);
++      } catch (NumberFormatException e) {
++        return -1;
++      }
++      int first = t.getInt(at + 12), count = t.getInt(at + 16), found = -1;
++      for (int i = 0; i < count && found < 0; i++) {
++        if (t.getInt(entry(t, first + i)) == wanted) found = entry(t, first + i);
++      }
++      if (found < 0) return -1;
++      at = found;
++    }
++    return (t.get(at + 4) & 1) == 0 ? at : -1;
++  }
++
++  private static File child(File folder, String name) {
++    String[] names = folder.list();
++    if (names != null) {
++      for (String n : names) if (n.equalsIgnoreCase(name)) return new File(folder, n);
++    }
++    return null;
++  }
++
++  static File packData(File toc, int index) {
++    String name = toc.getName().substring(0, toc.getName().length() - 4);
++    return child(toc.getParentFile(), String.format(Locale.ROOT, "%s.M%02d", name, index));
++  }
++
++  private static void files(File folder, String prefix, Map<String, File> into) {
++    File[] all = folder.listFiles();
++    if (all == null) return;
++    for (File f : all) {
++      if (f.isDirectory()) files(f, prefix + f.getName() + "/", into);
++      else into.put((prefix + f.getName()).toLowerCase(Locale.ROOT), f);
++    }
++  }
++
++  private static String relative(File game, File file) {
++    return file.getPath().substring(game.getPath().length() + 1);
++  }
++
++  private static final String[][] ENCRYPTED = {{".xml", ".zml"}, {".dat", ".zat"}, {".dat", ".zdat"}};
++
++  // The game's scrambling of its .zml and .zat files (GameDatabase.cpp): first the halves swapped, then the bytes swapped
++  // in mirrored pairs with a 16 byte key taken off. encrypt is the way back.
++  private static void swapHalves(byte[] data) {
++    for (int i = 0, half = data.length / 2; i < half; i++) {
++      byte first = data[i];
++      data[i] = data[i + half];
++      data[i + half] = first;
++    }
++  }
++
++  static byte[] decrypt(byte[] from) {
++    byte[] data = from.clone();
++    swapHalves(data);
++    int half = data.length / 2;
++    for (int i = 0, j = data.length - 1; i < half; i++, j--) {
++      byte front = (byte) (data[i] - ZatKey.at(i & 15));
++      data[i] = (byte) (data[j] - ZatKey.at(j & 15));
++      data[j] = front;
++    }
++    if ((data.length & 1) != 0) data[half] -= ZatKey.at(half & 15);
++    return data;
++  }
++
++  static byte[] encrypt(byte[] from) {
++    byte[] data = from.clone();
++    int half = data.length / 2;
++    for (int i = 0, j = data.length - 1; i < half; i++, j--) {
++      byte back = (byte) (data[i] + ZatKey.at(j & 15));
++      data[i] = (byte) (data[j] + ZatKey.at(i & 15));
++      data[j] = back;
++    }
++    if ((data.length & 1) != 0) data[half] += ZatKey.at(half & 15);
++    swapHalves(data);
++    return data;
++  }
++
++  /** The .toc files of the game, by the pack's name in lower case. */
++  private static Map<String, ByteBuffer> tables(File game) throws IOException {
++    Map<String, ByteBuffer> tables = new TreeMap<>();
++    File data = child(game, "data");
++    File[] all = data == null ? null : data.listFiles();
++    if (all != null) {
++      for (File f : all) {
++        String name = f.getName().toLowerCase(Locale.ROOT);
++        if (name.endsWith(".toc")) tables.put(name.substring(0, name.length() - 4), table(f));
++      }
++    }
++    return tables;
++  }
++
++  private static boolean packed(Map<String, ByteBuffer> tables, List<String> parts) {
++    for (ByteBuffer t : tables.values()) {
++      if (find(t, parts) >= 0) return true;
++    }
++    return false;
++  }
++
++  /** mods: the highest priority first. Returns what was done, for the screen. */
++  static String apply(File game, List<File> mods, File overlay) throws IOException {
++    Map<String, ByteBuffer> tables = tables(game);
++    File next = new File(game, overlay.getName() + ".new"), files = new File(game, "mods_files");
++    File nextFiles = new File(game, "mods_files.new");
++    delete(next);
++    delete(nextFiles);
++    Set<String> claimed = new HashSet<>();
++    int loose = 0, inside = 0, encrypted = 0;
++    Map<String, String> graphics = new TreeMap<>();
++    List<String> unknown = new ArrayList<>(), added = new ArrayList<>();
++    for (File mod : mods) { // the highest first: it claims a target before the others
++      Map<String, File> own = new TreeMap<>();
++      files(mod, "", own);
++      List<String> names = new ArrayList<>(own.keySet());
++      // decrypted files go first: they win over an untouched encrypted one beside them
++      names.sort((a, b) -> Boolean.compare(!(a.endsWith(".xml") || a.endsWith(".dat")), !(b.endsWith(".xml") || b.endsWith(".dat"))));
++      for (String name : names) {
++        File source = own.get(name);
++        List<String> parts = Arrays.asList(name.split("/"));
++        if (parts.get(parts.size() - 1).equals("graphics.txt") && !parts.contains("data")) {
++          for (String line : Files.readAllLines(source.toPath())) {
++            String[] pair = line.trim().split("=");
++            // the highest mod came first, so it keeps its value
++            if (pair.length == 2 && pair[0].matches("SART_[A-Z]+") && pair[1].matches("-?\\d+")) graphics.putIfAbsent(pair[0], pair[1]);
++          }
++          continue;
++        }
++        int data = parts.indexOf("data"); // whatever folder wraps the mod is left out
++        if (data < 0 || data == parts.size() - 1) {
++          unknown.add(name);
++          continue;
++        }
++        // a file of the game's own, outside the packs?
++        File here = game;
++        for (int i = data; i < parts.size() && here != null; i++) here = child(here, parts.get(i));
++        if (here != null && here.isFile()) {
++          if (claimed.add(here.getPath())) {
++            copy(source, new File(next, relative(game, here)));
++            loose++;
++          }
++          continue;
++        }
++        // inside a pack, written as Data/<path> or as Data/<pack>/<path>
++        List<String> path = new ArrayList<>(parts.subList(data + 1, parts.size()));
++        List<String> short_ = path.size() > 1 && tables.containsKey(path.get(0)) ? path.subList(1, path.size()) : null;
++        List<String> target = packed(tables, path) ? path : short_ != null && packed(tables, short_) ? short_ : null;
++        boolean encrypt = false;
++        for (int e = 0; target == null && e < ENCRYPTED.length; e++) {
++          if (!name.endsWith(ENCRYPTED[e][0])) continue;
++          for (List<String> maybe : Arrays.asList(path, short_)) {
++            if (target != null || maybe == null) continue;
++            List<String> other = new ArrayList<>(maybe);
++            String last = other.get(other.size() - 1);
++            other.set(other.size() - 1, last.substring(0, last.length() - 4) + ENCRYPTED[e][1]);
++            if (packed(tables, other)) {
++              target = other;
++              encrypt = true;
++            }
++          }
++        }
++        boolean isNew = target == null;
++        if (isNew) target = short_ != null ? short_ : path;
++        String virtual = "data/" + String.join("/", target);
++        if (!claimed.add(virtual)) continue;
++        File into = new File(nextFiles, virtual);
++        if (encrypt) {
++          into.getParentFile().mkdirs();
++          Files.write(into.toPath(), encrypt(Files.readAllBytes(source.toPath())));
++          encrypted++;
++        } else {
++          copy(source, into);
++        }
++        if (isNew) added.add(name);
++        else inside++;
++      }
++    }
++    int[] cameos = {0, 0}; // files changed, cameo blocks left out
++    if ("0".equals(graphics.get("SART_CAMEOS"))) removeCameos(game, tables, next, nextFiles, cameos);
++    File active = new File(game, "mods/graphics.active");
++    active.delete();
++    if (!graphics.isEmpty()) {
++      String text = "";
++      for (Map.Entry<String, String> one : graphics.entrySet()) text += one.getKey() + "=" + one.getValue() + " ";
++      active.getParentFile().mkdirs();
++      Files.write(active.toPath(), text.getBytes("UTF-8"));
++    }
++    delete(overlay);
++    delete(files);
++    if (next.exists() && !next.renameTo(overlay)) throw new IOException(say("could not rename ", "não consegui renomear ") + next);
++    if (nextFiles.exists() && !nextFiles.renameTo(files)) throw new IOException(say("could not rename ", "não consegui renomear ") + nextFiles);
++    String text = say("Loose files: ", "Arquivos soltos: ") + loose + say("\nIn place of packed files: ", "\nNo lugar de arquivos de pacotes: ") + inside
++        + say("\nEncrypted on the way: ", "\nCriptografados ao aplicar: ") + encrypted
++        + say("\nGraphics settings: ", "\nAjustes gráficos: ") + graphics.size() + say("\nNot in any pack (kept as new): ", "\nFora dos pacotes (mantidos como novos): ")
++        + added.size() + say("\nIgnored: ", "\nIgnorados: ") + unknown.size();
++    if ("0".equals(graphics.get("SART_CAMEOS"))) {
++      text += say("\nCameos removed: ", "\nCameos removidos: ") + cameos[1] + say(" in files: ", " em arquivos: ") + cameos[0];
++    }
++    added.addAll(unknown);
++    for (int i = 0; i < added.size() && i < 8; i++) text += "\n  " + added.get(i);
++    return text;
++  }
++
++  private static final int RELOCATIONS = 0x0EB411B1, NODE = 0x0C39B215;
++
++  /**
++   * A level's .cpu.spc without its cameo objects (the mobile version's levels have none), or null when there is nothing to
++   * take out, the file is not understood, or a block that stays points at one that would go.
++   */
++  static byte[] withoutCameos(byte[] data, int[] removed) {
++    ByteBuffer in = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
++    ByteArrayOutputStream out = new ByteArrayOutputStream(data.length);
++    Set<Integer> gone = new HashSet<>();
++    List<int[]> kept = new ArrayList<>();
++    boolean dropping = false;
++    for (int at = 0; at < data.length; ) {
++      if (data.length - at < 32) return null;
++      int kind = in.getInt(at), size = in.getInt(at + 8);
++      if (size < 32 || size > data.length - at) return null;
++      if (kind != RELOCATIONS) { // a block's relocations go where the block goes
++        dropping = false;
++        if (kind == NODE && size >= 56 && in.getInt(at + 20) == 0) {
++          int name = in.getInt(at + 40);
++          if (name > 0 && name < size - 32 - 11 && new String(data, at + 32 + name, 11, java.nio.charset.StandardCharsets.US_ASCII).equals("CameoObject")) {
++            dropping = true;
++            gone.add(in.getInt(at + 52));
++          }
++        }
++        if (!dropping) kept.add(new int[] {at, size});
++      }
++      if (!dropping) out.write(data, at, size);
++      at += size;
++    }
++    if (gone.isEmpty()) return null;
++    for (int[] block : kept) {
++      for (int at = block[0] + 32; at + 4 <= block[0] + block[1]; at += 4) {
++        if (gone.contains(in.getInt(at))) return null;
++      }
++    }
++    removed[0] += 1;
++    removed[1] += gone.size();
++    return out.toByteArray();
++  }
++
++  private static void removeCameos(File game, Map<String, ByteBuffer> tables, File overlay, File files, int[] removed) throws IOException {
++    // level files of the game's own, outside the packs
++    File data = child(game, "data");
++    if (data == null) return;
++    Map<String, File> loose = new TreeMap<>();
++    files(data, "", loose);
++    for (File f : loose.values()) {
++      if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".cpu.spc")) continue;
++      File into = new File(overlay, relative(game, f)); // a mod's copy is the one to change
++      byte[] stripped = withoutCameos(Files.readAllBytes((into.isFile() ? into : f).toPath()), removed);
++      if (stripped == null) continue;
++      into.getParentFile().mkdirs();
++      Files.write(into.toPath(), stripped);
++    }
++    File[] all = data.listFiles();
++    if (all == null) return;
++    for (File toc : all) {
++      String name = toc.getName().toLowerCase(Locale.ROOT);
++      if (!name.endsWith(".toc")) continue;
++      ByteBuffer t = tables.get(name.substring(0, name.length() - 4));
++      if (t != null && t.getInt(24) != 0) removeCameos(toc, t, 0, "data", files, removed, 0);
++    }
++  }
++
++  private static void removeCameos(File toc, ByteBuffer t, int index, String path, File files, int[] removed, int depth) throws IOException {
++    int at = entry(t, index);
++    if ((t.get(at + 4) & 1) != 0) {
++      if (depth > 32) return;
++      for (int i = 0; i < t.getInt(at + 16); i++) {
++        int child = t.getInt(at + 12) + i;
++        int start = t.getInt(24) + t.getInt(entry(t, child) + 20), end = start;
++        while (t.get(end) != 0) end++;
++        String name = new String(t.array(), start, end - start, "UTF-8").toLowerCase(Locale.ROOT);
++        if (name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
++        removeCameos(toc, t, child, path + "/" + name, files, removed, depth + 1);
++      }
++      return;
++    }
++    if (!path.endsWith(".cpu.spc")) return;
++    File into = new File(files, path); // a mod's copy is the one to change
++    byte[] bytes;
++    if (into.isFile()) {
++      bytes = Files.readAllBytes(into.toPath());
++    } else {
++      File pack = packData(toc, t.getInt(at + 8));
++      if (pack == null) return;
++      bytes = new byte[t.getInt(at + 16)];
++      try (RandomAccessFile in = new RandomAccessFile(pack, "r")) {
++        in.seek(t.getInt(at + 12) & 0xFFFFFFFFL);
++        in.readFully(bytes);
++      }
++    }
++    byte[] stripped = withoutCameos(bytes, removed);
++    if (stripped == null) return;
++    into.getParentFile().mkdirs();
++    Files.write(into.toPath(), stripped);
++  }
++
++  /** Writes a pack out as folders, ready to be edited and put into a mod. */
++  static int extract(File toc, File into) throws IOException {
++    return extract(toc, table(toc), 0, into, 0);
++  }
++
++  private static int extract(File toc, ByteBuffer t, int index, File into, int depth) throws IOException {
++    int at = entry(t, index), count = 0;
++    if ((t.get(at + 4) & 1) != 0) {
++      if (depth > 32) throw new IOException(say("invalid pack", "pacote inválido"));
++      into.mkdirs();
++      for (int i = 0; i < t.getInt(at + 16); i++) {
++        int child = t.getInt(at + 12) + i, c = entry(t, child);
++        String name = "#" + (t.getInt(c) & 0xFFFFFFFFL);
++        if (t.getInt(24) != 0) {
++          int start = t.getInt(24) + t.getInt(c + 20), end = start;
++          while (t.get(end) != 0) end++;
++          name = new String(t.array(), start, end - start, "UTF-8");
++          if (name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
++        }
++        count += extract(toc, t, child, new File(into, name), depth + 1);
++      }
++      return count;
++    }
++    File data = packData(toc, t.getInt(at + 8));
++    if (data == null) throw new IOException(say("missing pack data for ", "falta o pacote de ") + toc.getName());
++    try (RandomAccessFile in = new RandomAccessFile(data, "r"); OutputStream out = new FileOutputStream(into)) {
++      in.seek(t.getInt(at + 12) & 0xFFFFFFFFL);
++      byte[] buffer = new byte[1 << 16];
++      for (long left = t.getInt(at + 16) & 0xFFFFFFFFL; left > 0; ) {
++        int n = in.read(buffer, 0, (int) Math.min(left, buffer.length));
++        if (n < 0) throw new IOException(say("truncated pack", "pacote cortado"));
++        out.write(buffer, 0, n);
++        left -= n;
++      }
++    }
++    String lower = into.getName().toLowerCase(Locale.ROOT);
++    for (String[] pair : ENCRYPTED) {
++      if (!lower.endsWith(pair[1])) continue;
++      File plain = new File(into.getParentFile(), into.getName().substring(0, into.getName().length() - pair[1].length()) + pair[0]);
++      if (!plain.exists()) Files.write(plain.toPath(), decrypt(Files.readAllBytes(into.toPath())));
++      break;
++    }
++    return 1;
++  }
++
++  interface Sink {
++    void write(byte[] data, int from, int length) throws IOException;
++  }
++
++  static void pump(InputStream in, Sink out) throws IOException {
++    byte[] buffer = new byte[1 << 16];
++    for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
++  }
++
++  static void copy(File from, File to) throws IOException {
++    to.getParentFile().mkdirs();
++    try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
++      pump(in, out::write);
++    }
++  }
++
++  static void delete(File file) {
++    File[] all = file.listFiles();
++    if (all != null) for (File f : all) delete(f);
++    file.delete();
++  }
++}
+diff --git a/android-port/app/java/nl/sasrt/ModsActivity.java b/android-port/app/java/nl/sasrt/ModsActivity.java
+new file mode 100644
+index 0000000..8a487cd
+--- /dev/null
++++ b/android-port/app/java/nl/sasrt/ModsActivity.java
+@@ -0,0 +1,258 @@
++package nl.sasrt;
++
++import android.app.Activity;
++import android.app.ActivityManager;
++import android.app.AlertDialog;
++import android.content.Intent;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Process;
++import android.provider.DocumentsContract;
++import android.provider.DocumentsContract.Document;
++import android.provider.OpenableColumns;
++import android.widget.Button;
++import android.widget.CheckBox;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.TextView;
++import java.io.*;
++import java.nio.file.Files;
++import java.util.*;
++import java.util.zip.ZipEntry;
++import java.util.zip.ZipInputStream;
++
++/** The mods screen: import, order by priority, apply. */
++public final class ModsActivity extends Activity {
++  private static final int ZIP = 1, FOLDER = 2;
++
++  private interface Job {
++    String run() throws Exception;
++  }
++
++  private File game, mods;
++  private final List<String> order = new ArrayList<>(); // "+name" or "-name", the highest priority first
++  private LinearLayout page;
++  private boolean busy;
++
++  @Override
++  protected void onCreate(Bundle state) {
++    super.onCreate(state);
++    game = getExternalFilesDir(null);
++    mods = new File(game, "mods");
++    mods.mkdirs();
++    page = new LinearLayout(this);
++    page.setOrientation(LinearLayout.VERTICAL);
++    page.setPadding(32, 32, 32, 32);
++    ScrollView scroll = new ScrollView(this);
++    scroll.setFitsSystemWindows(true);
++    scroll.addView(page);
++    setContentView(scroll);
++    load();
++  }
++
++  private void load() {
++    order.clear();
++    try {
++      File list = new File(mods, "order.txt");
++      if (list.isFile()) order.addAll(Files.readAllLines(list.toPath()));
++    } catch (IOException e) {
++      say(e.toString());
++    }
++    order.removeIf(line -> line.length() < 2 || !new File(mods, line.substring(1)).isDirectory());
++    File[] found = mods.listFiles(File::isDirectory); // folders copied by hand count too
++    if (found != null) {
++      for (File f : found) {
++        if (!order.contains("+" + f.getName()) && !order.contains("-" + f.getName())) order.add(0, "+" + f.getName());
++      }
++    }
++    show();
++  }
++
++  private void save() {
++    try {
++      Files.write(new File(mods, "order.txt").toPath(), order);
++    } catch (IOException e) {
++      say(e.toString());
++    }
++  }
++
++  private Button button(String text, Runnable then) {
++    Button b = new Button(this);
++    b.setText(text);
++    b.setOnClickListener(v -> then.run());
++    return b;
++  }
++
++  private void show() {
++    page.removeAllViews();
++    TextView help = new TextView(this);
++    help.setText(say("Mods: the top one has priority. After any change, tap Apply.\nLayout: Data/... as in an extracted pack. .xml and .dat are encrypted when applied.",
++        "Mods: o de cima tem prioridade. Depois de mudar, toque em Aplicar.\nEstrutura: Data/... como no pacote extraído. .xml e .dat são criptografados ao aplicar."));
++    page.addView(help);
++    page.addView(button(say("Import .zip", "Importar .zip"), () -> pick(ZIP)));
++    page.addView(button(say("Import folder", "Importar pasta"), () -> pick(FOLDER)));
++    for (int i = 0; i < order.size(); i++) {
++      final int at = i;
++      String line = order.get(i), name = line.substring(1);
++      LinearLayout row = new LinearLayout(this);
++      CheckBox on = new CheckBox(this);
++      on.setText(name);
++      on.setChecked(line.startsWith("+"));
++      on.setOnCheckedChangeListener((v, is) -> {
++        order.set(at, (is ? "+" : "-") + name);
++        save();
++      });
++      row.addView(on, new LinearLayout.LayoutParams(0, -2, 1));
++      row.addView(button("↑", () -> move(at, -1)), new LinearLayout.LayoutParams(130, -2));
++      row.addView(button("↓", () -> move(at, 1)), new LinearLayout.LayoutParams(130, -2));
++      row.addView(button("X", () -> new AlertDialog.Builder(this).setMessage(say("Delete ", "Apagar ") + name + "?")
++          .setPositiveButton(say("Delete", "Apagar"), (d, w) -> run(() -> {
++            ModPacks.delete(new File(mods, name));
++            return say("Deleted. Tap Apply.", "Apagado. Toque em Aplicar.");
++          })).setNegativeButton(say("Cancel", "Cancelar"), null).show()), new LinearLayout.LayoutParams(130, -2));
++      page.addView(row);
++    }
++    page.addView(button(say("Apply", "Aplicar"), () -> run(() -> {
++      List<File> enabled = new ArrayList<>();
++      for (String line : order) if (line.startsWith("+")) enabled.add(new File(mods, line.substring(1)));
++      return ModPacks.apply(game, enabled, new File(game, "mods_overlay"));
++    })));
++    page.addView(button(say("Extract a pack", "Extrair um pacote"), this::choosePack));
++  }
++
++  private void move(int at, int by) {
++    if (at + by < 0 || at + by >= order.size()) return;
++    Collections.swap(order, at, at + by);
++    save();
++    show();
++  }
++
++  private void choosePack() {
++    List<String> packs = new ArrayList<>();
++    findPacks(new File(game, "Data"), packs);
++    Collections.sort(packs);
++    new AlertDialog.Builder(this).setTitle(say("Pack", "Pacote")).setItems(packs.toArray(new String[0]), (d, i) -> run(() -> {
++      String path = packs.get(i);
++      File into = new File(game, "extraidos/" + path.substring(0, path.length() - 4));
++      return ModPacks.extract(new File(game, path), into) + " "  + say("files in", "arquivos em") + " " + into;
++    })).show();
++  }
++
++  private void findPacks(File folder, List<String> into) {
++    File[] all = folder.listFiles();
++    if (all == null) return;
++    for (File f : all) {
++      if (f.isDirectory()) findPacks(f, into);
++      else if (f.getName().toLowerCase(Locale.ROOT).endsWith(".toc")) into.add(f.getPath().substring(game.getPath().length() + 1));
++    }
++  }
++
++  private static String say(String english, String portuguese) {
++    return ModPacks.say(english, portuguese);
++  }
++
++  private void say(String text) {
++    new AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK", null).show();
++  }
++
++  /** Long work, away from the screen. The game must not be running while its files change. */
++  private void run(Job job) {
++    if (busy) return;
++    busy = true;
++    ActivityManager manager = getSystemService(ActivityManager.class);
++    for (ActivityManager.RunningAppProcessInfo p : manager.getRunningAppProcesses()) {
++      if (p.processName.endsWith(":game")) Process.killProcess(p.pid);
++    }
++    AlertDialog wait = new AlertDialog.Builder(this).setMessage(say("Working... do not close.", "Trabalhando... não feche.")).setCancelable(false).show();
++    getWindow().addFlags(128); // keep the screen on
++    new Thread(() -> {
++      String result;
++      try {
++        result = job.run();
++      } catch (Exception e) {
++        result = say("Failed: ", "Falhou: ") + e.getMessage();
++      }
++      String text = result;
++      runOnUiThread(() -> {
++        busy = false;
++        if (isDestroyed()) return;
++        wait.dismiss();
++        load();
++        say(text);
++      });
++    }).start();
++  }
++
++  private void pick(int what) {
++    Intent intent = new Intent(what == ZIP ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT_TREE);
++    if (what == ZIP) intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
++    startActivityForResult(intent, what);
++  }
++
++  private String nameOf(Uri uri) {
++    try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
++      if (c != null && c.moveToFirst()) return c.getString(0).replaceAll("(?i)\\.zip$", "").replaceAll("[/\\\\\\n]", "_");
++    }
++    return "mod";
++  }
++
++  @Override
++  protected void onActivityResult(int what, int result, Intent data) {
++    if (result != RESULT_OK || data == null) return;
++    Uri uri = data.getData();
++    run(() -> {
++      Uri root = what == FOLDER ? DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) : uri;
++      String name = nameOf(root).replaceFirst("^\\.+", "");
++      File into = new File(mods, name.isEmpty() ? "mod" : name);
++      if (into.exists()) throw new IOException(say("a mod with this name already exists", "já existe um mod com esse nome"));
++      File part = new File(game, "mod.part");
++      ModPacks.delete(part);
++      part.mkdirs();
++      if (what == FOLDER) {
++        tree(uri, DocumentsContract.getTreeDocumentId(uri), part);
++      } else {
++        try (ZipInputStream zip = new ZipInputStream(getContentResolver().openInputStream(uri))) {
++          for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
++            File out = new File(part, e.getName().replace('\\', '/'));
++            if (!out.getCanonicalPath().startsWith(part.getCanonicalPath() + "/")) throw new IOException(say("invalid zip", "zip inválido"));
++            if (e.isDirectory()) continue;
++            out.getParentFile().mkdirs();
++            try (OutputStream o = new FileOutputStream(out)) {
++              ModPacks.pump(zip, o::write);
++            }
++          }
++        }
++      }
++      // a folder that is itself "Data" keeps that name inside the mod
++      if (name.equalsIgnoreCase("Data")) {
++        into.mkdirs();
++        if (!part.renameTo(new File(into, "Data"))) throw new IOException(say("could not save", "não consegui salvar"));
++      } else if (!part.renameTo(into)) {
++        throw new IOException(say("could not save", "não consegui salvar"));
++      }
++      return say("Imported: ", "Importado: ") + into.getName() + say(". Tap Apply.", ". Toque em Aplicar.");
++    });
++  }
++
++  private void tree(Uri uri, String id, File into) throws IOException {
++    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id);
++    String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
++    try (Cursor c = getContentResolver().query(children, columns, null, null, null)) {
++      while (c != null && c.moveToNext()) {
++        String name = c.getString(1);
++        if (name.contains("/") || name.equals("..") || name.equals(".")) continue;
++        File out = new File(into, name);
++        if (Document.MIME_TYPE_DIR.equals(c.getString(2))) {
++          out.mkdirs();
++          tree(uri, c.getString(0), out);
++        } else {
++          try (InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0)));
++              OutputStream o = new FileOutputStream(out)) {
++            ModPacks.pump(in, o::write);
++          }
++        }
++      }
++    }
++  }
++}
+diff --git a/android-port/app/java/nl/sasrt/VideoDriver.java b/android-port/app/java/nl/sasrt/VideoDriver.java
+index 88e50bf..ab67cd9 100644
+--- a/android-port/app/java/nl/sasrt/VideoDriver.java
++++ b/android-port/app/java/nl/sasrt/VideoDriver.java
+@@ -3,10 +3,10 @@ package nl.sasrt;
+ import android.content.Context;
+ import android.content.pm.PackageManager;
+ 
+-/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.3). */
++/** Whether the device's graphics driver has the Vulkan that the game draws with (DXVK asks for 1.1). */
+ final class VideoDriver {
+-  /** As Vulkan writes its versions: 1.3.0. */
+-  private static final int NEEDED = 1 << 22 | 3 << 12;
++  /** As Vulkan writes its versions: 1.1.0. */
++  private static final int NEEDED = 1 << 22 | 1 << 12;
+ 
+   static {
+     System.loadLibrary("sasrt");
+diff --git a/android-port/app/java/nl/sasrt/game/GameActivity.java b/android-port/app/java/nl/sasrt/game/GameActivity.java
+index ae3c3fa..0dad51a 100644
+--- a/android-port/app/java/nl/sasrt/game/GameActivity.java
++++ b/android-port/app/java/nl/sasrt/game/GameActivity.java
+@@ -427,7 +427,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
+       File save = saveFolder();
+       new RunLogs(gameFolder).keepLast(TEST_RESULT);
+       start(gameFolder.getPath(), save.getPath(), getCacheDir().getPath(), image.getPath(),
+-          getApplicationInfo().nativeLibraryDir, allOptions());
++          getApplicationInfo().nativeLibraryDir, nl.sasrt.ModPacks.options(gameFolder, allOptions()));
+       pads.watch(this);
+     } catch (IOException | PackageManager.NameNotFoundException e) {
+       throw new RuntimeException(e);
+diff --git a/android-port/build.py b/android-port/build.py
+index 8043a4d..7f5d133 100644
+--- a/android-port/build.py
++++ b/android-port/build.py
+@@ -84,6 +84,7 @@ def build():
+     script('shaders listed', 'shader_variants.py')
+     script('shaders made', 'make_shaders.py', 'local')
+     script('graphics layer (DXVK)', 'build_dxvk.py', '-i')
++    script('Turnip and its loader', 'build_turnip.py')
+     script('Android side', 'build_host.py')
+     print(script('the app', 'build_apk.py').strip())
+     print(script('nothing of the game in it', 'check_apk.py').splitlines()[0])
+diff --git a/android-port/host/app/vulkan_version.cpp b/android-port/host/app/vulkan_version.cpp
+index 9c4ba7e..05054db 100644
+--- a/android-port/host/app/vulkan_version.cpp
++++ b/android-port/host/app/vulkan_version.cpp
+@@ -10,7 +10,7 @@ namespace
+ 	// 0 when there is no driver, or when it does not answer.
+ 	uint32_t DriverVersion()
+ 	{
+-		void* const library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
++		void* const library = dlopen("libvkturn.so", RTLD_NOW | RTLD_LOCAL);
+ 		if (!library)
+ 			return 0;
+ 		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
+diff --git a/android-port/host/turnip/CMakeLists.txt b/android-port/host/turnip/CMakeLists.txt
+new file mode 100644
+index 0000000..f7dc350
+--- /dev/null
++++ b/android-port/host/turnip/CMakeLists.txt
+@@ -0,0 +1,7 @@
++cmake_minimum_required(VERSION 3.22)
++project(vkturn C CXX)
++set(CMAKE_CXX_STANDARD 20)
++set(BUILD_SHARED_LIBS OFF)
++add_subdirectory(${ADRENOTOOLS} adrenotools)
++add_library(vkturn SHARED vkturn.cpp)
++target_link_libraries(vkturn adrenotools log dl)
+diff --git a/android-port/host/turnip/LICENSE-Mesa.txt b/android-port/host/turnip/LICENSE-Mesa.txt
+new file mode 100644
+index 0000000..a0efaa9
+--- /dev/null
++++ b/android-port/host/turnip/LICENSE-Mesa.txt
+@@ -0,0 +1,17 @@
++Turnip is part of Mesa (https://gitlab.freedesktop.org/mesa/mesa), under the MIT license.
++This binary was built by K11MCH1 (https://github.com/K11MCH1/AdrenoToolsDrivers, release v26.0.0-rc08).
++
++Copyright (c) the Mesa contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
++files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
++modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
++Software is furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
++Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
++WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
++COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
++OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+diff --git a/android-port/host/turnip/README.md b/android-port/host/turnip/README.md
+new file mode 100644
+index 0000000..fde7077
+--- /dev/null
++++ b/android-port/host/turnip/README.md
+@@ -0,0 +1,16 @@
++# Turnip for Adreno chips with an old driver
++
++The game needs Vulkan 1.3. Many Adreno phones stop at 1.1 with their own driver; Mesa's Turnip gives them 1.3 or newer.
++
++`libvkturn.so` stands where `libvulkan.so` was asked for (by DXVK and by `app/vulkan_version.cpp`). It gives the device's
++own driver when that has 1.3. Otherwise, on an Adreno (`/dev/kgsl-3d0`), it loads Turnip through
++[libadrenotools](https://github.com/bylaws/libadrenotools) (BSD 2-Clause), and gives it when Turnip has 1.3 for the chip.
++The icon "Driver" (`app/java/nl/sasrt/DriverActivity.java`) chooses: automatic, the device's own, the built-in Turnip, or
++a driver imported from a .zip in AdrenoTools' form (`meta.json` with `libraryName`, and the libraries). An imported driver
++that does not load falls back to automatic; one that crashes can be changed there, as that screen loads no Vulkan.
++The log tag is `vkturn`.
++
++The libraries have to be unpacked at install (`extractNativeLibs="true"`), as libadrenotools loads them by folder.
++On a Mali with the kbase driver (`/dev/mali0`) an imported PanVK (.zip for adrenotools, for instance from
++zenithblue-oss/panvk-kbase-android) can be chosen; without one the device's own driver is used. Xclipse and PowerVR are
++not touched.
+diff --git a/android-port/host/turnip/vkturn.cpp b/android-port/host/turnip/vkturn.cpp
+new file mode 100644
+index 0000000..7091b5c
+--- /dev/null
++++ b/android-port/host/turnip/vkturn.cpp
+@@ -0,0 +1,443 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// libvkturn.so: Vulkan driver selector with persistent diagnostics.
++#include <dlfcn.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <stdarg.h>
++#include <time.h>
++#include <errno.h>
++#include <sys/stat.h>
++#include <android/log.h>
++#include <adrenotools/driver.h>
++#define VK_NO_PROTOTYPES
++#include <vulkan/vulkan.h>
++
++namespace
++{
++	PFN_vkGetInstanceProcAddr chosen;
++	void* selectedLibrary = nullptr;
++	bool imported = false; // a driver from a .zip is in use
++	pthread_once_t once = PTHREAD_ONCE_INIT;
++	pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
++
++	// Writes to Logcat and to Android/data/<package>/files/driver/vkturn.log.
++	void LOG(const char* format, ...)
++	{
++		char message[2048];
++		va_list args;
++		va_start(args, format);
++		vsnprintf(message, sizeof(message), format, args);
++		va_end(args);
++
++		__android_log_print(ANDROID_LOG_INFO, "vkturn", "%s", message);
++		pthread_mutex_lock(&log_mutex);
++
++		char package[256] = {};
++		int cmdline = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
++		if (cmdline >= 0)
++		{
++			ssize_t length = read(cmdline, package, sizeof(package) - 1);
++			close(cmdline);
++			if (length > 0)
++			{
++				if (char* colon = strchr(package, ':'))
++					*colon = 0;
++
++				char directory[768];
++				snprintf(directory, sizeof(directory), "/storage/emulated/%u/Android/data/%s/files/driver",
++					getuid() / 100000, package);
++
++				if (mkdir(directory, 0700) == 0 || errno == EEXIST)
++				{
++					char path[832];
++					snprintf(path, sizeof(path), "%s/vkturn.log", directory);
++					int file = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
++					if (file >= 0)
++					{
++						struct timespec now;
++						struct tm local;
++						char timestamp[64];
++						if (clock_gettime(CLOCK_REALTIME, &now) == 0 &&
++							localtime_r(&now.tv_sec, &local) &&
++							strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", &local) > 0)
++						{
++							char line[2304];
++							int size = snprintf(line, sizeof(line), "[%s.%03ld] %s\n",
++								timestamp, now.tv_nsec / 1000000, message);
++							if (size > 0)
++							{
++								size_t remaining = (size_t)size < sizeof(line) ? (size_t)size : sizeof(line) - 1;
++								const char* cursor = line;
++								while (remaining)
++								{
++									ssize_t written = write(file, cursor, remaining);
++									if (written < 0 && errno == EINTR)
++										continue;
++									if (written <= 0)
++										break;
++									cursor += written;
++									remaining -= (size_t)written;
++								}
++								fsync(file);
++							}
++						}
++						close(file);
++					}
++				}
++			}
++		}
++		pthread_mutex_unlock(&log_mutex);
++	}
++
++	// Safely probes the system driver using Vulkan 1.0 core entry points.
++	uint32_t Version(PFN_vkGetInstanceProcAddr find)
++	{
++		if (!find)
++		{
++			LOG("ERROR: vkGetInstanceProcAddr is null");
++			return 0;
++		}
++		const auto enumerateInstanceVersion = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
++			find(nullptr, "vkEnumerateInstanceVersion"));
++		uint32_t loaderVersion = VK_API_VERSION_1_0;
++		if (enumerateInstanceVersion)
++		{
++			const VkResult loaderResult = enumerateInstanceVersion(&loaderVersion);
++			LOG("Vulkan loader API: %u.%u.%u (VkResult=%d)", VK_VERSION_MAJOR(loaderVersion),
++				VK_VERSION_MINOR(loaderVersion), VK_VERSION_PATCH(loaderVersion), loaderResult);
++		}
++		else
++			LOG("vkEnumerateInstanceVersion unavailable; assuming Vulkan 1.0 loader interface");
++		const auto create = reinterpret_cast<PFN_vkCreateInstance>(find(nullptr, "vkCreateInstance"));
++		if (!create)
++		{
++			LOG("ERROR: vkCreateInstance symbol not found");
++			return 0;
++		}
++
++		VkApplicationInfo application{};
++		application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
++		// Probe with Vulkan 1.0 so the instance request itself does not impose the 1.3 gate.
++		// This probe is used only to decide whether the system driver is suitable.
++		application.apiVersion = VK_API_VERSION_1_0;
++		VkInstanceCreateInfo info{};
++		info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
++		info.pApplicationInfo = &application;
++
++		VkInstance instance = VK_NULL_HANDLE;
++		VkResult result = create(&info, nullptr, &instance);
++		if (result != VK_SUCCESS)
++		{
++			LOG("ERROR: vkCreateInstance failed: VkResult=%d", result);
++			return 0;
++		}
++		LOG("Vulkan instance created for driver-version probe");
++
++		const auto list = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(find(instance, "vkEnumeratePhysicalDevices"));
++		const auto ask = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(find(instance, "vkGetPhysicalDeviceProperties"));
++		const auto destroy = reinterpret_cast<PFN_vkDestroyInstance>(find(instance, "vkDestroyInstance"));
++		if (!list || !ask || !destroy)
++		{
++			LOG("ERROR: required Vulkan instance functions are missing (enumerate=%d properties=%d destroy=%d)",
++				list != nullptr, ask != nullptr, destroy != nullptr);
++			if (destroy)
++				destroy(instance, nullptr);
++			return 0;
++		}
++
++		VkPhysicalDevice chips[4] = {};
++		uint32_t count = 4;
++		uint32_t version = 0;
++		result = list(instance, &count, chips);
++		if (result != VK_SUCCESS && result != VK_INCOMPLETE)
++		{
++			LOG("ERROR: vkEnumeratePhysicalDevices failed: VkResult=%d", result);
++			count = 0;
++		}
++		if (count > 4)
++			count = 4;
++
++		for (uint32_t i = 0; i < count; i++)
++		{
++			VkPhysicalDeviceProperties properties{};
++			ask(chips[i], &properties);
++			LOG("GPU: %s", properties.deviceName);
++			LOG("GPU Vulkan API: %u.%u.%u",
++				VK_VERSION_MAJOR(properties.apiVersion),
++				VK_VERSION_MINOR(properties.apiVersion),
++				VK_VERSION_PATCH(properties.apiVersion));
++			LOG("GPU vendorID=0x%04x deviceID=0x%04x driverVersion=%u",
++				properties.vendorID, properties.deviceID, properties.driverVersion);
++			if (properties.apiVersion > version)
++				version = properties.apiVersion;
++		}
++		destroy(instance, nullptr);
++		LOG("Detected maximum physical-device Vulkan API: %u.%u.%u",
++			VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version), VK_VERSION_PATCH(version));
++		return version;
++	}
++
++	// Reads a setting from the app's files/driver folder.
++	void Setting(const char* name, char (&path)[512], char (&text)[256])
++	{
++		text[0] = 0;
++		char package[256] = {};
++		int file = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
++		if (file < 0)
++		{
++			LOG("ERROR: cannot open /proc/self/cmdline: errno=%d", errno);
++			return;
++		}
++		ssize_t length = read(file, package, sizeof(package) - 1);
++		close(file);
++		if (length <= 0)
++		{
++			LOG("ERROR: cannot read process package name");
++			return;
++		}
++		if (char* const colon = strchr(package, ':'))
++			*colon = 0;
++
++		snprintf(path, sizeof(path), "/data/user/%u/%s/files/driver/%s",
++			getuid() / 100000, package, name);
++		file = open(path, O_RDONLY | O_CLOEXEC);
++		if (file < 0)
++		{
++			LOG("Setting not found: %s (errno=%d)", name, errno);
++			return;
++		}
++		length = read(file, text, sizeof(text) - 1);
++		close(file);
++		text[length > 0 ? length : 0] = 0;
++		text[strcspn(text, "\r\n")] = 0;
++		LOG("Setting %s = %s", name, text[0] ? text : "(empty)");
++	}
++
++	// Loads an alternate driver without consulting the system driver's Vulkan version.
++	// The selected driver's real capabilities are left untouched; DXVK will validate them.
++	PFN_vkGetInstanceProcAddr Load(const char* hooks, const char* folder, const char* name)
++	{
++		LOG("Loading alternate Vulkan driver: folder=%s library=%s", folder, name);
++		void* const library = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL,
++			ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks, folder, name, nullptr, nullptr);
++		if (!library)
++		{
++			LOG("ERROR: adrenotools_open_libvulkan failed for %s", name);
++			return nullptr;
++		}
++		const auto find = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
++		if (!find)
++		{
++			LOG("ERROR: vkGetInstanceProcAddr not found in %s: %s", name, dlerror());
++			return nullptr;
++		}
++		selectedLibrary = library; // Keep the module alive for every function pointer it returns.
++		LOG("Alternate driver %s loaded; host Vulkan version is not used as a gate", name);
++		return find;
++	}
++
++	// Folder containing this app's native libraries.
++	bool Libraries(char (&folder)[512])
++	{
++		Dl_info self{};
++		if (!dladdr(reinterpret_cast<const void*>(&Libraries), &self) || !self.dli_fname)
++		{
++			LOG("ERROR: dladdr could not locate libvkturn.so");
++			return false;
++		}
++		snprintf(folder, sizeof(folder), "%s", self.dli_fname);
++		char* const slash = strrchr(folder, '/');
++		if (!slash)
++		{
++			LOG("ERROR: invalid native library path: %s", folder);
++			return false;
++		}
++		slash[1] = 0;
++		LOG("Native driver directory: %s", folder);
++		return true;
++	}
++
++	void Choose()
++	{
++		// Mesa reports only Vulkan 1.0 on Adreno without hardware multiview (605 to 612) unless told otherwise.
++		// Must be set before Turnip creates its first instance. An existing TU_DEBUG is kept.
++		setenv("TU_DEBUG", "noconform", 0);
++		LOG("========== Vulkan driver initialization ==========");
++		void* const library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
++		if (library)
++		{
++			chosen = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
++			LOG("System Vulkan loader opened");
++			if (!chosen)
++				LOG("ERROR: system vkGetInstanceProcAddr not found: %s", dlerror());
++		}
++		else
++			LOG("ERROR: cannot open system libvulkan.so: %s", dlerror());
++
++		char path[512] = {};
++		char mode[256] = {};
++		char name[256] = {};
++		Setting("mode", path, mode);
++		LOG("Selected mode: %s", mode[0] ? mode : "auto");
++
++		char libraries[512] = {};
++		const bool kgsl = access("/dev/kgsl-3d0", F_OK) == 0;
++		const bool mali = access("/dev/mali0", F_OK) == 0; // Mali on kbase: an imported PanVK only
++		LOG("KGSL device: %s", kgsl ? "available" : "unavailable");
++		LOG("Mali kbase device: %s", mali ? "available" : "unavailable");
++
++		if (!strcmp(mode, "system") || (!kgsl && !mali) || !Libraries(libraries))
++		{
++			LOG("Selected system Vulkan driver (Turnip bypassed)");
++			return;
++		}
++		if (!strcmp(mode, "custom"))
++		{
++			Setting("custom/main", path, name);
++			char* const slash = strrchr(path, '/');
++			if (name[0] && slash)
++			{
++				slash[1] = 0;
++				if (const auto custom = Load(libraries, path, name))
++				{
++					chosen = custom;
++					imported = true;
++					LOG("Selected imported driver: %s", name);
++					return;
++				}
++			}
++			LOG("Imported driver unavailable or incompatible; continuing with automatic selection");
++		}
++		else if (strcmp(mode, "turnip") != 0 && chosen)
++		{
++			const uint32_t systemVersion = Version(chosen);
++			if (systemVersion >= VK_API_VERSION_1_3)
++			{
++				LOG("Selected system Vulkan driver (supports Vulkan 1.3)");
++				return;
++			}
++			LOG("System Vulkan driver does not expose Vulkan 1.3; trying Turnip");
++		}
++
++		if (!kgsl) // Turnip is for Adreno only
++		{
++			LOG("Selected system Vulkan driver");
++			return;
++		}
++
++		if (const auto turnip = Load(libraries, libraries, "libvulkan_turnip.so"))
++		{
++			chosen = turnip;
++			LOG("Selected built-in Turnip");
++		}
++		else
++			LOG("ERROR: built-in Turnip unavailable; retaining system driver");
++		LOG("========== Vulkan driver initialization finished ==========");
++	}
++
++	// Imported drivers only: tells DXVK that there is Vulkan 1.3. This changes the number, not what the driver can do.
++	PFN_vkGetPhysicalDeviceProperties realProperties = nullptr;
++	PFN_vkGetPhysicalDeviceProperties2 realProperties2 = nullptr;
++
++	void Raise(VkPhysicalDeviceProperties& properties)
++	{
++		if (properties.apiVersion >= VK_API_VERSION_1_3)
++			return;
++		LOG("FORCED Vulkan 1.3: %s really reports %u.%u.%u", properties.deviceName,
++			VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion),
++			VK_VERSION_PATCH(properties.apiVersion));
++		properties.apiVersion = VK_API_VERSION_1_3;
++	}
++
++	void VKAPI_CALL ForcedProperties(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties* properties)
++	{
++		realProperties(physicalDevice, properties);
++		Raise(*properties);
++	}
++
++	void VKAPI_CALL ForcedProperties2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties2* properties)
++	{
++		realProperties2(physicalDevice, properties);
++		Raise(properties->properties);
++	}
++
++	VkInstance lastInstance = VK_NULL_HANDLE;
++
++	VkResult VKAPI_CALL TraceCreateInstance(const VkInstanceCreateInfo* info,
++		const VkAllocationCallbacks* allocator, VkInstance* instance)
++	{
++		const auto real = chosen ? reinterpret_cast<PFN_vkCreateInstance>(chosen(nullptr, "vkCreateInstance")) : nullptr;
++		if (!real)
++		{
++			LOG("FATAL: vkCreateInstance dispatch pointer is NULL");
++			return VK_ERROR_INITIALIZATION_FAILED;
++		}
++		const uint32_t api = info && info->pApplicationInfo ? info->pApplicationInfo->apiVersion : VK_API_VERSION_1_0;
++		LOG("CALL vkCreateInstance: requestedAPI=%u.%u.%u layers=%u extensions=%u",
++			VK_VERSION_MAJOR(api), VK_VERSION_MINOR(api), VK_VERSION_PATCH(api),
++			info ? info->enabledLayerCount : 0, info ? info->enabledExtensionCount : 0);
++		const VkResult result = real(info, allocator, instance);
++		if (result == VK_SUCCESS && instance)
++			lastInstance = *instance;
++		LOG("RETURN vkCreateInstance: VkResult=%d instance=%p", result,
++			(result == VK_SUCCESS && instance) ? reinterpret_cast<void*>(*instance) : nullptr);
++		return result;
++	}
++
++	VkResult VKAPI_CALL TraceCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo* info,
++		const VkAllocationCallbacks* allocator, VkDevice* device)
++	{
++		const auto real = chosen && lastInstance
++			? reinterpret_cast<PFN_vkCreateDevice>(chosen(lastInstance, "vkCreateDevice")) : nullptr;
++		if (!real)
++		{
++			LOG("FATAL: vkCreateDevice dispatch pointer is NULL (instance=%p)", lastInstance);
++			return VK_ERROR_INITIALIZATION_FAILED;
++		}
++		LOG("CALL vkCreateDevice: physicalDevice=%p queues=%u extensions=%u",
++			reinterpret_cast<void*>(physicalDevice), info ? info->queueCreateInfoCount : 0,
++			info ? info->enabledExtensionCount : 0);
++		const VkResult result = real(physicalDevice, info, allocator, device);
++		LOG("RETURN vkCreateDevice: VkResult=%d device=%p", result,
++			(result == VK_SUCCESS && device) ? reinterpret_cast<void*>(*device) : nullptr);
++		return result;
++	}
++
++} // namespace
++
++extern "C" __attribute__((visibility("default"))) PFN_vkVoidFunction vkGetInstanceProcAddr(
++	VkInstance instance, const char* name)
++{
++	pthread_once(&once, Choose);
++	if (!chosen || !name)
++	{
++		LOG("GIPA request rejected: chosen=%d name=%s", chosen != nullptr, name ? name : "(null)");
++		return nullptr;
++	}
++	if (strcmp(name, "vkCreateInstance") == 0)
++		return reinterpret_cast<PFN_vkVoidFunction>(&TraceCreateInstance);
++	if (strcmp(name, "vkCreateDevice") == 0)
++		return reinterpret_cast<PFN_vkVoidFunction>(&TraceCreateDevice);
++	const PFN_vkVoidFunction function = chosen(instance, name);
++	if (!function)
++		LOG("GIPA returned NULL: instance=%p symbol=%s", instance, name);
++	if (function && imported)
++	{
++		if (strcmp(name, "vkGetPhysicalDeviceProperties") == 0)
++		{
++			realProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(function);
++			return reinterpret_cast<PFN_vkVoidFunction>(&ForcedProperties);
++		}
++		if (strcmp(name, "vkGetPhysicalDeviceProperties2") == 0 ||
++			strcmp(name, "vkGetPhysicalDeviceProperties2KHR") == 0)
++		{
++			realProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(function);
++			return reinterpret_cast<PFN_vkVoidFunction>(&ForcedProperties2);
++		}
++	}
++	return function;
++}
+diff --git a/android-port/host/windows/host_path.cpp b/android-port/host/windows/host_path.cpp
+index 9a18358..9cdcb51 100644
+--- a/android-port/host/windows/host_path.cpp
++++ b/android-port/host/windows/host_path.cpp
+@@ -114,7 +114,7 @@ void ForgetFolderOf(const std::string& path)
+ 	g_folders.erase(path.substr(0, path.rfind('/')));
+ }
+ 
+-std::string HostPath(const char* windowsPath, bool /* create */)
++std::string HostPath(const char* windowsPath, bool create)
+ {
+ 	std::string path = WithoutWindows(windowsPath);
+ 	if (IsPortsOwn(path))
+@@ -129,5 +129,15 @@ std::string HostPath(const char* windowsPath, bool /* create */)
+ 	{
+ 		path = g_gameFolder + "/" + path;
+ 	}
+-	return IsThere(path) ? path : Respelled(path);
++	std::string found = IsThere(path) ? path : Respelled(path);
++	// Mods: what ModPacks built is read in place of the game's own file. Writing goes to the game's own.
++	if (!create && !found.compare(0, g_gameFolder.size() + 1, g_gameFolder + "/"))
++	{
++		const std::string modded = g_gameFolder + "/mods_overlay" + found.substr(g_gameFolder.size());
++		if (!access(modded.c_str(), R_OK))
++		{
++			return modded;
++		}
++	}
++	return found;
+ }
+diff --git a/android-port/patches/dxvk.patch b/android-port/patches/dxvk.patch
+index 7d1a166..0882469 100644
+--- a/android-port/patches/dxvk.patch
++++ b/android-port/patches/dxvk.patch
+@@ -2914,7 +2914,7 @@ index 9de9003..f5e86b0 100644
+      args.srcOffset = srcRect.offset;
+      args.srcExtent = srcRect.extent;
+ diff --git a/src/vulkan/vulkan_loader.cpp b/src/vulkan/vulkan_loader.cpp
+-index a9d8ffb..a234195 100644
++index a9d8ffb..e1a1145 100644
+ --- a/src/vulkan/vulkan_loader.cpp
+ +++ b/src/vulkan/vulkan_loader.cpp
+ @@ -7,6 +7,10 @@
+@@ -2928,7 +2928,16 @@ index a9d8ffb..a234195 100644
+  namespace dxvk::vk {
+  
+    static std::pair<HMODULE, PFN_vkGetInstanceProcAddr> loadVulkanLibrary() {
+-@@ -83,7 +87,11 @@ namespace dxvk::vk {
++@@ -17,6 +21,8 @@ namespace dxvk::vk {
++ #elif defined(__APPLE__)
++       "libvulkan.1.dylib",
++       "libvulkan.dylib",
+++#elif defined(__ANDROID__)
+++      "libvkturn.so", // the device's own driver, or Turnip (host/turnip)
++ #else
++       "libvulkan.so",
++       "libvulkan.so.1",
++@@ -83,7 +89,11 @@ namespace dxvk::vk {
+    
+    
+    PFN_vkVoidFunction DeviceLoader::sym(const char* name) const {
+diff --git a/android-port/scripts/build_apk.py b/android-port/scripts/build_apk.py
+index b1b69e8..bd7bc05 100644
+--- a/android-port/scripts/build_apk.py
++++ b/android-port/scripts/build_apk.py
+@@ -18,6 +18,7 @@ import typing
+ import zipfile
+ import zlib
+ 
++import build_turnip
+ import own_package
+ import take_out
+ from common import ADB, BUILD, PORT, RE_TRANSFORMED, SDK, TOOLCHAIN, run
+@@ -159,6 +160,8 @@ def licenses():
+     parts = {
+         game: RE_TRANSFORMED / 'LICENSE.txt',
+         'DXVK': PORT / 'third_party/dxvk/LICENSE',
++        'libadrenotools': build_turnip.ADRENOTOOLS / 'LICENSE',
++        'Mesa (Turnip)': PORT / 'host/turnip/LICENSE-Mesa.txt',
+         'jxrlib': PORT / 'host/libraries/jxr/LICENSE',
+         'libarchive': PORT / 'host/libraries/libarchive/COPYING',
+         'liblzma': PORT / 'host/libraries/liblzma/COPYING.0BSD',
+@@ -168,7 +171,7 @@ def licenses():
+ 
+ 
+ def add_contents(apk, own_manifest_data):
+-    """The code, the game's image and the port's own files. The libraries aren't packed: the system maps them as they are."""
++    """The code, the game's image and the port's own files. The libraries are unpacked at install: libadrenotools loads Turnip by folder (host/turnip)."""
+     with zipfile.ZipFile(apk, 'a') as archive:
+         def packed(path, name):
+             archive.write(path, name, zipfile.ZIP_DEFLATED)
+@@ -178,6 +181,8 @@ def add_contents(apk, own_manifest_data):
+             stripped = WORK / library.name
+             must(TOOLCHAIN / 'bin/llvm-strip.exe', '--strip-unneeded', '-o', stripped, library)
+             archive.write(stripped, f'lib/arm64-v8a/{library.name}', zipfile.ZIP_STORED)
++        for name in build_turnip.LIBRARIES:
++            archive.write(build_turnip.OUT / name, f'lib/arm64-v8a/{name}', zipfile.ZIP_DEFLATED)
+         archive.writestr('assets/own_manifest.bin', own_manifest_data, zipfile.ZIP_DEFLATED)
+         packed(APP / 'assets/credits.txt', 'assets/credits.txt')
+         archive.writestr('assets/licenses.txt', licenses(), zipfile.ZIP_DEFLATED)
+diff --git a/android-port/scripts/build_guest.py b/android-port/scripts/build_guest.py
+index 31b8b24..c8a030a 100644
+--- a/android-port/scripts/build_guest.py
++++ b/android-port/scripts/build_guest.py
+@@ -33,7 +33,7 @@ SYSTEM_HEADERS = include(
+     option='-isystem')
+ FLAGS = [
+     # The one target of clang that gives ARM64 code with 4-byte pointers; the game's data and save files count on those.
+-    '--target=arm64_32-apple-watchos9', '-mcpu=generic+lse', '-mno-outline',
++    '--target=arm64_32-apple-watchos9', '-mcpu=generic', '-mno-outline',
+     '-std=c++17', '-O2', '-g0', '-DNDEBUG',
+     # as Microsoft's compiler does it
+     '-fms-extensions', '-fms-volatile', '-fshort-wchar', '-fdelayed-template-parsing', '-fno-exceptions',
+diff --git a/android-port/scripts/build_turnip.py b/android-port/scripts/build_turnip.py
+new file mode 100644
+index 0000000..2e8545f
+--- /dev/null
++++ b/android-port/scripts/build_turnip.py
+@@ -0,0 +1,57 @@
++"""Builds build/turnip: libvkturn.so and libadrenotools' hooks, and fetches Mesa's Turnip (host/turnip/README.md).
++Needs git and the SDK's CMake package (which brings ninja).
++
++usage: python scripts/build_turnip.py
++"""
++import hashlib
++import shutil
++import sys
++import urllib.request
++import zipfile
++
++from common import BUILD, NDK, PORT, SDK, TOOLCHAIN, run
++
++ADRENOTOOLS = PORT / 'third_party/libadrenotools'
++ADRENOTOOLS_COMMIT = '8fae8ce254dfc1344527e05301e43f37dea2df80'
++DRIVER = 'https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/download/v26.1.0-R5/Turnip_v26.1.0_R5.zip'
++DRIVER_SHA256 = 'dd6cb64b1242ee26a23a9b6eaa628edad5c0615cd58677bb2ca09a922a5dbf4a'
++IN_ZIP = 'vulkan.ad07XX.so'
++OUT = BUILD / 'turnip'
++LIBRARIES = ('libvkturn.so', 'libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', 'libgsl_alloc_hook.so',
++             'libvulkan_turnip.so')
++
++
++def must(*command):
++    result = run(*command)
++    if result.returncode:
++        sys.exit(f'{command[0]}: {result.stdout[-3000:]}{result.stderr[-3000:]}')
++
++
++def main():
++    if not ADRENOTOOLS.exists():
++        must('git', 'clone', 'https://github.com/bylaws/libadrenotools', ADRENOTOOLS)
++        must('git', '-C', ADRENOTOOLS, 'checkout', ADRENOTOOLS_COMMIT)
++        must('git', '-C', ADRENOTOOLS, 'submodule', 'update', '--init')
++    cmake = sorted((SDK / 'cmake').iterdir())[-1] / 'bin'
++    work = OUT / 'cmake'
++    must(cmake / 'cmake.exe', '-S', PORT / 'host/turnip', '-B', work, '-G', 'Ninja',
++         f'-DCMAKE_MAKE_PROGRAM={cmake / "ninja.exe"}',
++         f'-DCMAKE_TOOLCHAIN_FILE={NDK / "build/cmake/android.toolchain.cmake"}', '-DANDROID_ABI=arm64-v8a',
++         '-DANDROID_PLATFORM=android-30', '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=Release',
++         f'-DADRENOTOOLS={ADRENOTOOLS.as_posix()}')
++    must(cmake / 'cmake.exe', '--build', work)
++    for name in LIBRARIES[:-1]:
++        built = next(work.rglob(name))
++        must(TOOLCHAIN / 'bin/llvm-strip.exe', '--strip-unneeded', '-o', OUT / name, built)
++    package = OUT / 'turnip.zip'
++    if not package.exists():
++        urllib.request.urlretrieve(DRIVER, package)
++    if hashlib.sha256(package.read_bytes()).hexdigest() != DRIVER_SHA256:
++        sys.exit(f'{package} is not the expected driver')
++    with zipfile.ZipFile(package) as archive, archive.open(IN_ZIP) as source, open(OUT / LIBRARIES[-1], 'wb') as target:
++        shutil.copyfileobj(source, target)
++    print('Turnip and its loader ok')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/android-port/scripts/check_apk.py b/android-port/scripts/check_apk.py
+index e90fcc7..11c7d8c 100644
+--- a/android-port/scripts/check_apk.py
++++ b/android-port/scripts/check_apk.py
+@@ -21,7 +21,7 @@ from common import BUILD
+ BELONGS = re.compile(
+     r'AndroidManifest\.xml|classes\.dex|resources\.arsc|META-INF/[\w./-]+'
+     r'|res/(xml|drawable|mipmap-anydpi-v26)/[\w-]+\.xml|res/drawable-nodpi-v4/own_icon\.png'
+-    r'|lib/arm64-v8a/(libsasrt|libdxvk_d3d9)\.so'
++    r'|lib/arm64-v8a/(libsasrt|libdxvk_d3d9|libvkturn|libhook_impl|libmain_hook|libfile_redirect_hook|libgsl_alloc_hook|libvulkan_turnip)\.so'
+     r'|assets/(own_manifest\.bin|licenses\.txt|credits\.txt|game\.macho|game\.macho\.map|holes\.bin|signatures/[0-9a-f]{64}|own/shaders/[0-9a-f]{16}\.cso)')
+ MADE_BY_THE_APP = ('touch_ios.tex', 'hud_ios.bin', 'intro_ios.bin', 'pause_ios.bin', 'music/Data/sound/SoundBanks.pck',
+                    'music/Data/sound/StreamsMulti.pck', 'music/Data/sound/books.bin')
 '''
 
-JAVA = r'''package gg.gdgohan.saart;
 
-import android.app.Activity;
-import android.content.Intent;
-import android.database.Cursor;
-import android.content.Context;
-import android.graphics.Bitmap;
-import android.media.AudioFormat;
-import android.media.AudioManager;
-import android.media.AudioTrack;
-import android.os.Build;
-import android.widget.CheckBox;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import java.nio.ByteBuffer;
-import android.net.Uri;
-import android.os.Bundle;
-import android.provider.OpenableColumns;
-import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
-
-/** Tela inicial: importa APK, OBB e SASRT+.zip com o seletor do Android. */
-public class LauncherActivity extends Activity {
-    /** A NativeActivity do jogo em tela cheia imersiva: sem barras de status e de navegacao. */
-    public static class Game extends android.app.NativeActivity {
-        @Override
-        protected void onCreate(android.os.Bundle state) {
-            super.onCreate(state);
-            if (Build.VERSION.SDK_INT >= 28) {  // usa a area do recorte (notch / camera)
-                WindowManager.LayoutParams lp = getWindow().getAttributes();
-                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                getWindow().setAttributes(lp);
-            }
-            immersive();  // antes de a janela existir, para o jogo ja nascer no tamanho final
-        }
-
-        @Override
-        public void onWindowFocusChanged(boolean focus) {
-            super.onWindowFocusChanged(focus);
-            if (focus) immersive();  // volta a esconder depois de um dialogo ou de um deslize
-        }
-
-        private void immersive() {
-            if (getActionBar() != null) getActionBar().hide();
-            getWindow().getDecorView().setSystemUiVisibility(
-                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        }
-    }
-
-    static final int OBB = 2, ADDON = 3, DRIVER = 5, EXPORT_SAVE = 6, IMPORT_SAVE = 7;
-    static final String LIB = "lib/armeabi-v7a/libASN_App_Android_10_Unity.so";
-    static volatile boolean busy;
-    TextView status;
-    final Button[] picks = new Button[3];
-    Button play;
-
-    /** Texto do jogo: 4 bytes (largura, altura) + mascara de cobertura. */
-    static byte[] text(byte[] utf8, float size) throws Exception {
-        String s = new String(utf8, "UTF-8");
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setTextSize(size);
-        Paint.FontMetrics m = p.getFontMetrics();
-        int w = (int) Math.ceil(p.measureText(s)), h = (int) Math.ceil(m.descent - m.ascent);
-        if (w <= 0 || h <= 0 || w > 4096 || h > 1024) return new byte[4];
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
-        new Canvas(b).drawText(s, 0, -m.ascent, p);
-        int row = b.getRowBytes();
-        ByteBuffer px = ByteBuffer.allocate(row * h);
-        b.copyPixelsToBuffer(px);
-        byte[] out = new byte[4 + w * h];
-        out[0] = (byte) w; out[1] = (byte) (w >> 8); out[2] = (byte) h; out[3] = (byte) (h >> 8);
-        for (int y = 0; y < h; y++) System.arraycopy(px.array(), y * row, out, 4 + y * w, w);
-        b.recycle();
-        return out;
-    }
-
-    static void vibrate(Context c, int amplitude) {
-        Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
-        if (v == null || !v.hasVibrator()) return;
-        if (amplitude <= 0) v.cancel();
-        else if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(100, amplitude));
-        else v.vibrate(100);
-    }
-
-    static AudioTrack audio(int rate, int ch) {
-        int mask = ch == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
-        int min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT);
-        AudioTrack t = new AudioTrack(AudioManager.STREAM_MUSIC, rate, mask, AudioFormat.ENCODING_PCM_16BIT,
-                Math.max(min * 3, 16384), AudioTrack.MODE_STREAM);  // folga contra estalos
-        t.play();
-        return t;
-    }
-
-    void toggle(LinearLayout box, String label, String file) {
-        final File f = new File(getExternalFilesDir(null), file);
-        CheckBox c = new CheckBox(this);
-        c.setText(label);
-        c.setChecked(f.exists());
-        c.setOnCheckedChangeListener((v, on) -> {
-            try {
-                f.getParentFile().mkdirs();
-                if (on) f.createNewFile(); else f.delete();
-            } catch (IOException e) {
-                status.setText(e.getMessage());
-            }
-        });
-        box.addView(c);
-    }
-
-    static int rotation(Activity a) {
-        return a.getWindowManager().getDefaultDisplay().getRotation();
-    }
-
-    static String t(String pt, String en) {
-        return Locale.getDefault().getLanguage().equals("pt") ? pt : en;
-    }
-
-    File original() { return new File(getExternalFilesDir(null), "original"); }
-    File apk() { return new File(original(), "game.apk"); }
-    File addon() { return new File(original(), "SAARTplus.zip"); }
-    File tune() { return new File(original(), "SAARTplus_tune.zip"); }
-    boolean hasObb() {
-        String[] l = new File(original(), "obb").list();
-        if (l != null) for (String n : l) if (n.toLowerCase(Locale.ROOT).endsWith(".obb")) return true;
-        return false;
-    }
-
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(48, 48, 48, 48);
-        status = new TextView(this);
-        status.setTextSize(16);
-        box.addView(status);
-        String[] names = {t("Selecionar OBB", "Pick OBB"),
-                          t("Selecionar SASRT+.zip (opcional)", "Pick SASRT+.zip (optional)"),
-                          t("Selecionar SASRT+_tune.zip (se tiver)", "Pick SASRT+_tune.zip (if any)")};
-        for (int i = 0; i < names.length; i++) {
-            final int code = i + 2;
-            picks[i] = new Button(this);
-            picks[i].setText(names[i]);
-            picks[i].setOnClickListener(v -> {
-                Intent in = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                in.addCategory(Intent.CATEGORY_OPENABLE);
-                in.setType("*/*");
-                startActivityForResult(in, code);
-            });
-            box.addView(picks[i]);
-        }
-        play = new Button(this);
-        play.setText(t("JOGAR", "PLAY"));
-        play.setOnClickListener(v -> startActivity(new Intent(this, Game.class)));
-        box.addView(play);
-        toggle(box, t("Sem efeitos gráficos (mais rápido)", "No graphics effects (faster)"), "compat");
-        toggle(box, t("Teste: sem SASRT+", "Test: without SASRT+"), "noaddon");
-        toggle(box, t("Modo leve (aparelhos fracos)", "Light mode (slow devices)"), "lite");
-        toggle(box, t("Forçar OpenGL ES 2.0", "Force OpenGL ES 2.0"), "es2");
-        toggle(box, t("Usar ANGLE (Vulkan)", "Use ANGLE (Vulkan)"), "angle");
-        toggle(box, t("99999 estrelas e moedas", "99999 stars and rings"), "userdata/cheat_99999");
-        toggle(box, t("Liberar tudo", "Unlock everything"), "userdata/cheat_unlock");
-        Button drv = new Button(this);
-        drv.setText(t("Importar driver Turnip/PanVK (.zip, modo ANGLE)", "Import Turnip/PanVK driver (.zip, ANGLE mode)"));
-        drv.setOnClickListener(v -> {
-            Intent in = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            in.addCategory(Intent.CATEGORY_OPENABLE);
-            in.setType("*/*");
-            startActivityForResult(in, DRIVER);
-        });
-        box.addView(drv);
-        Button noDrv = new Button(this);
-        noDrv.setText(t("Remover driver importado", "Remove imported driver"));
-        noDrv.setOnClickListener(v -> {
-            clearDriver();
-            refresh(t("Usando o driver do aparelho.", "Using the system driver."));
-        });
-        box.addView(noDrv);
-        Button exp = new Button(this);
-        exp.setText(t("Exportar save", "Export save"));
-        exp.setOnClickListener(v -> {
-            Intent in = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            in.addCategory(Intent.CATEGORY_OPENABLE);
-            in.setType("application/zip");
-            in.putExtra(Intent.EXTRA_TITLE, "SASRT-save.zip");
-            startActivityForResult(in, EXPORT_SAVE);
-        });
-        box.addView(exp);
-        Button imp = new Button(this);
-        imp.setText(t("Importar save", "Import save"));
-        imp.setOnClickListener(v -> {
-            Intent in = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            in.addCategory(Intent.CATEGORY_OPENABLE);
-            in.setType("*/*");
-            startActivityForResult(in, IMPORT_SAVE);
-        });
-        box.addView(imp);
-        Button log = new Button(this);
-        log.setText(t("Copiar log", "Copy log"));
-        log.setOnClickListener(v -> copyLog());
-        box.addView(log);
-        ScrollView sv = new ScrollView(this);
-        sv.addView(box);
-        setContentView(sv);
-        prepareGame();
-        refresh(null);
-    }
-
-    /** Copia o jogo embutido (assets/game.pak) para original/game.apk na 1a vez e apos atualizar. */
-    void prepareGame() {
-        if (busy) return;
-        busy = true;
-        new Thread(() -> {
-            String err = null;
-            try {
-                String id;
-                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("game.id")))) {
-                    id = r.readLine();
-                }
-                File dir = original(), mark = new File(dir, "game.id");
-                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("mkdir");
-                String have = null;
-                if (mark.isFile()) try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(mark))) {
-                    have = r.readLine();
-                }
-                if (!apk().isFile() || !id.equals(have)) {
-                    File tmp = new File(dir, "game.part");
-                    try (InputStream in = getAssets().open("game.pak"); OutputStream out = new FileOutputStream(tmp)) {
-                        byte[] buf = new byte[1 << 20];
-                        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                    }
-                    if (!tmp.renameTo(apk())) throw new IOException("rename");
-                    new File(dir, LIB).delete();  // o nativo extrai de novo
-                    try (OutputStream o = new FileOutputStream(mark)) { o.write(id.getBytes("UTF-8")); }
-                }
-            } catch (Exception e) {
-                err = t("Erro ao preparar o jogo: ", "Could not prepare the game: ") + e.getMessage();
-            }
-            final String m = err;
-            busy = false;
-            runOnUiThread(() -> refresh(m));
-        }).start();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        refresh(null);
-    }
-
-    /** Ultimos 60 KB do log.txt na area de transferencia. */
-    void copyLog() {
-        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(getExternalFilesDir(null), "log.txt"), "r")) {
-            byte[] b = new byte[(int) Math.min(f.length(), 60000)];
-            f.seek(f.length() - b.length);
-            f.readFully(b);
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("log", new String(b, "UTF-8")));
-            refresh(t("Log copiado.", "Log copied."));
-        } catch (Exception e) {
-            refresh(t("Sem log: ", "No log: ") + e.getMessage());
-        }
-    }
-
-    void refresh(String msg) {
-        boolean a = apk().isFile(), o = hasObb(), z = addon().isFile();
-        status.setText(t("Jogo: ", "Game: ") + (a && !busy ? "OK" : "...") + "\nOBB: " + (o ? "OK" : "-") + "\nSASRT+: " + (z ? "OK" : "-")
-                + "\nDriver: " + (driverName() == null ? t("do aparelho", "system") : driverName())
-                + (msg == null ? "" : "\n\n" + msg));
-        for (Button p : picks) p.setEnabled(!busy);
-        play.setEnabled(!busy && a && o);
-    }
-
-    @Override protected void onActivityResult(int code, int result, Intent data) {
-        if (result != RESULT_OK || data == null || data.getData() == null || busy) return;
-        Uri uri = data.getData();
-        busy = true;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        refresh(t("Copiando... nao feche o app", "Copying... keep the app open"));
-        new Thread(() -> {
-            String msg;
-            try {
-                if (code == EXPORT_SAVE) {
-                    exportSave(uri);
-                    msg = t("Save exportado.", "Save exported.");
-                } else if (code == IMPORT_SAVE) {
-                    importSave(uri);
-                    msg = t("Save importado.", "Save imported.");
-                } else {
-                    importFile(code, uri);
-                    msg = t("Importado.", "Imported.");
-                }
-            } catch (Exception e) {
-                msg = t("Erro: ", "Error: ") + e.getMessage();
-            }
-            final String m = msg;
-            busy = false;
-            runOnUiThread(() -> {
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                refresh(m);
-            });
-        }).start();
-    }
-
-    void importFile(int code, Uri uri) throws Exception {
-        String name = "file";
-        long size = 0;
-        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                name = c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME));
-                int s = c.getColumnIndex(OpenableColumns.SIZE);
-                if (s >= 0) size = c.getLong(s);
-            }
-        }
-        if (code == DRIVER) {
-            if (!name.toLowerCase(Locale.ROOT).endsWith(".zip"))
-                throw new IOException(t("escolha um arquivo .zip", "pick a .zip file"));
-            importDriver(uri);
-            return;
-        }
-        String ext = code == OBB ? ".obb" : ".zip";
-        if (!name.toLowerCase(Locale.ROOT).endsWith(ext))
-            throw new IOException(t("escolha um arquivo ", "pick a file ending in ") + ext);
-        File obbDir = new File(original(), "obb");
-        if (!obbDir.isDirectory() && !obbDir.mkdirs()) throw new IOException("mkdir");
-        if (size > original().getUsableSpace()) throw new IOException(t("sem espaco livre", "not enough free space"));
-
-        File tmp = new File(original(), "import.part");
-        try {
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 OutputStream out = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[1 << 20];
-                long done = 0, shown = 0;
-                for (int n; (n = in.read(buf)) > 0; ) {
-                    out.write(buf, 0, n);
-                    done += n;
-                    if (done - shown >= 32 << 20) {
-                        shown = done;
-                        final long mb = done >> 20;
-                        runOnUiThread(() -> refresh(t("Copiando... ", "Copying... ") + mb + " MB"));
-                    }
-                }
-            }
-            new ZipFile(tmp).close();  // OBB e add-on sao zips
-
-            File dest = addon();
-            if (code == 4) dest = tune();
-            // zip unico ja traz os ajustes: um tune antigo teria prioridade sobre ele
-            if (code == ADDON) try (ZipFile z = new ZipFile(tmp)) {
-                if (z.getEntry("data/hd/saartplus/tune_build.txt") != null) tune().delete();
-            }
-            if (code == OBB) {
-                File[] old = obbDir.listFiles();
-                if (old != null) for (File f : old) f.delete();
-                dest = new File(obbDir, new File(name).getName());
-            }
-            if (!tmp.renameTo(dest)) throw new IOException("rename");
-        } finally {
-            tmp.delete();
-        }
-    }
-
-    File saveDir() { return new File(getExternalFilesDir(null), "userdata"); }
-
-    /** Fora do save: caches de shaders, opcoes de cheat e a copia parcial. */
-    static boolean isSave(String name) {
-        return !name.startsWith("saartplus_warm") && !name.startsWith("saartplus_cut") && !name.startsWith("cheat_");
-    }
-
-    void zipDir(File dir, String prefix, java.util.zip.ZipOutputStream z) throws IOException {
-        File[] list = dir.listFiles();
-        if (list == null) return;
-        byte[] buf = new byte[1 << 16];
-        for (File f : list) {
-            if (!isSave(f.getName())) continue;
-            if (f.isDirectory()) { zipDir(f, prefix + f.getName() + "/", z); continue; }
-            z.putNextEntry(new ZipEntry(prefix + f.getName()));
-            try (InputStream in = new java.io.FileInputStream(f)) {
-                for (int n; (n = in.read(buf)) > 0; ) z.write(buf, 0, n);
-            }
-            z.closeEntry();
-        }
-    }
-
-    void writeSave(OutputStream out) throws IOException {
-        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(out)) {
-            z.putNextEntry(new ZipEntry("sasrt_save.txt"));
-            z.closeEntry();
-            zipDir(saveDir(), "userdata/", z);
-        }
-    }
-
-    void exportSave(Uri uri) throws IOException {
-        writeSave(getContentResolver().openOutputStream(uri, "wt"));
-    }
-
-    void importSave(Uri uri) throws IOException {
-        File tmp = new File(getExternalFilesDir(null), "save.part");
-        byte[] buf = new byte[1 << 16];
-        try {
-            try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(tmp)) {
-                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            }
-            try (ZipFile z = new ZipFile(tmp)) {
-                if (z.getEntry("sasrt_save.txt") == null)
-                    throw new IOException(t("este zip nao e um save exportado", "this zip is not an exported save"));
-                // copia do save atual, caso o importado seja o errado
-                writeSave(new FileOutputStream(new File(getExternalFilesDir(null), "save_backup.zip")));
-                String root = saveDir().getCanonicalPath() + File.separator;
-                java.util.Enumeration<? extends ZipEntry> all = z.entries();
-                while (all.hasMoreElements()) {
-                    ZipEntry e = all.nextElement();
-                    if (e.isDirectory() || !e.getName().startsWith("userdata/")) continue;
-                    File f = new File(getExternalFilesDir(null), e.getName());
-                    if (!f.getCanonicalPath().startsWith(root)) throw new IOException("zip");
-                    f.getParentFile().mkdirs();
-                    try (InputStream in = z.getInputStream(e); OutputStream out = new FileOutputStream(f)) {
-                        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                    }
-                }
-            }
-        } finally {
-            tmp.delete();
-        }
-    }
-
-    File driverDir() { return new File(getFilesDir(), "driver"); }  // interno: o Android permite dlopen
-
-    void clearDriver() {
-        File[] old = driverDir().listFiles();
-        if (old != null) for (File f : old) f.delete();
-    }
-
-    String driverName() {
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(new File(driverDir(), "name.txt")))) {
-            return r.readLine();
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    /** Pacote no formato AdrenoTools: .so (+ meta.json com "libraryName"). */
-    void importDriver(Uri uri) throws Exception {
-        File dir = driverDir();
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("mkdir");
-        clearDriver();
-        String lib = null, meta = null;
-        java.util.List<String> libs = new java.util.ArrayList<>();
-        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(getContentResolver().openInputStream(uri))) {
-            byte[] buf = new byte[1 << 16];
-            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
-                if (e.isDirectory()) continue;
-                String n = new File(e.getName()).getName();  // sem caminhos do zip
-                if (!n.endsWith(".so") && !n.equals("meta.json")) continue;
-                File out = new File(dir, n);
-                try (OutputStream o = new FileOutputStream(out)) {
-                    for (int k; (k = z.read(buf)) > 0; ) o.write(buf, 0, k);
-                }
-                if (n.endsWith(".so")) {
-                    libs.add(n);
-                    out.setReadOnly();
-                } else {
-                    try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(out, "r")) {
-                        byte[] m = new byte[(int) r.length()];
-                        r.readFully(m);
-                        meta = new String(m, "UTF-8");
-                    }
-                }
-            }
-        }
-        if (meta != null) lib = new org.json.JSONObject(meta).optString("libraryName", null);
-        if (lib == null) for (String n : libs) if (n.startsWith("libvulkan") || n.startsWith("vulkan.")) lib = n;
-        if (lib == null && libs.size() == 1) lib = libs.get(0);
-        if (lib == null || !libs.contains(lib)) {
-            clearDriver();
-            throw new IOException(t("zip sem driver Vulkan (.so)", "no Vulkan driver (.so) in the zip"));
-        }
-        try (OutputStream o = new FileOutputStream(new File(dir, "name.txt"))) {
-            o.write(lib.getBytes("UTF-8"));
-        }
-    }
-
-}
-'''
-
-MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="gg.gdgohan.saart"
-    android:versionCode="1" android:versionName="0.1">
-    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
-    <uses-permission android:name="android.permission.VIBRATE"/>
-    <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
-    <application android:label="SASRT GdGohan Edition" android:hasCode="true" android:icon="@mipmap/ic_launcher" android:isGame="true"
-        android:allowAudioPlaybackCapture="true" android:maxAspectRatio="4.0"
-        android:extractNativeLibs="true">
-        <meta-data android:name="android.max_aspect" android:value="4.0"/>
-        <activity android:name=".LauncherActivity" android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-        </activity>
-        <activity android:name=".LauncherActivity$Game" android:exported="false" android:process=":game"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
-            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
-            <meta-data android:name="android.app.lib_name" android:value="saart"/>
-        </activity>
-    </application>
-</manifest>
-'''
-
-CMAKE = '''
-# ---- Android (patch.py) ----
-if(ANDROID)
-  set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
-  add_library(saart SHARED platform/android/android_main.cpp platform/common/game_app.cpp
-    platform/common/zip_extract.cpp ${GLUE}/android_native_app_glue.c)
-  target_include_directories(saart PRIVATE platform/common ${GLUE})
-  add_subdirectory(${CMAKE_SOURCE_DIR}/libadrenotools adrenotools)
-  target_link_libraries(saart PRIVATE runtime adrenotools android log EGL GLESv2 dl z)
-  target_link_options(saart PRIVATE -u ANativeActivity_onCreate -Wl,-z,max-page-size=16384)
-  set_target_properties(runtime platform_desktop lifted PROPERTIES POSITION_INDEPENDENT_CODE ON)
-  target_compile_options(lifted PRIVATE -g0)
-endif()
-'''
-
-GL = "runtime/gles_host.cpp"
-edit(GL, "std::vector<I> attribs(U p) {", r'''// Android: a superficie da janela e refeita quando o app volta do segundo plano
-std::atomic<void*> g_next_window{nullptr};
-P g_win_dpy = nullptr, g_win_cfg = nullptr, g_win_ctx = nullptr;
-U g_win_handle = 0;
-std::vector<I> g_win_attribs;
-void swap_window() {  // chamada na thread de desenho
-    void* w = g_next_window.exchange(nullptr);
-    if (!w || !g_win_handle) return;
-    std::lock_guard<std::mutex> lk(g_mu);
-    g_platform.native_window = (decltype(g_platform.native_window))w;
-    P old = g_handles[g_win_handle];
-    gl.eglMakeCurrent(g_win_dpy, nullptr, nullptr, nullptr);
-    gl.eglDestroySurface(g_win_dpy, old);
-    P s = gl.eglCreateWindowSurface(g_win_dpy, g_win_cfg, g_platform.native_window,
-                                    g_win_attribs.empty() ? nullptr : g_win_attribs.data());
-    if (!s) { host_log("[gl] nova superficie falhou\\n"); g_next_window = w; return; }
-    g_handle_of.erase(old);
-    g_handles[g_win_handle] = s;
-    g_handle_of[s] = g_win_handle;
-    gl.eglMakeCurrent(g_win_dpy, s, s, g_win_ctx);
-    gl.eglSwapInterval(g_win_dpy, host_config().vsync ? 1 : 0);
-    host_log("[gl] superficie da janela refeita\\n");
-}
-
-std::vector<I> attribs(U p) {''')
-edit(GL, "        c->r[0] = handle_of(s); } END,\n    F(eglCreateContext)", """        c->r[0] = handle_of(s);
-        g_win_handle = c->r[0];
-        g_win_dpy = g_handles[ld_dpy];
-        g_win_cfg = g_handles[ld_cfg];
-        g_win_attribs = a; } END,
-    F(eglCreateContext)""")
-edit(GL, "    F(eglCreateWindowSurface) {  // (dpy, config, ANativeWindow*, attribs)\n        std::lock_guard<std::mutex> lk(g_mu);\n",
-     "    F(eglCreateWindowSurface) {  // (dpy, config, ANativeWindow*, attribs)\n        std::lock_guard<std::mutex> lk(g_mu);\n        const U ld_dpy = c->r[0], ld_cfg = c->r[1];\n")
-edit(GL, "        if (ok) gl_context_current(x);\n", "        if (ok) gl_context_current(x);\n        if (ok && x && c->r[1] == g_win_handle) g_win_ctx = x;\n")
-edit(GL, "        P d, s;\n        { std::lock_guard<std::mutex> lk(g_mu); d = host_of(c, c->r[0]); s = host_of(c, c->r[1]); }\n        uint64_t n",
-         "        if (c->r[1] == g_win_handle) swap_window();\n        P d, s;\n        { std::lock_guard<std::mutex> lk(g_mu); d = host_of(c, c->r[0]); s = host_of(c, c->r[1]); }\n        uint64_t n")
-edit(GL, "void gl_set_platform(const GlPlatform& p_in) {",
-     "void gl_replace_window(void* window) { g_next_window = window; }\n\nvoid gl_set_platform(const GlPlatform& p_in) {")
-
-# sem o SASRT+ nao existem as planilhas do Mobile Tour: rodar o setup so uma vez
-edit("runtime/mobile_tour.cpp", "    const uint32_t lr = c->r[14];\n    fn_004e3e84_orig(c);\n",
-     "    const uint32_t lr = c->r[14];\n    if (host_config().addon_file.empty()) { fn_004e3e84_orig(c); return; }\n    fn_004e3e84_orig(c);\n")
-
-# rede de seguranca: se o programa nao ligar, TODOS os shaders dele voltam ao fonte do jogo
-# (no modo leve o fragment shader pedia saart_wp e o vertex shader, sem o sol do port, nao entregava)
-edit(GL, "NameMap<std::string> g_unpatched_src;",
-     "NameMap<std::string> g_game_src;       // fonte do jogo de todo shader alterado\nNameMap<std::string> g_unpatched_src;")
-edit(GL, "                g_unpatched_src[c->r[0]] = src;  // restored if the patched source fails to compile\n",
-     "                g_unpatched_src[c->r[0]] = src;  // restored if the patched source fails to compile\n                g_game_src[c->r[0]] = src;\n")
-edit(GL, "        } else {\n            gl.glShaderSource(c->r[0], n, strs.data(), lens);\n",
-     "        } else {\n            { std::lock_guard<std::mutex> lk(g_mu); g_game_src.erase(c->r[0]); }\n            gl.glShaderSource(c->r[0], n, strs.data(), lens);\n")
-edit(GL, "        log_link_failure(c->r[0]);\n        warm_program_linked(c->r[0]);",
-     r"""        {
-            I ok = 1;
-            gl.glGetProgramiv(c->r[0], 0x8B82, &ok);
-            if (!ok) {
-                U ids[8] = {};
-                I na = 0, back = 0;
-                gl.glGetAttachedShaders(c->r[0], 8, &na, ids);
-                for (I k = 0; k < na && k < 8; ++k) {
-                    std::string game;
-                    {
-                        std::lock_guard<std::mutex> lk(g_mu);
-                        auto it = g_game_src.find(ids[k]);
-                        if (it != g_game_src.end()) game = it->second;
-                    }
-                    if (game.empty()) continue;
-                    const char* one = game.c_str();
-                    gl.glShaderSource(ids[k], 1, &one, nullptr);
-                    gl.glCompileShader(ids[k]);
-                    ++back;
-                }
-                if (back) {
-                    gl.glLinkProgram(c->r[0]);
-                    host_log("[fallback] program " + std::to_string(c->r[0]) + " religado com os shaders do jogo\n");
-                }
-            }
-        }
-        log_link_failure(c->r[0]);
-        warm_program_linked(c->r[0]);""")
-
-# audio: o aviso "bloco tocado" sai no ritmo do som, como no OpenSL real. Em rajadas, o mixer do
-# jogo nao enchia o bloco a tempo e o anterior tocava de novo (voz robotica)
-edit("runtime/opensl.cpp", "        {\n            std::lock_guard<std::mutex> lk(g_report_mu);\n            ++g_report.buffers_played;",
-     """        if (sink && frame_bytes) {
-            const auto period = std::chrono::microseconds((uint64_t)bytes * 1000000000ull / ((uint64_t)frame_bytes * p->rate_mhz));
-            const auto late = std::chrono::steady_clock::now() - 2 * period;  // ate 2 blocos de folga
-            next += period;
-            if (next < late) next = late;
-            std::this_thread::sleep_until(next);
-        }
-        {
-            std::lock_guard<std::mutex> lk(g_report_mu);
-            ++g_report.buffers_played;""")
-
-# opcao para deixar os shaders de brilho e reflexo como sao no jogo
-edit("runtime/host_config.h", "    bool sun_only = false;", "    bool port_shaders = true;\n    bool sun_only = false;")
-edit("runtime/gles_host.cpp", "            if (!sp.empty()) {\n                std::lock_guard<std::mutex> lk(g_mu);\n                g_spec_orig[c->r[0]] = cur;",
-     "            if (!sp.empty() && host_config().port_shaders) {\n                std::lock_guard<std::mutex> lk(g_mu);\n                g_spec_orig[c->r[0]] = cur;")
-edit("runtime/gles_host.cpp", "std::string pr = patch_paint_reflect_fs(patched.empty() ? src : patched);",
-     "std::string pr = host_config().port_shaders ? patch_paint_reflect_fs(patched.empty() ? src : patched) : std::string();")
-
-# ---- 99999 estrelas/moedas e liberar tudo (aplicado quando o save carrega) ----
-MT = "runtime/mobile_tour.cpp"
-write("tools/cheat_syms.py", r'''import sys
-from elftools.elf.elffile import ELFFile
-
-with open(sys.argv[1], "rb") as f:
-    syms = [(s.name, s["st_value"]) for s in ELFFile(f).get_section_by_name(".dynsym").iter_symbols() if s["st_value"]]
-out = []
-for tag, want in (("STARS", "GetStarsAvailable"), ("RINGS", "GetRingsAvailable")):
-    found = [x for x in syms if want in x[0]]
-    if len(found) != 1:
-        print("candidatos:", [n for n, _ in syms if ("Star" in n or "Ring" in n) and ("Profile" in n or "Progress" in n)])
-        sys.exit(f"cheat_syms: {want}: {len(found)} simbolos")
-    name, addr = found[0]
-    print(name, hex(addr))
-    out.append(f"constexpr uint32_t kGet{tag} = {hex((addr & ~1) + 0x10000)};")
-    out.append(f"constexpr uint32_t kThis{tag} = {'0x654' if 'OtherProgress' in name else '0'};")
-open("runtime/cheat_syms.h", "w").write("#pragma once\n#include <cstdint>\n" + "\n".join(out) + "\n")
-''')
-edit(MT, '#include "host_config.h"', '#include <unistd.h>\n#include "cheat_syms.h"\n#include "host_config.h"')
-edit(MT, "void profile_load(CPUState* c) {", r'''bool cheat_on(const char* name) { return access((host_config().run_dir + "/" + name).c_str(), F_OK) == 0; }
-// leva o valor que o jogo mostra ate 99999: mede o efeito do campo no getter do proprio jogo (nao assume o formato)
-void set_currency(CPUState* c, uint32_t getter, uint32_t self, uint32_t field, const char* what) {
-    constexpr int32_t kWant = 99999, kStep = 2000;
-    const uint32_t raw = ld32(field);
-    const int32_t v0 = (int32_t)guest_invoke(c, getter, {self});
-    st32(field, raw + kStep);
-    const int32_t v1 = (int32_t)guest_invoke(c, getter, {self});
-    if (v1 == v0) {
-        st32(field, raw);
-        host_log(std::string("[cheat] ") + what + ": campo nao afeta o valor, nada mudado\n");
-        return;
-    }
-    st32(field, raw + (uint32_t)(int32_t)((int64_t)(kWant - v0) * kStep / (v1 - v0)));
-    host_log(std::string("[cheat] ") + what + " = " + std::to_string((int32_t)guest_invoke(c, getter, {self})) + "\n");
-}
-void apply_cheats(CPUState* c) {
-    const uint32_t prof = ld32(kProfile);
-    if (prof && cheat_on("cheat_99999")) {
-        set_currency(c, kGetSTARS, prof + kThisSTARS, prof + 0x654, "estrelas");
-        set_currency(c, kGetRINGS, prof + kThisRINGS, prof + 0x670, "moedas");
-    }
-    if (!cheat_on("cheat_unlock")) return;
-    static const char* const kRacers[] = {"tails", "knuckles", "amy", "aiai", "meemee", "beat", "bdjoe", "ulala", "alexkidd", "segabot",
-        "rou", "cre", "jet", "wav", "sto", "vec", "sil", "bla", "esp", "gum", "dragon", "pudding", "amigo", "nights", "reala",
-        "joemusashi", "vyse", "gilius", "wreckitralph", "shadow", "metalsonic", "eggman"};
-    for (const char* n : kRacers) {
-        const uint32_t h = sumohash(n), eco = guest_invoke(c, 0x00492c2c, {h});  // GetCharactersEconomyInfo
-        if (eco && ld32(eco + 4) == h) st8(eco + 9, 1), st8(eco + 0xc, 0);
-    }
-    for (uint32_t i = 0, n = ld32(kNumGPs); i < n && i < 10; ++i)
-        if (const uint32_t gp = ld32(kGPs + 4 * i)) st8(gp + 8, 1);
-    for (uint32_t i = 0, n = ld32(kNumEvents); i < n && i < kMaxEvents; ++i)
-        if (const uint32_t e = ld32(kEvents + 4 * i)) st8(e + 0x11c, 1);
-    for (const std::vector<uint32_t>* set : {&g_console.chapters, &g_mobile.chapters})
-        for (uint32_t ch : *set)
-            if (ch) st8(ch + 9, 1), st8(ch + 0xa, 1);
-    host_log("[cheat] tudo liberado\n");
-}
-void profile_load(CPUState* c) {''')
-edit(MT, "    set_rings_request(c);\n", "    set_rings_request(c);\n    apply_cheats(c);\n")
-edit(MT, "if (kTestUnlocked) return true;", 'if (kTestUnlocked || cheat_on("cheat_unlock")) return true;')
-write("platform/android/android_main.cpp", MAIN)
-write("platform/android/AndroidManifest.xml", MANIFEST)
-write("platform/android/java/gg/gdgohan/saart/LauncherActivity.java", JAVA)
-edit("CMakeLists.txt", "elseif(NOT SAART_IOS)", "elseif(NOT SAART_IOS AND NOT ANDROID)")
-if "# ---- Android (patch.py)" not in (root / "CMakeLists.txt").read_text():
-    with open(root / "CMakeLists.txt", "a") as f:
-        f.write(CMAKE)
-print("patch.py: ok")
-
-# ---- contador de FPS: canto superior esquerdo, amarelo inclinado com contorno, como o HUD ----
-FPS = "runtime/gl_fps.cpp"
-_t = (root / FPS).read_text()
-_a, _b = _t.index("// Rasterizes `text` at one texel"), _t.index("struct Saved {")
-edit(FPS, _t[_a:_b], r"""// 4 texels por ponto da fonte, inclinado, degrade amarelo -> laranja e contorno escuro
-void upload_text(const std::string& text) {
-    const int k4 = 4, edge = 3, pad = edge + 1, adv = 6 * k4, gh = 7 * k4, lean = gh / 4;
-    const size_t heat_at = text.find("  ");
-    const int th = g_thermal.load();
-    g_tex_w = pad * 2 + (int)text.size() * adv + lean;
-    g_tex_h = pad * 2 + gh;
-    std::vector<int> ink((size_t)g_tex_w * g_tex_h, 0);  // 0 vazio, 1 numero, 2 palavra de calor
-    for (size_t k = 0; k < text.size(); ++k) {
-        const uint8_t* rows = glyph(text[k]);
-        if (!rows) continue;
-        for (int y = 0; y < gh; ++y)
-            for (int x = 0; x < 5 * k4; ++x)
-                if (rows[y / k4] & (0x10 >> (x / k4)))
-                    ink[(size_t)(pad + y) * g_tex_w + pad + (int)k * adv + x + (gh - 1 - y) / 4] =
-                        heat_at != std::string::npos && k > heat_at ? 2 : 1;
-    }
-    std::vector<uint8_t> px((size_t)g_tex_w * g_tex_h * 4, 0);
-    for (int y = 0; y < g_tex_h; ++y)
-        for (int x = 0; x < g_tex_w; ++x) {
-            uint8_t* p = &px[((size_t)y * g_tex_w + x) * 4];
-            const int v = ink[(size_t)y * g_tex_w + x];
-            if (v == 2 && th >= 0 && th <= 3) {
-                p[0] = kHeatRgb[th][0], p[1] = kHeatRgb[th][1], p[2] = kHeatRgb[th][2], p[3] = 255;
-            } else if (v) {
-                p[0] = 255, p[1] = (uint8_t)std::clamp(240 - (y - pad) * 130 / gh, 110, 240), p[2] = 20, p[3] = 255;
-            } else {
-                for (int dy = -edge; dy <= edge && !p[3]; ++dy)
-                    for (int dx = -edge; dx <= edge; ++dx) {
-                        const int xx = x + dx, yy = y + dy;
-                        if (dx * dx + dy * dy <= edge * edge + 1 && xx >= 0 && yy >= 0 && xx < g_tex_w && yy < g_tex_h &&
-                            ink[(size_t)yy * g_tex_w + xx]) {
-                            p[0] = 20, p[1] = 12, p[2] = 50, p[3] = 255;
-                            break;
-                        }
-                    }
-            }
-        }
-    gl.glBindTexture(0x0DE1, g_tex);
-    gl.glPixelStorei(0x0CF5, 1);  // UNPACK_ALIGNMENT
-    gl.glTexImage2D(0x0DE1, 0, 0x1908, g_tex_w, g_tex_h, 0, 0x1908, 0x1401, px.data());
-    gl.glTexParameteri(0x0DE1, 0x2801, 0x2601);  // LINEAR
-    gl.glTexParameteri(0x0DE1, 0x2800, 0x2601);
-    gl.glTexParameteri(0x0DE1, 0x2802, 0x812F);  // CLAMP_TO_EDGE
-    gl.glTexParameteri(0x0DE1, 0x2803, 0x812F);
-    g_text = text;
-}
-
-""")
-edit(FPS, "int bw = g_tex_w * dot, bh = g_tex_h * dot;", "int bh = dot * 13, bw = g_tex_w * bh / g_tex_h;")
-edit(FPS, "int x1 = w - margin - cfg.safe_right, x0 = x1 - bw;", "int x0 = margin + cfg.safe_right, x1 = x0 + bw;")
-edit(FPS, "x1 = (float)hc.width - 3.0f * dot - (float)hc.safe_right,", "x1 = 3.0f * dot + (float)hc.safe_right + 73.0f * dot,")
-edit("platform/android/android_main.cpp", '    A::set_text_rasterizer(rasterize);\n',
-     '    A::set_text_rasterizer(rasterize);\n    if (access((base + "/showfps").c_str(), F_OK) == 0) cfg.show_fps = true;\n')
-_J = "platform/android/java/gg/gdgohan/saart/LauncherActivity.java"
-edit(_J, '        toggle(box, t("Forçar OpenGL ES 2.0"', '        toggle(box, t("Mostrar FPS", "Show FPS"), "showfps");\n        toggle(box, t("Forçar OpenGL ES 2.0"')
-
-# ---- "sem efeitos": corta so o que pesa; a iluminacao do port fica (a pista do SASRT+ depende dela) ----
-_M = "platform/android/android_main.cpp"
-_t = (root / _M).read_text()
-_a = _t.index("    if (es2 || access((base + \"/compat\").c_str(), F_OK) == 0) {")
-_b = _t.index("    if (access((base + \"/noaddon\")")
-edit(_M, _t[_a:_b], r"""    if (es2) {
-        cfg.sun_lit = cfg.sun_only = cfg.pc_water = cfg.normal_maps = cfg.haze = cfg.contact_shade = false;
-        cfg.fsr = cfg.blue_shift = cfg.colour_grading = cfg.radial_blur = cfg.dbg_vita_tonemap = false;
-        cfg.dbg_live_lights = cfg.dbg_glint = cfg.dbg_track_specular = false;
-        cfg.shadows = cfg.ssao = cfg.bloom = cfg.hdr = 0;
-        cfg.bloom_pc = false;
-        cfg.aa_mode = cfg.kart_sun = 0.0f;
-    } else if (access((base + "/compat").c_str(), F_OK) == 0) {
-        // como SOMBRAS DESLIGADAS no menu do jogo (sun_only), e sem os efeitos de tela
-        cfg.sun_only = true;
-        cfg.shadows = cfg.ssao = cfg.bloom = cfg.hdr = cfg.motion_blur = 0;
-        cfg.bloom_pc = cfg.radial_blur = cfg.contact_shade = cfg.pc_water = false;
-        cfg.aa_mode = 0.0f;
-        fprintf(stderr, "[teste] sem efeitos pesados\n");
-    }
-""")
-edit(_M, 'if (es2 || g_es == 2 || access((base + "/compat").c_str(), F_OK) == 0)', 'if (es2 || g_es == 2)')
-
-# ---- regra unica para as 3 opcoes: com SASRT+ a iluminacao do port fica; sem ele, a original do jogo ----
-edit(_M, r'    fprintf(stderr, "OpenGL ES %d, %dx%d\n", g_es, cfg.width, cfg.height);', r'''    if (g_es == 2 || access((base + "/compat").c_str(), F_OK) == 0 || access((base + "/lite").c_str(), F_OK) == 0) {
-        const bool sasrt = !cfg.addon_file.empty();
-        cfg.sun_lit = cfg.sun_only = cfg.port_shaders = sasrt;
-        if (sasrt) cfg.dbg_track_specular = true;
-        else cfg.normal_maps = cfg.haze = cfg.dbg_live_lights = cfg.dbg_glint = false, cfg.kart_sun = 0.0f;
-        fprintf(stderr, "[teste] iluminacao: %s\n", sasrt ? "port (SASRT+)" : "original do jogo");
-    }
-    fprintf(stderr, "OpenGL ES %d, %dx%d\n", g_es, cfg.width, cfg.height);''')
-
-# ---- sem SASRT+: tira os espacos do fim da selecao que so repetem personagens ----
-edit("runtime/overrides.cpp", "        uint32_t n = std::min(ld32(c->r[0] + kMenuHelperTileCount), kCharSelectSlots);\n",
-     r'''        uint32_t n = std::min(ld32(c->r[0] + kMenuHelperTileCount), kCharSelectSlots);
-        if (host_config().addon_file.empty()) {
-            const uint32_t all = n;
-            auto repeated = [&](uint32_t i) {
-                for (uint32_t k = 0; k < i; ++k)
-                    if (ld32(images + 4 * k) == ld32(images + 4 * i)) return true;
-                return false;
-            };
-            while (n > 1 && repeated(n - 1)) --n;
-            if (n != all) st32(c->r[0] + kMenuHelperTileCount, n);
-            host_log("[charselect] sem SASRT+: " + std::to_string(all) + " espacos, " + std::to_string(n) + " mantidos\n");
-        }
-''')
-
-# ---- teste de shaders e resolucao dentro do jogo ----
-_JV = _J  # LauncherActivity.java
-edit(_M, "void android_main(android_app* state) {", r'''namespace guest { void gl_set_frame_hook(void (*hook)(uint64_t)); void gl_set_ssao(int mode); }
-
-std::string g_live_file;
-
-// boot = true: aplica tudo; durante o jogo so o que muda sem recompilar shader
-void live_apply(bool boot) {
-    std::map<std::string, float> v;
-    { std::ifstream f(g_live_file); std::string k; float x; while (f >> k >> x) v[k] = x; }
-    auto g = [&](const char* k, float d) { auto i = v.find(k); return i == v.end() ? d : i->second; };
-    auto& c = guest::host_config();
-    c.radial_blur = g("blur", 0) != 0;
-    c.colour_grading = g("grading", 0) != 0;
-    c.foliage = g("foliage", 0);
-    c.light_debug = g("luz", 0);
-    guest::gl_set_ssao((int)g("ssao", 0));
-    if (!boot) return;
-    c.ssao = (int)g("ssao", 0);
-    c.render_scale = g("escala", 0.5f);
-    c.aa_mode = g("aa", 0);
-    c.fsr = g("fsr", 0) != 0;
-    c.bloom = c.bloom_pc = g("bloom", 0) != 0;
-    c.shadows = g("sombras", 0) != 0;
-    c.sun_only = !c.shadows;
-    c.sun_lit = c.port_shaders = g("luzport", 1) != 0;
-    c.normal_maps = g("relevo", 0) != 0;
-    c.haze = g("neblina", 0) != 0;
-    c.pc_water = g("agua", 0) != 0;
-}
-
-void live_frame(uint64_t n) {
-    static std::string last;
-    if (n % 30) return;
-    std::ifstream f(g_live_file);
-    std::string now((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    if (now == last) return;
-    last = now;
-    live_apply(false);
-    fprintf(stderr, "[teste-vivo] frame %llu:\n%s", (unsigned long long)n, now.c_str());
-}
-
-void android_main(android_app* state) {''')
-edit(_M, r'    fprintf(stderr, "OpenGL ES %d, %dx%d\n", g_es, cfg.width, cfg.height);', r'''    if (g_es != 2 && access((base + "/livetest").c_str(), F_OK) == 0) {
-        g_live_file = base + "/livetest.txt";
-        live_apply(true);
-        cfg.save_value = nullptr;  // o teste nao grava por cima das suas opcoes
-        guest::gl_set_frame_hook(live_frame);
-    }
-    fprintf(stderr, "OpenGL ES %d, %dx%d\n", g_es, cfg.width, cfg.height);''')
-_t = (root / _M).read_text()
-(root / _M).write_text("#include <map>\n#include <fstream>\n#include <iterator>\n" + _t)
-
-edit(_JV, "if (focus) immersive();  // volta a esconder depois de um dialogo ou de um deslize\n        }\n", r'''if (focus) immersive();  // volta a esconder depois de um dialogo ou de um deslize
-            if (focus && panel == null && new java.io.File(getExternalFilesDir(null), "livetest").exists()) testPanel();
-        }
-
-        private android.widget.PopupWindow panel;
-        // {chave, nome, precisa reabrir, valores...}; o primeiro valor e o minimo
-        private static final String[][] TESTS = {
-            {"blur", "Borrão", "0", "0", "1"}, {"grading", "Correção de cor", "0", "0", "1"},
-            {"foliage", "Vegetação", "0", "0", "1"}, {"luz", "Luz: 0 normal, 23 sem sol, 11 sem neblina", "0", "0", "23", "11"},
-            {"ssao", "Oclusão (AO)", "0", "0", "1"}, {"escala", "Resolução", "1", "0.5", "0.6", "0.7", "0.9", "0.3", "0.4"},
-            {"aa", "Anti-aliasing (1 FXAA, 5 TAA)", "1", "0", "1", "5"}, {"fsr", "FSR", "1", "0", "1"},
-            {"bloom", "Bloom", "1", "0", "1"}, {"sombras", "Sombras", "1", "0", "1"},
-            {"luzport", "Luz do port", "1", "1", "0"}, {"relevo", "Relevo", "1", "0", "1"},
-            {"neblina", "Neblina", "1", "0", "1"}, {"agua", "Água PC", "1", "0", "1"},
-        };
-
-        private void testPanel() {
-            final java.io.File file = new java.io.File(getExternalFilesDir(null), "livetest.txt");
-            final java.util.Properties p = new java.util.Properties();
-            try (java.io.FileReader r = new java.io.FileReader(file)) { p.load(r); } catch (Exception e) { /* primeira vez */ }
-            final android.widget.LinearLayout list = new android.widget.LinearLayout(this);
-            list.setOrientation(android.widget.LinearLayout.VERTICAL);
-            for (final String[] t : TESTS) {
-                final android.widget.Button b = new android.widget.Button(this);
-                final String name = t[1] + (t[2].equals("1") ? " (reabrir)" : "") + ": ";
-                b.setAllCaps(false);
-                b.setText(name + p.getProperty(t[0], t[3]));
-                b.setOnClickListener(x -> {
-                    String cur = p.getProperty(t[0], t[3]);
-                    int i = 3;
-                    while (i < t.length && !t[i].equals(cur)) i++;
-                    String next = t[i + 1 >= t.length ? 3 : i + 1];
-                    p.setProperty(t[0], next);
-                    b.setText(name + next);
-                    try (java.io.FileWriter w = new java.io.FileWriter(file)) {
-                        for (String k : p.stringPropertyNames()) w.write(k + " " + p.getProperty(k) + "\n");
-                    } catch (Exception e) { android.util.Log.e("saart", "livetest", e); }
-                });
-                list.addView(b);
-            }
-            final android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-            scroll.addView(list);
-            scroll.setBackgroundColor(0xC0000000);
-            scroll.setVisibility(android.view.View.GONE);
-            android.widget.Button open = new android.widget.Button(this);
-            open.setText("TESTE");
-            android.widget.LinearLayout root = new android.widget.LinearLayout(this);
-            root.setOrientation(android.widget.LinearLayout.VERTICAL);
-            root.addView(open);
-            root.addView(scroll);
-            panel = new android.widget.PopupWindow(root, -2, -2, false);
-            open.setOnClickListener(x -> {
-                boolean show = scroll.getVisibility() != android.view.View.VISIBLE;
-                scroll.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
-                panel.update(-2, show ? getWindow().getDecorView().getHeight() * 4 / 5 : -2);
-            });
-            panel.showAtLocation(getWindow().getDecorView(), android.view.Gravity.TOP | android.view.Gravity.RIGHT, 0, 0);
-        }
-''')
-edit(_JV, 'toggle(box, t("Mostrar FPS", "Show FPS"), "showfps");', 'toggle(box, t("Mostrar FPS", "Show FPS"), "showfps");\n        toggle(box, t("Testar shaders e resolução no jogo", "In-game shader and resolution test"), "livetest");')
-
-# ---- luz leve (modos de otimizacao) + pagina de graficos no launcher ----
-edit("runtime/host_config.h", "    bool port_shaders = true;\n", "    bool port_shaders = true;\n    bool lite_light = false;  // sol + ceu + GI por vertice, sem lampadas nem normal map\n    float lite_gain = 1.0f;  // intensidade da luz leve\n")
-
-_LITE = r'''varying mediump vec3 saart_vs;
-varying mediump float saart_vg;
-varying mediump float saart_zv;
-lowp vec4 saart_lmf(lowp vec4 v) {
-  saart_lm = v.xyz;
-  if (saart_sun.w < 0.5) return v;
-  if (saart_sun.w > 2.5) { saart_sf = 0.0; return v; }
-  if (saart_sun.w > 1.5) { saart_sf = saart_sun.x * smoothstep(0.2, 0.45, max(v.r, max(v.g, v.b))); return v; }
-  mediump float m = max(v.r, max(v.g, v.b));
-  mediump vec3 s = saart_vs * smoothstep(0.1, 0.45, m);
-  mediump vec3 sky = saart_sky * saart_vg;
-  if (saart_aoc > 0.0) { mediump float ref = max(max(saart_sky.r, max(saart_sky.g, saart_sky.b)), 0.15); sky *= mix(1.0, clamp((m - 0.098) / (ref - 0.098), 0.0, 1.0), saart_aoc); }
-  mediump vec3 l = sky + s;
-  if (saart_lit.r + saart_lit.g + saart_lit.b > 0.0) l = min(l, saart_lit) + max(l - saart_lit, vec3(0.0)) * 0.3;
-  mediump float top = max(saart_lit.r, max(saart_lit.g, saart_lit.b));
-  if (top > 0.6) { mediump float k = 0.6 / top; l *= k; s *= k; }
-  if (saart_sun.w > 1.001) { mediump float ow = smoothstep(saart_sun.w - 1.0, saart_sun.w - 0.85, m); l = mix(v.rgb * (saart_bake > 0.0 ? saart_bake : 1.0), l, ow); s *= ow; }
-  if (saart_zv > 0.01) { l = v.rgb * saart_zv; s = vec3(0.0); }
-  saart_sf = dot(s, vec3(0.3, 0.59, 0.11)) / max(dot(l, vec3(0.3, 0.59, 0.11)), 0.001);
-  return vec4(min(l * SAART_GANHO, vec3(1.9)), v.a);
-}
-'''
-_A = '    if (out.find("GL_OES_standard_derivatives") == std::string::npos) {\n        size_t ver'
-edit(GL, _A, '''    if (host_config().lite_light) {
-        const std::string tail = "  return vec4(min(l, vec3(1.9)), v.a);\\n}\\n";
-        const size_t a = out.find("lowp vec4 saart_lmf(lowp vec4 v) {\\n"), b = out.find(tail);
-        if (a != std::string::npos && b != std::string::npos && a < b)
-            out.replace(a, b + tail.size() - a, R"LITE(''' + _LITE + ''')LITE");
-        const size_t gn = out.find("SAART_GANHO");
-        if (gn != std::string::npos) out.replace(gn, 11, std::to_string(host_config().lite_gain));
-    }
-''' + _A)
-edit(GL, "std::string patch_kart_lights_fs(const std::string& src) {\n",
-     "std::string patch_kart_lights_fs(const std::string& src) {\n    if (std::smatch a; host_config().lite_light && !rx_search(src, a, kAmbientLit) && !rx_search(src, a, kAmbientFirst) && !rx_search(src, a, kAmbientOnly)) return \"\";\n")
-
-# luz por vertice
-edit(GL, "                      (facecam && out.find(\"uniform mediump float saart_sfx;\") == std::string::npos ? \"uniform mediump float saart_sfx;\\n\" : \"\"));\n",
-     "                      (facecam && out.find(\"uniform mediump float saart_sfx;\") == std::string::npos ? \"uniform mediump float saart_sfx;\\n\" : \"\"));\n" + r'''    if (host_config().lite_light) {
-        const bool gi = out.find("saart_gion") == std::string::npos;
-        std::string body = "mediump float saart_n2 = dot(saart_wn, saart_wn);\n  highp vec3 saart_nn = saart_n2 > 1e-4 ? saart_wn * inversesqrt(saart_n2) : vec3(0.0, 1.0, 0.0);\n"
-            "  saart_vs = saart_sun.xyz * (saart_n2 > 1e-4 ? max(dot(saart_nn, saart_sund), 0.0) : 0.7);\n  saart_vg = 1.0;\n";
-        if (gi) body += "  if (saart_gion > 0.5 && saart_gidim.w != 0.0) saart_vg = saart_gie(saart_wp, saart_nn);\n";
-        body += "  saart_zv = 0.0;\n  for (int i = 0; i < 6; i++) {\n    if (float(i) >= saart_zn) break;\n"
-            "    if (all(greaterThanEqual(saart_wp, saart_zmin[i].xyz)) && all(lessThanEqual(saart_wp, saart_zmax[i].xyz))) { saart_zv = max(saart_zmin[i].w, 0.0); break; }\n  }\n  ";
-        out.insert(out.rfind("gl_Position ="), body);
-        out.insert(out.rfind("void main ()"), std::string(gi ? kGiDecl : "") +
-            "uniform mediump vec4 saart_sun;\nuniform highp vec3 saart_sund;\nuniform highp vec4 saart_zmin[6];\nuniform highp vec4 saart_zmax[6];\nuniform mediump float saart_zn;\n"
-            "varying mediump vec3 saart_vs;\nvarying mediump float saart_vg;\nvarying mediump float saart_zv;\n");
-    }
-''')
-# brilho: o do jogo, por vertice, so com a forca reduzida (uma multiplicacao)
-edit(GL, "std::string patch_specular_vs(const std::string& src) {\n    if (!host_config().dbg_glint) return \"\";\n",
-     "std::string patch_specular_vs(const std::string& src) {\n    if (!host_config().dbg_glint || host_config().lite_light) return \"\";\n")
-edit(GL, "    if (src.find(\"varying mediump vec3 \" + m[1].str() + \";\") == std::string::npos) return \"\";\n",
-     "    if (src.find(\"varying mediump vec3 \" + m[1].str() + \";\") == std::string::npos) return \"\";\n" + r'''    if (host_config().lite_light)
-        return src.substr(0, (size_t)m.position(0)) + m[1].str() + " * 0.25 * " + factor + ")" + src.substr((size_t)(m.position(0) + m.length(0)));
-''')
-# reflexo: o do jogo, sem patch
-edit(GL, "std::string patch_paint_reflect_fs(const std::string& src) {\n",
-     "std::string patch_paint_reflect_fs(const std::string& src) {\n    if (host_config().lite_light) return \"\";\n")
-
-# modos de otimizacao: com SASRT+ usam a luz leve
-edit(_M, "        cfg.sun_lit = cfg.sun_only = cfg.port_shaders = sasrt;\n        if (sasrt) cfg.dbg_track_specular = true;\n",
-     "        cfg.sun_lit = cfg.sun_only = cfg.port_shaders = cfg.lite_light = sasrt;\n        if (sasrt) cfg.normal_maps = cfg.haze = cfg.dbg_live_lights = cfg.dbg_track_specular = false, cfg.kart_sun = 0.0f, cfg.dbg_glint = true, cfg.paint_reflect = 1.0f;\n")
-
-# graphics.txt (pagina Graficos) vale por cima de tudo
-_P = r'    fprintf(stderr, "OpenGL ES %d, %dx%d\n", g_es, cfg.width, cfg.height);'
-edit(_M, _P, r'''    if (std::ifstream gf{base + "/graphics.txt"}; gf && g_live_file.empty()) {
-        std::map<std::string, float> v;
-        { std::string k; float x; while (gf >> k >> x) v[k] = x; }
-        auto g = [&](const char* k, float d) { auto i = v.find(k); return i == v.end() ? d : i->second; };
-        const bool es3 = g_es != 2, sasrt = !cfg.addon_file.empty();
-        const int luz = sasrt && (int)g("luz", 1) < 1 ? 1 : (int)g("luz", 1), sombra = es3 ? (int)g("sombras", 0) : 0, ao = es3 ? (int)g("ao", 0) : 0;
-        cfg.render_scale = g("escala", 0.7f);
-        cfg.race_fps = g("fps", 60);
-        cfg.sun_lit = cfg.port_shaders = sasrt && luz > 0;
-        cfg.lite_light = luz == 1;
-        cfg.lite_gain = g("forca", 1.0f);
-        cfg.shadows = sasrt && luz == 2 && sombra > 0;
-        cfg.sun_only = cfg.sun_lit && !cfg.shadows;
-        cfg.shadow_quality = (float)(sombra > 0 ? sombra : 1);
-        cfg.ssao = ao > 0; cfg.ao_quarter = ao == 1;
-        cfg.aa_mode = es3 ? g("aa", 1) : 0.0f;
-        cfg.fsr = es3 && g("fsr", 0) != 0;
-        cfg.render_mp_cap = g("mp", cfg.render_mp_cap);
-        cfg.fov_scale = g("fov", cfg.fov_scale);
-        cfg.gpu_profile = (int)g("perfil", (float)cfg.gpu_profile);
-        const int aniso = (int)g("aniso", (float)cfg.aniso_force);
-        cfg.aniso = aniso, cfg.aniso_force = aniso > 1 ? aniso : 0;
-        cfg.colour_grading = es3 && g("grading", cfg.colour_grading ? 1.0f : 0.0f) != 0;
-        cfg.bloom = es3 && g("bloom", 0) != 0; cfg.bloom_pc = cfg.bloom != 0;
-        cfg.radial_blur = es3 && g("blur", 0) != 0;
-        const bool full = es3 && sasrt && luz == 2;
-        cfg.normal_maps = full && g("relevo", 0) != 0;
-        cfg.haze = full && g("neblina", 0) != 0;
-        cfg.pc_water = es3 && g("agua", 0) != 0;
-        cfg.contact_shade = cfg.dbg_live_lights = cfg.dbg_track_specular = full;
-        cfg.dbg_glint = cfg.sun_lit;
-        cfg.paint_reflect = cfg.lite_light ? 1.0f : 2.0f;
-        cfg.kart_sun = full ? 0.3f : 0.0f;
-        cfg.foliage = g("vegetacao", 1);
-        cfg.hdr = full ? 1 : 0;  // a luz PC passa de 1: precisa do alvo HDR (como no iOS)
-        cfg.save_value = nullptr;  // quem manda e a pagina do launcher
-        fprintf(stderr, "[graficos] graphics.txt aplicado (luz %d, escala %.2f)\n", luz, cfg.render_scale);
-    }
-''' + _P)
-
-edit(_J, '        toggle(box, t("Sem efeitos gráficos',
-     '        Button gfx = new Button(this);\n        gfx.setText(t("Gráficos", "Graphics"));\n        gfx.setOnClickListener(v -> graphics());\n        box.addView(gfx);\n        toggle(box, t("Sem efeitos gráficos')
-
-edit(_J, '    static int rotation(Activity a) {', r'''    // {chave, nome pt, nome en, "valor:rotulo|..."}
-    static final String[][] GFX = {
-        {"escala", "Resolução", "Resolution", "0.3:30%|0.4:40%|0.5:50%|0.6:60%|0.7:70%|0.85:85%|1:100%"},
-        {"mp", "Limite de pixels", "Pixel cap", "0.4:0.4 MP|0.65:0.65 MP|0.9:0.9 MP|1.2:1.2 MP|1.8:1.8 MP|2.2:2.2 MP|0:Off"},
-        {"fps", "FPS", "FPS", "30:30|40:40|60:60"},
-        {"fov", "Campo de visão", "Field of view", "1:1.0x|1.1:1.1x|1.2:1.2x|1.3:1.3x"},
-        {"perfil", "Perfil de GPU do jogo", "Game GPU profile", "0:0|1:1|2:2|3:3|4:4"},
-        {"aniso", "Filtro anisotrópico", "Anisotropic filtering", "1:Off|2:2x|4:4x|8:8x|16:16x"},
-        {"vegetacao", "Vegetação", "Foliage", "0:Off|1:On"},
-        {"luz", "Iluminação (SASRT+)", "Lighting (SASRT+)", "1:Leve / Light|2:PC"},
-        {"forca", "Intensidade da luz leve", "Light strength", "0.55:55%|0.7:70%|0.85:85%|1:100%"},
-        {"sombras", "Sombras (só luz PC)", "Shadows (PC light only)", "0:Off|1:1|2:2|3:3"},
-        {"ao", "Oclusão (AO)", "Ambient occlusion", "0:Off|1:1|2:2"},
-        {"relevo", "Relevo (só luz PC)", "Normal maps (PC light only)", "0:Off|1:On"},
-        {"neblina", "Neblina (só luz PC)", "Haze (PC light only)", "0:Off|1:On"},
-        {"aa", "Anti-aliasing", "Anti-aliasing", "0:Off|1:FXAA|5:TAA"},
-        {"fsr", "FSR (ampliação)", "FSR upscaling", "0:Off|1:On"},
-        {"bloom", "Brilho (bloom)", "Bloom", "0:Off|1:On"},
-        {"blur", "Borrão de velocidade", "Radial blur", "0:Off|1:On"},
-        {"grading", "Correção de cor", "Color grading", "0:Off|1:On"},
-        {"agua", "Água do PC", "PC water", "0:Off|1:On"},
-    };
-    // {nome pt, nome en, valores na ordem de GFX}; os 5 primeiros sao niveis, o resto aparelhos
-    static final String[][] PRESETS = {
-        {"Mínimo", "Minimum", "1 0.4 30 1 1 1 0 1 1 0 0 0 0 0 0 0 0 0 0"},
-        {"Baixo", "Low", "1 0.65 30 1.1 1 1 0 1 1 0 0 0 0 0 0 0 0 1 0"},
-        {"Médio", "Medium", "1 0.9 60 1.1 2 2 1 1 1 0 0 0 0 1 0 0 0 1 0"},
-        {"Alto", "High", "1 1.8 60 1.3 3 4 1 2 1 1 1 1 0 1 0 1 0 1 1"},
-        {"Máximo", "Maximum", "1 0 60 1.3 4 16 1 2 1 3 2 1 1 5 0 1 1 1 1"},
-        {"Adreno forte: SD 8 Gen 2 (740)", "Adreno high-end: SD 8 Gen 2 (740)", "1 2.2 60 1.3 4 8 1 2 1 2 1 1 1 5 0 1 0 1 1"},
-        {"Adreno médio: SD 778G (642L)", "Adreno mid-range: SD 778G (642L)", "1 0.9 60 1.1 2 4 1 1 1 0 0 0 0 1 0 0 0 1 0"},
-        {"Adreno fraco: SD 680 / A05s (610)", "Adreno low-end: SD 680 / A05s (610)", "1 0.9 30 1.1 1 2 1 1 1 0 0 0 0 0 0 0 0 1 0"},
-        {"Mali forte: Dimensity 9300 (G720 MC12)", "Mali high-end: Dimensity 9300 (G720 MC12)", "1 2.2 60 1.3 4 8 1 2 1 3 2 1 1 5 0 1 0 1 1"},
-        {"Mali médio: Dimensity 1080 (G68 MC4)", "Mali mid-range: Dimensity 1080 (G68 MC4)", "1 0.9 60 1.1 2 2 1 1 1 0 0 0 0 0 0 0 0 1 0"},
-        {"Mali fraco: Helio G85 (G52 MC2)", "Mali low-end: Helio G85 (G52 MC2)", "1 0.4 30 1 0 1 0 1 1 0 0 0 0 0 0 0 0 0 0"},
-        {"PowerVR forte: Tensor G5 (DXT-48-1536)", "PowerVR high-end: Tensor G5 (DXT-48-1536)", "1 1.8 60 1.2 4 8 1 2 1 1 1 1 0 1 0 1 0 1 1"},
-        {"PowerVR médio: Dimensity 930 (BXM-8-256)", "PowerVR mid-range: Dimensity 930 (BXM-8-256)", "1 0.65 30 1.1 1 2 0 1 1 0 0 0 0 0 0 0 0 1 0"},
-        {"PowerVR fraco: Helio G35 (GE8320)", "PowerVR low-end: Helio G35 (GE8320)", "1 0.4 30 1 0 1 0 1 0.85 0 0 0 0 0 0 0 0 0 0"},
-    };
-    // {primeira chave da secao, nome pt, nome en}
-    static final String[][] SECTIONS = {
-        {"escala", "Tela e desempenho", "Screen and performance"}, {"perfil", "Geometria e texturas", "Geometry and textures"},
-        {"luz", "Iluminação e sombras", "Lighting and shadows"}, {"aa", "Efeitos", "Effects"},
-    };
-
-    void header(LinearLayout list, String text) {
-        TextView h = new TextView(this);
-        h.setText(text);
-        h.setTextSize(20);
-        h.setTypeface(null, android.graphics.Typeface.BOLD);
-        h.setPadding(0, 32, 0, 8);
-        list.addView(h);
-    }
-
-    void graphics() {
-        final File f = new File(getExternalFilesDir(null), "graphics.txt");
-        final java.util.Properties p = new java.util.Properties();
-        try (java.io.FileReader r = new java.io.FileReader(f)) { p.load(r); } catch (IOException e) { /* primeira vez */ }
-        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(48, 48, 48, 48);
-        final android.widget.Spinner[] rows = new android.widget.Spinner[GFX.length];
-        for (int k = 0; k < PRESETS.length; k++) {
-            if (k == 0) header(list, t("Níveis", "Levels"));
-            if (k == 5) header(list, t("Perfis de aparelho (ponto de partida)", "Device profiles (starting point)"));
-            final String[] values = PRESETS[k][2].split(" ");
-            Button b = new Button(this);
-            b.setText(t(PRESETS[k][0], PRESETS[k][1]));
-            b.setOnClickListener(v -> { for (int i = 0; i < rows.length; i++) pick(rows[i], GFX[i][3], values[i]); });
-            list.addView(b);
-        }
-        for (int i = 0; i < GFX.length; i++) {
-            for (String[] sec : SECTIONS) if (sec[0].equals(GFX[i][0])) header(list, t(sec[1], sec[2]));
-            TextView label = new TextView(this);
-            label.setText(t(GFX[i][1], GFX[i][2]));
-            list.addView(label);
-            String[] opts = GFX[i][3].split("\\|");
-            String[] shown = new String[opts.length];
-            for (int j = 0; j < opts.length; j++) shown[j] = opts[j].substring(opts[j].indexOf(':') + 1);
-            rows[i] = new android.widget.Spinner(this);
-            rows[i].setAdapter(new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, shown));
-            pick(rows[i], GFX[i][3], p.getProperty(GFX[i][0], PRESETS[2][2].split(" ")[i]));
-            list.addView(rows[i]);
-        }
-        Button save = new Button(this);
-        save.setText(t("Salvar", "Save"));
-        save.setOnClickListener(v -> {
-            try (java.io.FileWriter w = new java.io.FileWriter(f)) {
-                for (int i = 0; i < GFX.length; i++)
-                    w.write(GFX[i][0] + " " + GFX[i][3].split("\\|")[rows[i].getSelectedItemPosition()].split(":")[0] + "\n");
-                d.dismiss();
-            } catch (IOException e) {
-                status.setText(e.getMessage());
-            }
-        });
-        list.addView(save);
-        Button auto = new Button(this);
-        auto.setText(t("Automático (usar menu do jogo)", "Automatic (use in-game menu)"));
-        auto.setOnClickListener(v -> { f.delete(); d.dismiss(); });
-        list.addView(auto);
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.addView(list);
-        d.setContentView(scroll);
-        d.show();
-    }
-
-    static void pick(android.widget.Spinner s, String options, String value) {
-        String[] o = options.split("\\|");
-        for (int j = 0; j < o.length; j++)
-            if (Float.parseFloat(o[j].split(":")[0]) == Float.parseFloat(value)) s.setSelection(j);
-    }
-
-    static int rotation(Activity a) {''')
-
-# ---- proporcao da tela: cheia, 16:9 ou 4:3 ----
-edit(_J, "immersive();  // antes de a janela existir, para o jogo ja nascer no tamanho final\n",
-     "immersive();  // antes de a janela existir, para o jogo ja nascer no tamanho final\n            aspect();\n")
-edit(_J, "        private void immersive() {", r'''        private void aspect() {
-            int mode = readAspect(this);
-            if (mode == 0) return;
-            android.graphics.Point p = new android.graphics.Point();
-            getWindowManager().getDefaultDisplay().getRealSize(p);
-            int sw = Math.max(p.x, p.y), sh = Math.min(p.x, p.y);
-            float r = mode == 1 ? 16f / 9f : 4f / 3f;
-            int h = sh, w = Math.round(h * r);
-            if (w > sw) { w = sw; h = Math.round(w / r); }
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.dimAmount = 1f;  // barras pretas
-            lp.gravity = android.view.Gravity.CENTER;
-            lp.width = w;
-            lp.height = h;
-            getWindow().setAttributes(lp);
-        }
-
-        private void immersive() {''')
-edit(_J, '        box.addView(gfx);\n', '''        box.addView(gfx);
-        final Button asp = new Button(this);
-        final String[] shapes = {t("Tela: cheia", "Screen: fullscreen"), t("Tela: 16:9", "Screen: 16:9"), t("Tela: 4:3", "Screen: 4:3")};
-        asp.setText(shapes[readAspect(this)]);
-        asp.setOnClickListener(v -> {
-            int next = (readAspect(this) + 1) % 3;
-            try (java.io.FileWriter w = new java.io.FileWriter(new File(getExternalFilesDir(null), "aspect"))) {
-                w.write(Integer.toString(next));
-                asp.setText(shapes[next]);
-            } catch (IOException e) {
-                status.setText(e.getMessage());
-            }
-        });
-        box.addView(asp);
-''')
-edit(_J, '    static int rotation(Activity a) {', '''    static int readAspect(Context c) {
-        try (java.io.FileReader r = new java.io.FileReader(new File(c.getExternalFilesDir(null), "aspect"))) {
-            int v = r.read() - '0';
-            return v == 1 || v == 2 ? v : 0;
-        } catch (IOException e) {
-            return 0;
-        }
-    }
-
-    static int rotation(Activity a) {''')
-
-# ---- apagar o save (com confirmacao e copia) e restaurar ----
-edit(_J, '        box.addView(imp);\n', r'''        box.addView(imp);
-        Button del = new Button(this);
-        del.setText(t("Apagar save", "Delete save"));
-        del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle(t("Apagar save?", "Delete save?"))
-                .setMessage(t("Feche o jogo antes. O progresso será apagado; uma cópia fica guardada para restaurar.",
-                              "Close the game first. Progress will be deleted; a copy is kept so you can restore it."))
-                .setNegativeButton(t("Cancelar", "Cancel"), null)
-                .setPositiveButton(t("Apagar", "Delete"), (d, w) -> deleteSave())
-                .show());
-        box.addView(del);
-        Button undo = new Button(this);
-        undo.setText(t("Restaurar save apagado", "Restore deleted save"));
-        undo.setOnClickListener(v -> {
-            File copy = new File(getExternalFilesDir(null), "save_deleted.zip");
-            if (busy) return;
-            if (!copy.isFile()) { refresh(t("Não há save apagado.", "No deleted save.")); return; }
-            try {
-                importSave(Uri.fromFile(copy));
-                refresh(t("Save restaurado.", "Save restored."));
-            } catch (IOException e) {
-                refresh(t("Erro: ", "Error: ") + e.getMessage());
-            }
-        });
-        box.addView(undo);
-''')
-edit(_J, '    File saveDir() {', r'''    /** Ha progresso no save? (as opcoes do port nao contam) */
-    static boolean hasProgress(File dir) {
-        File[] list = dir.listFiles();
-        if (list != null) for (File f : list) {
-            if (!isSave(f.getName()) || f.getName().equals("port_settings.txt")) continue;
-            if (f.isFile() || hasProgress(f)) return true;
-        }
-        return false;
-    }
-
-    static void deleteProgress(File dir) throws IOException {
-        File[] list = dir.listFiles();
-        if (list != null) for (File f : list) {
-            if (!isSave(f.getName()) || f.getName().equals("port_settings.txt")) continue;
-            if (f.isDirectory()) { deleteProgress(f); f.delete(); }
-            else if (!f.delete()) throw new IOException(f.getName());
-        }
-    }
-
-    void deleteSave() {
-        if (busy) return;
-        if (!hasProgress(saveDir())) { refresh(t("Não há save para apagar.", "No save to delete.")); return; }
-        try {
-            // so apaga depois de a copia ter sido gravada
-            writeSave(new FileOutputStream(new File(getExternalFilesDir(null), "save_deleted.zip")));
-            deleteProgress(saveDir());
-            refresh(t("Save apagado.", "Save deleted."));
-        } catch (IOException e) {
-            refresh(t("Erro: ", "Error: ") + e.getMessage());
-        }
-    }
-
-    File saveDir() {''')
-
-# ---- modo leve sem lampadas no chao (opcional): o laco some do shader na compilacao ----
-edit("runtime/host_config.h", "    bool port_shaders = true;\n", "    bool port_shaders = true;\n    bool lite_lamps = true;\n")
-edit(GL, "                sl = patch_kart_lights_fs(cur);\n", r'''                sl = patch_kart_lights_fs(cur);
-                if (host_config().lite_light && !host_config().lite_lamps)
-                    if (const size_t at = sl.find("a + saart_fl() + s;"); at != std::string::npos) sl.replace(at, 19, "a + s;");
-''')
-
-# ---- registro de FPS (opcional): acumula na memoria e grava uma linha a cada ~10 s ----
-edit(_M, "void android_main(android_app* state) {", r'''std::string g_fps_file;
-
-void frame_hook(uint64_t n) {
-    using clock = std::chrono::steady_clock;
-    static clock::time_point last;
-    static std::vector<float> ms;
-    static double total = 0, elapsed = 0;
-    const auto now = clock::now();
-    const float d = std::chrono::duration<float, std::milli>(now - last).count();
-    last = now;
-    if (d < 2000.0f) ms.push_back(d), total += d;  // pausas ficam de fora
-    if (total >= 10000.0 && !ms.empty()) {
-        elapsed += total / 1000.0;
-        const size_t k = ms.size() * 99 / 100;
-        std::nth_element(ms.begin(), ms.begin() + k, ms.end());
-        const float worst = *std::max_element(ms.begin(), ms.end());
-        if (FILE* f = fopen(g_fps_file.c_str(), "a")) {
-            fprintf(f, "%.0f,%.1f,%.1f,%.0f\n", elapsed, ms.size() * 1000.0 / total, 1000.0f / ms[k], worst);
-            fclose(f);
-        }
-        ms.clear(), total = 0;
-    }
-    if (!g_live_file.empty()) live_frame(n);
-}
-
-void android_main(android_app* state) {''')
-edit(_M, _P, r'''    if (access((base + "/nolamps").c_str(), F_OK) == 0) cfg.lite_lamps = false;
-    if (access((base + "/fpslog").c_str(), F_OK) == 0) {
-        g_fps_file = base + "/fps.csv";
-        struct stat st{};  // guarda as sessoes anteriores para comparar; recomeca acima de 256 KB
-        const bool fresh = stat(g_fps_file.c_str(), &st) != 0 || st.st_size > 256 * 1024;
-        if (FILE* f = fopen(g_fps_file.c_str(), fresh ? "w" : "a")) {
-            fprintf(f, "# escala=%.2f limite_mp=%.2f fps=%.0f luz=%s aa=%.0f fsr=%d gles=%d angle=%d sem_lampadas=%d\n",
-                    cfg.render_scale, cfg.render_mp_cap, cfg.race_fps,
-                    !cfg.sun_lit ? "original" : cfg.lite_light ? "leve" : "pc", cfg.aa_mode, (int)(cfg.fsr != 0), g_es,
-                    (int)(access((base + "/angle").c_str(), F_OK) == 0), (int)!cfg.lite_lamps);
-            fputs("segundos,fps_medio,fps_1_baixo,pior_quadro_ms\n", f);
-            fclose(f);
-        }
-        guest::gl_set_frame_hook(frame_hook);
-    }
-''' + _P)
-_t = (root / _M).read_text()
-if "#include <chrono>" not in _t:
-    (root / _M).write_text("#include <algorithm>\n#include <chrono>\n#include <cstdio>\n#include <vector>\n" + _t)
-
-# ---- as opcoes globais antigas viraram os niveis da pagina Graficos; deteccao de GPU ----
-edit(_J, '        toggle(box, t("Sem efeitos gráficos (mais rápido)", "No graphics effects (faster)"), "compat");\n',
-     r'''        migrateOldModes();
-        toggle(box, t("Iluminação leve: sem lâmpadas no chão (teste)", "Light lighting: no floor lamps (test)"), "nolamps");
-        toggle(box, t("Gravar FPS em arquivo", "Record FPS to file"), "fpslog");
-        Button fps = new Button(this);
-        fps.setText(t("Copiar registro de FPS", "Copy FPS record"));
-        fps.setOnClickListener(v -> copyFile("fps.csv"));
-        box.addView(fps);
-''')
-edit(_J, '        toggle(box, t("Modo leve (aparelhos fracos)", "Light mode (slow devices)"), "lite");\n', '')
-edit(_J, 'log.setOnClickListener(v -> copyLog());', 'log.setOnClickListener(v -> copyFile("log.txt"));')
-edit(_J, 'void copyLog() {', 'void copyFile(String name) {')
-edit(_J, 'new File(getExternalFilesDir(null), "log.txt"), "r"', 'new File(getExternalFilesDir(null), name), "r"')
-edit(_J, 't("Log copiado.", "Log copied.")', 't("Copiado.", "Copied.")')
-edit(_J, '        prepareGame();\n        refresh(null);\n', '        prepareGame();\n        refresh(null);\n        offerProfile();\n')
-edit(_J, '        list.addView(save);\n', r'''        list.addView(save);
-        final int found = profileFor(gpuName());
-        Button detect = new Button(this);
-        detect.setText(t("Usar perfil da minha GPU: ", "Use my GPU's profile: ") + t(PRESETS[found][0], PRESETS[found][1]));
-        detect.setOnClickListener(v -> {
-            String[] values = PRESETS[found][2].split(" ");
-            for (int i = 0; i < rows.length; i++) pick(rows[i], GFX[i][3], values[i]);
-        });
-        list.addView(detect, 0);
-''')
-edit(_J, '    void graphics() {', r'''    /** GL_RENDERER do driver do aparelho, num contexto fora da tela. */
-    static String gpuName() {
-        android.opengl.EGLDisplay d = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY);
-        int[] version = new int[2], n = new int[1];
-        if (!android.opengl.EGL14.eglInitialize(d, version, 0, version, 1)) return "";
-        android.opengl.EGLConfig[] c = new android.opengl.EGLConfig[1];
-        int[] want = {android.opengl.EGL14.EGL_RENDERABLE_TYPE, android.opengl.EGL14.EGL_OPENGL_ES2_BIT,
-                android.opengl.EGL14.EGL_SURFACE_TYPE, android.opengl.EGL14.EGL_PBUFFER_BIT, android.opengl.EGL14.EGL_NONE};
-        if (!android.opengl.EGL14.eglChooseConfig(d, want, 0, c, 0, 1, n, 0) || n[0] == 0) return "";
-        android.opengl.EGLContext ctx = android.opengl.EGL14.eglCreateContext(d, c[0], android.opengl.EGL14.EGL_NO_CONTEXT,
-                new int[]{android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, android.opengl.EGL14.EGL_NONE}, 0);
-        android.opengl.EGLSurface s = android.opengl.EGL14.eglCreatePbufferSurface(d, c[0],
-                new int[]{android.opengl.EGL14.EGL_WIDTH, 1, android.opengl.EGL14.EGL_HEIGHT, 1, android.opengl.EGL14.EGL_NONE}, 0);
-        String name = null;
-        if (android.opengl.EGL14.eglMakeCurrent(d, s, s, ctx))
-            name = android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER);
-        android.opengl.EGL14.eglMakeCurrent(d, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_CONTEXT);
-        android.opengl.EGL14.eglDestroySurface(d, s);
-        android.opengl.EGL14.eglDestroyContext(d, ctx);
-        return name == null ? "" : name;
-    }
-
-    /** Indice em PRESETS; GPU desconhecida = Medio. */
-    static int profileFor(String gpu) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Adreno\\D*(\\d{3})").matcher(gpu);
-        if (m.find()) {
-            int n = Integer.parseInt(m.group(1));
-            return n >= 730 ? 5 : n >= 640 ? 6 : 7;
-        }
-        if (gpu.contains("Mali") || gpu.contains("Immortalis"))
-            return gpu.matches(".*(Immortalis|G7[1-9]\\d|G9\\d\\d|G1-).*") ? 8 : gpu.matches(".*(G57|G68|G6\\d\\d|G7[6-8]).*") ? 9 : 10;
-        if (gpu.contains("PowerVR") || gpu.contains("IMG"))
-            return gpu.matches(".*(DXT|CXT).*") ? 11 : gpu.matches(".*(BXM|BXE).*") ? 12 : 13;
-        return 2;
-    }
-
-    void writePreset(int k) {
-        String[] values = PRESETS[k][2].split(" ");
-        try (java.io.FileWriter w = new java.io.FileWriter(new File(getExternalFilesDir(null), "graphics.txt"))) {
-            for (int i = 0; i < GFX.length; i++) w.write(GFX[i][0] + " " + values[i] + "\n");
-        } catch (IOException e) {
-            status.setText(e.getMessage());
-        }
-    }
-
-    /** "Modo leve" e "Sem efeitos" marcados antes viram Minimo e Baixo. */
-    void migrateOldModes() {
-        File dir = getExternalFilesDir(null), lite = new File(dir, "lite"), compat = new File(dir, "compat");
-        if ((lite.exists() || compat.exists()) && !new File(dir, "graphics.txt").exists()) writePreset(lite.exists() ? 0 : 1);
-        lite.delete();
-        compat.delete();
-    }
-
-    /** Uma vez so, e nunca por cima de uma configuracao salva. */
-    void offerProfile() {
-        File dir = getExternalFilesDir(null), asked = new File(dir, "gpu_asked");
-        if (asked.exists() || new File(dir, "graphics.txt").exists()) return;
-        String gpu = gpuName();
-        final int k = profileFor(gpu);
-        try { asked.createNewFile(); } catch (IOException e) { return; }
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("GPU: " + gpu)
-                .setMessage(t("Aplicar o perfil ", "Apply the profile ") + t(PRESETS[k][0], PRESETS[k][1]) + "?")
-                .setNegativeButton(t("Agora não", "Not now"), null)
-                .setPositiveButton(t("Aplicar", "Apply"), (d, w) -> writePreset(k))
-                .show();
-    }
-
-    void graphics() {''')
-
-# ---- foto de perfil: escolher no launcher, com recorte quadrado (grava avatar.png 256x256) ----
-edit(_J, '        box.addView(status);\n', r'''        box.addView(status);
-        final android.widget.ImageView face = new android.widget.ImageView(this);
-        photo = face;
-        int side = (int) (96 * getResources().getDisplayMetrics().density);
-        box.addView(face, new LinearLayout.LayoutParams(side, side));
-        showPhoto();
-        Button pickFace = new Button(this);
-        pickFace.setText(t("Foto de perfil", "Profile photo"));
-        pickFace.setOnClickListener(v -> {
-            Intent in = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            in.addCategory(Intent.CATEGORY_OPENABLE);
-            in.setType("image/*");
-            startActivityForResult(in, PHOTO);
-        });
-        box.addView(pickFace);
-        Button noFace = new Button(this);
-        noFace.setText(t("Remover foto", "Remove photo"));
-        noFace.setOnClickListener(v -> { avatar().delete(); showPhoto(); });
-        box.addView(noFace);
-''')
-edit(_J, '    @Override protected void onActivityResult(int code, int result, Intent data) {\n',
-     r'''    @Override protected void onActivityResult(int code, int result, Intent data) {
-        if (code == PHOTO) {
-            if (result == RESULT_OK && data != null && data.getData() != null) loadPhoto(data.getData());
-            return;
-        }
-''')
-edit(_J, '    static int rotation(Activity a) {', r'''    static final int PHOTO = 8, PHOTO_SIZE = 256;
-    android.widget.ImageView photo;
-
-    File avatar() { return new File(getExternalFilesDir(null), "avatar.png"); }
-
-    void showPhoto() {
-        photo.setImageBitmap(android.graphics.BitmapFactory.decodeFile(avatar().getPath()));
-        photo.setVisibility(avatar().isFile() ? android.view.View.VISIBLE : android.view.View.GONE);
-    }
-
-    static Bitmap turn(Bitmap b, int degrees) {
-        if (degrees == 0) return b;
-        android.graphics.Matrix m = new android.graphics.Matrix();
-        m.postRotate(degrees);
-        return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
-    }
-
-    /** Le a imagem reduzida (ate 1024 px) e ja na orientacao da camera. */
-    Bitmap readImage(Uri uri) throws IOException {
-        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            android.graphics.BitmapFactory.decodeStream(in, null, o);
-        }
-        o.inSampleSize = 1;
-        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1024) o.inSampleSize *= 2;
-        o.inJustDecodeBounds = false;
-        Bitmap b;
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            b = android.graphics.BitmapFactory.decodeStream(in, null, o);
-        }
-        if (b == null) throw new IOException(t("imagem não reconhecida", "unknown image format"));
-        if (Build.VERSION.SDK_INT >= 24) try (InputStream in = getContentResolver().openInputStream(uri)) {
-            int e = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
-            b = turn(b, e == 3 ? 180 : e == 6 ? 90 : e == 8 ? 270 : 0);
-        } catch (IOException e) { /* sem EXIF */ }
-        return b;
-    }
-
-    void loadPhoto(Uri uri) {
-        new Thread(() -> {
-            try {
-                final Bitmap b = readImage(uri);
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    if (b.getWidth() == b.getHeight()) savePhoto(Bitmap.createScaledBitmap(b, PHOTO_SIZE, PHOTO_SIZE, true));
-                    else cropPhoto(b);
-                });
-            } catch (Exception | OutOfMemoryError e) {
-                runOnUiThread(() -> refresh(t("Erro: ", "Error: ") + e.getMessage()));
-            }
-        }).start();
-    }
-
-    void savePhoto(Bitmap b) {
-        try (OutputStream o = new FileOutputStream(avatar())) {
-            b.compress(Bitmap.CompressFormat.PNG, 100, o);
-        } catch (IOException e) {
-            refresh(t("Erro: ", "Error: ") + e.getMessage());
-        }
-        showPhoto();
-    }
-
-    /** Arraste para mover e use dois dedos para aproximar; o quadrado e o que fica. */
-    static final class Crop extends android.view.View {
-        Bitmap image;
-        float scale, x, y, side, left, top, lastX, lastY, lastSpan;
-        final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-
-        Crop(Context c, Bitmap b) { super(c); image = b; }
-
-        float minScale() { return side / Math.min(image.getWidth(), image.getHeight()); }
-
-        void reset() {
-            side = Math.min(getWidth(), getHeight()) * 0.9f;
-            left = (getWidth() - side) / 2;
-            top = (getHeight() - side) / 2;
-            scale = minScale();
-            x = (getWidth() - image.getWidth() * scale) / 2;
-            y = (getHeight() - image.getHeight() * scale) / 2;
-            invalidate();
-        }
-
-        /** A imagem sempre cobre o quadrado inteiro. */
-        void clamp() {
-            x = Math.min(left, Math.max(left + side - image.getWidth() * scale, x));
-            y = Math.min(top, Math.max(top + side - image.getHeight() * scale, y));
-        }
-
-        @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) { reset(); }
-
-        void draw(Canvas c, float dx, float dy, float k) {
-            android.graphics.Matrix m = new android.graphics.Matrix();
-            m.setScale(scale * k, scale * k);
-            m.postTranslate(dx, dy);
-            c.drawBitmap(image, m, paint);
-        }
-
-        @Override protected void onDraw(Canvas c) {
-            draw(c, x, y, 1);
-            Paint shade = new Paint();
-            shade.setColor(0xB0000000);
-            c.drawRect(0, 0, getWidth(), top, shade);
-            c.drawRect(0, top + side, getWidth(), getHeight(), shade);
-            c.drawRect(0, top, left, top + side, shade);
-            c.drawRect(left + side, top, getWidth(), top + side, shade);
-            shade.setColor(0xFFFFFFFF);
-            shade.setStyle(Paint.Style.STROKE);
-            shade.setStrokeWidth(4);
-            c.drawRect(left, top, left + side, top + side, shade);
-        }
-
-        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-            int act = e.getActionMasked(), n = e.getPointerCount();
-            float cx = 0, cy = 0, span = 0;
-            for (int i = 0; i < n; i++) { cx += e.getX(i) / n; cy += e.getY(i) / n; }
-            for (int i = 0; i < n; i++) span += (float) Math.hypot(e.getX(i) - cx, e.getY(i) - cy) / n;
-            if (act == android.view.MotionEvent.ACTION_MOVE) {
-                if (n > 1 && lastSpan > 10) {
-                    float next = Math.max(minScale(), Math.min(minScale() * 8, scale * span / lastSpan));
-                    x = cx - (cx - x) * next / scale;
-                    y = cy - (cy - y) * next / scale;
-                    scale = next;
-                }
-                x += cx - lastX;
-                y += cy - lastY;
-                clamp();
-                invalidate();
-            } else if (act == android.view.MotionEvent.ACTION_POINTER_UP) {
-                // o dedo que saiu nao conta no proximo movimento
-                cx = 0; cy = 0; span = 0;
-                for (int i = 0; i < n; i++) if (i != e.getActionIndex()) { cx += e.getX(i) / (n - 1); cy += e.getY(i) / (n - 1); }
-                for (int i = 0; i < n; i++) if (i != e.getActionIndex()) span += (float) Math.hypot(e.getX(i) - cx, e.getY(i) - cy) / (n - 1);
-            }
-            lastX = cx; lastY = cy; lastSpan = span;
-            return true;
-        }
-
-        Bitmap result() {
-            Bitmap out = Bitmap.createBitmap(PHOTO_SIZE, PHOTO_SIZE, Bitmap.Config.ARGB_8888);
-            float k = PHOTO_SIZE / side;
-            draw(new Canvas(out), (x - left) * k, (y - top) * k, k);
-            return out;
-        }
-    }
-
-    void cropPhoto(Bitmap b) {
-        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
-        final Crop crop = new Crop(this, b);
-        LinearLayout all = new LinearLayout(this), row = new LinearLayout(this);
-        all.setOrientation(LinearLayout.VERTICAL);
-        all.addView(crop, new LinearLayout.LayoutParams(-1, 0, 1));
-        String[] names = {t("Cancelar", "Cancel"), t("Girar", "Rotate"), t("Salvar", "Save")};
-        for (int i = 0; i < names.length; i++) {
-            final int what = i;
-            Button button = new Button(this);
-            button.setText(names[i]);
-            button.setOnClickListener(v -> {
-                if (what == 1) { crop.image = turn(crop.image, 90); crop.reset(); return; }
-                if (what == 2) savePhoto(crop.result());
-                d.dismiss();
-            });
-            row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        all.addView(row);
-        d.setContentView(all);
-        d.show();
-    }
-
-    static int rotation(Activity a) {''')
-
-# o "Modo leve" virou o nivel Minimo em Graficos: tira a caixa antiga do menu
-_s = open(_J, encoding="utf-8").read()
-_old = '        toggle(box, t("Modo leve (aparelhos fracos)", "Light mode (slow devices)"), "lite");\n'
-assert _s.count(_old) == 1, "caixa do modo leve"
-open(_J, "w", encoding="utf-8").write(_s.replace(_old, ""))
-
-# ---- foto no cartao de licenca: o jogo ja pede a foto ao Java (SumoUser_Platform::CreateProfilePicture) ----
-# Responde GetProfilePictureInformation / GetProfilePicture com o avatar.rgba (256x256) gravado pelo launcher.
-_JNI = "runtime/android/jni.cpp"
-edit(_JNI, '    if (n == "getOwnerName") return new_string("Player");\n',
-     r'''    if (n == "getOwnerName") return new_string("Player");
-    if (n == "GetProfilePictureInformation" || n == "GetProfilePicture") {
-        static uint32_t bmp = 0;  // um so bitmap, relido do arquivo a cada pedido
-        const char* path = std::getenv("SAART_AVATAR");
-        std::vector<char> raw(256 * 256 * 4);
-        FILE* f = path ? std::fopen(path, "rb") : nullptr;
-        const bool ok = f && std::fread(raw.data(), 1, raw.size(), f) == raw.size();
-        if (f) std::fclose(f);
-        if (!ok) return 0;  // sem foto: o quadrado fica vazio, como antes
-        if (n == "GetProfilePictureInformation") {
-            uint32_t point = new_object("android/graphics/Point");
-            Obj* p = obj(c, point);
-            p->fields[field_id("android/graphics/Point", "x", "I")] = 256;
-            p->fields[field_id("android/graphics/Point", "y", "I")] = 256;
-            return point;
-        }
-        if (!bmp) {
-            const uint32_t pixels = guest_malloc((uint32_t)raw.size());
-            if (!pixels) return 0;
-            bmp = new_object("android/graphics/Bitmap");
-            pin(bmp);
-            g_bitmaps[bmp] = Bitmap{256, 256, pixels};
-        }
-        std::memcpy(g_guest_mem + g_bitmaps[bmp].pixels, raw.data(), raw.size());
-        return bmp;
-    }
-''')
-_s = (root / _JNI).read_text()
-if "#include <cstdlib>" not in _s:
-    (root / _JNI).write_text(_s.replace("#include <", "#include <cstdlib>\n#include <", 1))
-edit(_M, '    A::set_text_rasterizer(rasterize);\n',
-     '    A::set_text_rasterizer(rasterize);\n    setenv("SAART_AVATAR", (base + "/avatar.rgba").c_str(), 1);\n')
-
-# o launcher grava tambem os pixels crus, que o jogo le
-_s = (root / _J).read_text(encoding="utf-8")
-def _java(old, new):
-    global _s
-    assert _s.count(old) == 1, old
-    _s = _s.replace(old, new)
-_java('    void showPhoto() {\n', r'''    File avatarRaw() { return new File(getExternalFilesDir(null), "avatar.rgba"); }
-
-    void writeRaw(Bitmap b) throws IOException {
-        Bitmap c = b.copy(Bitmap.Config.ARGB_8888, false);
-        java.nio.ByteBuffer pixels = java.nio.ByteBuffer.allocate(PHOTO_SIZE * PHOTO_SIZE * 4);
-        c.copyPixelsToBuffer(pixels);
-        try (OutputStream o = new FileOutputStream(avatarRaw())) {
-            o.write(pixels.array());
-        }
-    }
-
-    void showPhoto() {
-        if (avatar().isFile() && !avatarRaw().isFile()) {  // foto salva pela versao anterior
-            Bitmap old = android.graphics.BitmapFactory.decodeFile(avatar().getPath());
-            if (old != null) try { writeRaw(old); } catch (IOException e) { avatarRaw().delete(); }
-        }
-''')
-_java('            b.compress(Bitmap.CompressFormat.PNG, 100, o);\n',
-      '            b.compress(Bitmap.CompressFormat.PNG, 100, o);\n            writeRaw(b);\n')
-_java('v -> { avatar().delete(); showPhoto(); }', 'v -> { avatar().delete(); avatarRaw().delete(); showPhoto(); }')
-(root / _J).write_text(_s, encoding="utf-8")
-
-# ---- multiplayer LAN (teste): sockets UDP reais, IP da VPN e IP do amigo; so com o arquivo "lan" ----
-_IO = "runtime/guest_io.cpp"
-_LAN = r'''// LAN: so UDP/IPv4, e so quando SAART_LAN existe. Sem isso os sockets continuam desligados.
-#include <arpa/inet.h>
-#include <cerrno>
-#include <cstdlib>
-#include <fcntl.h>
-#include <net/if.h>
-#include <netinet/in.h>
-#include <sys/ioctl.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#include <cstring>
-#include <mutex>
-#include <set>
-#include <string>
-#include <vector>
-
-namespace lan {
-struct Iface { std::string name; uint32_t ip, bcast; };
-inline bool on() { return std::getenv("SAART_LAN") != nullptr; }
-std::mutex mu;
-std::set<int> socks;  // descritores do host, entregues ao jogo somados a kBase
-constexpr int kBase = 0x40000000;
-int host_fd(int guest) {
-    std::lock_guard<std::mutex> lk(mu);
-    return socks.count(guest - kBase) ? guest - kBase : -1;
-}
-std::vector<Iface> ifaces() {
-    std::vector<Iface> out;
-    const int s = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (s < 0) return out;
-    ifreq list[32];
-    ifconf conf{};
-    conf.ifc_len = sizeof list;
-    conf.ifc_req = list;
-    if (::ioctl(s, SIOCGIFCONF, &conf) == 0)
-        for (int i = 0; i < conf.ifc_len / (int)sizeof(ifreq); i++) {
-            ifreq q = list[i];
-            const uint32_t ip = ((sockaddr_in*)&q.ifr_addr)->sin_addr.s_addr;
-            if (::ioctl(s, SIOCGIFFLAGS, &q) != 0 || !(q.ifr_flags & IFF_UP) || (q.ifr_flags & IFF_LOOPBACK)) continue;
-            if (::ioctl(s, SIOCGIFNETMASK, &q) != 0) continue;
-            const uint32_t mask = ((sockaddr_in*)&q.ifr_netmask)->sin_addr.s_addr;
-            out.push_back({list[i].ifr_name, ip, mask == 0xFFFFFFFFu ? 0u : (ip | ~mask)});
-        }
-    ::close(s);
-    return out;
-}
-// VPN (ZeroTier usa tun) antes do Wi-Fi/ponto de acesso, e estes antes da rede movel
-int rank(const std::string& n) {
-    if (n.rfind("tun", 0) == 0 || n.rfind("zt", 0) == 0) return 0;
-    if (n.rfind("wlan", 0) == 0 || n.rfind("ap", 0) == 0 || n.rfind("swlan", 0) == 0 || n.rfind("eth", 0) == 0) return 1;
-    return 2;
-}
-ssize_t send(int s, const void* data, size_t n, int flags, const sockaddr_in& to) {
-    if (to.sin_addr.s_addr != INADDR_BROADCAST)
-        return ::sendto(s, data, n, flags, (const sockaddr*)&to, sizeof to);
-    // 255.255.255.255 so sai por uma rede: repete no broadcast de cada uma e no IP do amigo
-    std::vector<uint32_t> targets{INADDR_BROADCAST};
-    for (const Iface& i : ifaces())
-        if (i.bcast) targets.push_back(i.bcast);
-    const char* peer = std::getenv("SAART_PEER");
-    in_addr a{};
-    if (peer && ::inet_pton(AF_INET, peer, &a) == 1) targets.push_back(a.s_addr);
-    bool sent = false;
-    for (uint32_t ip : targets) {
-        sockaddr_in t = to;
-        t.sin_addr.s_addr = ip;
-        sent |= ::sendto(s, data, n, flags, (const sockaddr*)&t, sizeof t) == (ssize_t)n;
-    }
-    return sent ? (ssize_t)n : -1;
-}
-}  // namespace lan
-
-extern "C" uint32_t saart_lan_ip() {
-    if (!lan::on()) return 0;
-    uint32_t ip = 0;
-    int best = 9;
-    for (const lan::Iface& i : lan::ifaces())
-        if (lan::rank(i.name) < best) best = lan::rank(i.name), ip = i.ip;
-    return ip;
-}
-
-'''
-_s = (root / _IO).read_text()
-_i = _s.index("#include \"lifted_rt.h\"\n") + len("#include \"lifted_rt.h\"\n")
-_s = _s[:_i] + _LAN + _s[_i:]
-
-def _stub(name, code):
-    global _s
-    head = "    F(%s) { " % name
-    assert _s.count(head) == 1, name
-    _s = _s.replace(head, "    F(%s) {\n        %s\n        " % (name, code))
-
-_stub("socket", r'''if (lan::on() && c->r[0] == AF_INET && (c->r[1] & 0xF) == SOCK_DGRAM) {
-            const int s = ::socket(AF_INET, SOCK_DGRAM, 0);
-            if (s < 0) { set_guest_errno(errno); c->r[0] = 0xFFFFFFFFu; return; }
-            std::lock_guard<std::mutex> lk(lan::mu);
-            lan::socks.insert(s);
-            c->r[0] = (uint32_t)(lan::kBase + s); return; }''')
-_stub("bind", r'''if (const int s = lan::host_fd((int)c->r[0]); s >= 0) {
-            sockaddr_in a{};
-            std::memcpy(&a, g_guest_mem + c->r[1], sizeof a);
-            const int one = 1;
-            ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-            const int r = ::bind(s, (const sockaddr*)&a, sizeof a);
-            if (r) set_guest_errno(errno);
-            c->r[0] = (uint32_t)r; return; }''')
-_stub("setsockopt", r'''if (const int s = lan::host_fd((int)c->r[0]); s >= 0) {
-            uint32_t len;
-            std::memcpy(&len, g_guest_mem + c->r[13], 4);
-            const int r = ::setsockopt(s, (int)c->r[1], (int)c->r[2], g_guest_mem + c->r[3], len);
-            if (r) set_guest_errno(errno);
-            c->r[0] = (uint32_t)r; return; }''')
-_stub("sendto", r'''if (const int s = lan::host_fd((int)c->r[0]); s >= 0) {
-            uint32_t at;
-            std::memcpy(&at, g_guest_mem + c->r[13], 4);
-            sockaddr_in a{};
-            std::memcpy(&a, g_guest_mem + at, sizeof a);
-            const ssize_t r = lan::send(s, g_guest_mem + c->r[1], c->r[2], (int)c->r[3], a);
-            if (r < 0) set_guest_errno(errno);
-            c->r[0] = (uint32_t)r; return; }''')
-_stub("recvfrom", r'''if (const int s = lan::host_fd((int)c->r[0]); s >= 0) {
-            uint32_t at, lenp;
-            std::memcpy(&at, g_guest_mem + c->r[13], 4);
-            std::memcpy(&lenp, g_guest_mem + c->r[13] + 4, 4);
-            sockaddr_in a{};
-            socklen_t al = sizeof a;
-            const ssize_t r = ::recvfrom(s, g_guest_mem + c->r[1], c->r[2], (int)c->r[3], (sockaddr*)&a, &al);
-            if (r < 0) set_guest_errno(errno);
-            else if (at && lenp) {
-                const uint32_t n = sizeof a;
-                std::memcpy(g_guest_mem + at, &a, sizeof a);
-                std::memcpy(g_guest_mem + lenp, &n, 4);
-            }
-            c->r[0] = (uint32_t)r; return; }''')
-_stub("fcntl", r'''if (const int s = lan::host_fd((int)c->r[0]); s >= 0) {
-            const int r = c->r[1] == F_SETFL ? ::fcntl(s, F_SETFL, (c->r[2] & 0x800) ? O_NONBLOCK : 0) : 0;
-            c->r[0] = (uint32_t)r; return; }''')
-_head = "    F(close) {\n"
-assert _s.count(_head) == 1
-_s = _s.replace(_head, _head + r'''        if (const int s = lan::host_fd((int)c->r[0]); s >= 0) {
-            std::lock_guard<std::mutex> lk(lan::mu);
-            lan::socks.erase(s);
-            ::close(s);
-            c->r[0] = 0; return;
-        }
-''')
-(root / _IO).write_text(_s)
-
-# o jogo pergunta o proprio IP ao Java (NetUtils.GetWifiIpAddress)
-edit(_JNI, '    if (n == "getOwnerName") return new_string("Player");\n',
-     '    if (n == "getOwnerName") return new_string("Player");\n    if (n == "GetWifiIpAddress") return saart_lan_ip();\n')
-_s = (root / _JNI).read_text()
-_s = _s.replace('#include "android.h"\n', '#include "android.h"\nextern "C" uint32_t saart_lan_ip();\n', 1)
-assert "extern \"C\" uint32_t saart_lan_ip();" in _s
-(root / _JNI).write_text(_s)
-
-edit(_M, '    A::set_text_rasterizer(rasterize);\n', r'''    A::set_text_rasterizer(rasterize);
-    if (access((base + "/lan").c_str(), F_OK) == 0) {
-        setenv("SAART_LAN", "1", 1);
-        char peer[64] = {0};
-        if (FILE* f = fopen((base + "/lanpeer.txt").c_str(), "r")) {
-            if (fscanf(f, "%63s", peer) == 1) setenv("SAART_PEER", peer, 1);
-            fclose(f);
-        }
-    }
-''')
-
-# permissao de rede e opcoes no launcher
-_MAN = "platform/android/AndroidManifest.xml"
-edit(_MAN, '    <uses-permission android:name="android.permission.VIBRATE"/>\n',
-     '    <uses-permission android:name="android.permission.VIBRATE"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n')
-edit(_J, '        box.addView(noFace);\n', r'''        box.addView(noFace);
-        toggle(box, t("Multiplayer LAN/VPN (teste)", "LAN/VPN multiplayer (test)"), "lan");
-        final android.widget.EditText peer = new android.widget.EditText(this);
-        peer.setSingleLine(true);
-        peer.setHint(t("IP do amigo na VPN (opcional)", "Friend's VPN IP (optional)"));
-        final File peerFile = new File(getExternalFilesDir(null), "lanpeer.txt");
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(peerFile))) {
-            peer.setText(r.readLine());
-        } catch (IOException e) { /* ainda nao salvo */ }
-        peer.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            public void afterTextChanged(android.text.Editable s) {
-                try (java.io.FileWriter w = new java.io.FileWriter(peerFile)) {
-                    w.write(s.toString().trim());
-                } catch (IOException e) { /* sem armazenamento */ }
-            }
-        });
-        box.addView(peer);
-        box.setFocusableInTouchMode(true);  // o teclado nao abre sozinho
-''')
+def git_apply(*options):
+    data = PATCH.replace('\r\n', '\n').encode('utf-8')
+    return subprocess.run(['git', 'apply', '--whitespace=nowarn', *options, '-'], input=data, capture_output=True)
+
+
+def set_package(package):
+    """Renames the app in the source manifest, so that the build makes own_manifest.bin and the icon signature for it."""
+    if not re.fullmatch(r'[A-Za-z]\w*(\.[A-Za-z]\w*)+', package):
+        sys.exit(f'nome de pacote inválido: {package}')
+    text = MANIFEST.read_bytes()
+    text, count = re.subn(rb'(<manifest\b[^>]*?\spackage=")[^"]*(")', lambda m: m[1] + package.encode() + m[2], text)
+    if count != 1:
+        sys.exit('não achei o package no AndroidManifest.xml')
+    MANIFEST.write_bytes(text)
+    print('pacote:', package)
+
+
+def write_key(name, source, pattern, size):
+    """A key of the game, taken from the game's source, as a Java class for the mods."""
+    source = pathlib.Path(source)
+    found = re.search(pattern, source.read_text(errors='replace'), re.S)
+    numbers = bytes(int(n) for n in re.findall(r'\d+', found[1])) if found else b''
+    if len(numbers) != size:
+        sys.exit('não achei a chave em ' + str(source))
+    pathlib.Path(f'android-port/app/java/nl/sasrt/{name}.java').write_text(
+        f'package nl.sasrt;\n\nfinal class {name} {{\n  private static final String KEY = "' + numbers.hex() + '";\n\n'
+        '  static int at(int i) {\n    return Integer.parseInt(KEY.substring(i * 2, i * 2 + 2), 16);\n  }\n}\n')
+
+
+def write_keys():
+    write_key('PackKey', 'Re-Transformed/recon/ATG/SumoLibraries/Sdk/SlFile/Common/SlFileSystemPackFile.cpp',
+              r'g_random\[1024\]\s*=\s*\{(.*?)\};', 1024)
+    write_key('ZatKey', 'Re-Transformed/recon/Libraries/Race/Source/GameDatabase.cpp',
+              r'g_GameDatabase_zatKey\[16\]\s*=\s*\{(.*?)\};', 16)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--package', default=PACKAGE)
+    arguments = parser.parse_args()
+    if git_apply('--reverse', '--check').returncode == 0:
+        print('patch já estava aplicado')
+    else:
+        result = git_apply()
+        if result.returncode:
+            sys.exit('o patch não aplicou:\n' + result.stderr.decode(errors='replace'))
+        print('patch aplicado')
+    set_package(arguments.package)
+    write_keys()
+
+
+if __name__ == '__main__':
+    main()
